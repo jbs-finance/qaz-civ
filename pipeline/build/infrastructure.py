@@ -393,7 +393,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         if b not in grid.neighbours(a):
             return "not neighbours"
         if len(owner) == n and owner[a] < 0 and owner[b] < 0:
-            return "no US land end"
+            return "no mapped land end"
         if not 0 <= c < ncls:
             return "class"
         return None
@@ -416,7 +416,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         for s in doc[key]:
             c = s.get("cell")
             if not isinstance(c, int) or not 0 <= c < n or (len(owner) == n and owner[c] < 0):
-                probs.append(f"{s.get('id')}: cell {c!r} is not US land")
+                probs.append(f"{s.get('id')}: cell {c!r} is not mapped land")
                 continue
             if any(s.get(k) is not None and not isinstance(s.get(k), (int, float)) for k in num_keys):
                 probs.append(f"{s.get('id')}: non-numeric value")
@@ -447,4 +447,21 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     size = path.stat().st_size
     if size > 300_000:
         out.append(("WARN", f"infrastructure.json is {size / 1e3:.0f} kB (eager files should stay under ~300 kB)"))
+    validation = doc.get("network_validation")
+    if doc.get("country") == "kz":
+        if not isinstance(validation, dict) or not isinstance(validation.get("corridors"), dict):
+            out.append(("FAIL", "infrastructure.json: Kazakhstan rail connectivity validation is missing"))
+        else:
+            bad = []
+            for name, anchors in validation["corridors"].items():
+                if not isinstance(anchors, list) or not anchors:
+                    bad.append(f"{name}: no anchor")
+                    continue
+                for anchor in anchors:
+                    if not isinstance(anchor, dict) or anchor.get("component") is None or anchor.get("distance_km", 999) > 50:
+                        bad.append(f"{name}: no rail within 50 km")
+            if bad:
+                out.append(("FAIL", f"infrastructure.json Kazakhstan rail corridors: {bad[:3]}"))
+            else:
+                out.append(("PASS", f"infrastructure.json Kazakhstan rail anchors: {len(validation['corridors'])} corridors"))
     return out

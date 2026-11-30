@@ -133,6 +133,13 @@ class CheckTest(unittest.TestCase):
         self.assertNotIn("FAIL", self.levels(lines), lines)
         self.assertIn("PASS", self.levels(lines))
 
+    def test_kazakhstan_requires_rail_validation(self):
+        doc = good_doc()
+        doc["country"] = "kz"
+        self.assertIn("FAIL", self.levels(self.run_check(doc)))
+        doc["network_validation"] = {"max_gap_km": 5, "corridors": {"Балхаш": [{"cell": 1, "distance_km": 2, "component": 0}]}}
+        self.assertNotIn("FAIL", self.levels(self.run_check(doc)))
+
     def test_violations_fail(self):
         def non_neighbour(d):
             d["roads"][0][1] = d["roads"][0][0] + 5

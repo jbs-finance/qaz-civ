@@ -129,7 +129,7 @@ def _place(world: dict, lon: float, lat: float, nearest_kz: bool = False) -> dic
     }
 
 
-def build_phase4() -> None:
+def build_phase4(*, infrastructure: bool = True) -> None:
     world = load_interim("_kz_world")
     source = load_interim("kz_natural_earth")
     unesco = load_interim("kz_unesco")
@@ -138,20 +138,14 @@ def build_phase4() -> None:
     proj = MapProjection(**world["projection"])
     roads = _road_links(grid, proj, world["owner"], source.get("roads") or [])
     rail = _rail_links(grid, proj, world["owner"], source.get("rail") or [])
-    infrastructure = {
-        "version": 1,
-        "vintage": {"roads": vintage, "rail": vintage, "ports": "Нет данных", "airports": "Нет пассажиропотока"},
-        "sources": ["kz_natural_earth"],
-        "rules": RULES,
-        "road_classes": ROAD_CLASSES,
-        "rail_tiers": RAIL_TIERS,
-        "hubs": {},
-        "roads": roads,
-        "rail": rail,
-        "ports": [],
-        "airports": [],
-    }
-    write_web("infrastructure.json", infrastructure)
+    if infrastructure:
+        doc = {
+            "version": 1,
+            "vintage": {"roads": vintage, "rail": vintage, "ports": "Нет данных", "airports": "Нет пассажиропотока"},
+            "sources": ["kz_natural_earth"], "rules": RULES, "road_classes": ROAD_CLASSES,
+            "rail_tiers": RAIL_TIERS, "hubs": {}, "roads": roads, "rail": rail, "ports": [], "airports": [],
+        }
+        write_web("infrastructure.json", doc)
 
     write_web("resources.json", {
         "types": [], "items": [],
@@ -209,8 +203,9 @@ def build_phase4() -> None:
             "national_parks": "нет данных: сопоставимая открытая посещаемость не найдена",
         },
     })
-    print(f"    Казахстан: {len(roads)} дорожных связей, {len(rail)} железнодорожных связей, "
-          f"{len(wonders)} чудо; ресурсы, пассажиропоток и грузооборот оставлены без данных")
+    if infrastructure:
+        print(f"    Казахстан: {len(roads)} дорожных связей, {len(rail)} железнодорожных связей, "
+              f"{len(wonders)} чудо; ресурсы, пассажиропоток и грузооборот оставлены без данных")
 
 
 def _load(path: Path, name: str):
