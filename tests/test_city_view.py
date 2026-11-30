@@ -4,6 +4,7 @@ resource summaries and state land shares / energy (pure functions on tiny inputs
 import unittest
 
 from pipeline.build import cities, counties, resources, states
+from pipeline.build.kz_scaffold import county_land_shares
 
 
 class FootprintTest(unittest.TestCase):
@@ -92,6 +93,15 @@ class CountyFieldsTest(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)))
         # Only the land shares and the map-hex column are about hexes; lens descriptions are reworded for a county.
         self.assertTrue(all("hex" not in f["description"].lower() or f["key"] in counties.LAND or f["key"] == "cell" for f in counties.fields()))
+
+    def test_kazakhstan_land_shares_use_county_samples_and_are_fractions(self):
+        world = {
+            "county_samples": [[0, 0, 1], [0, 1, 1], []], "cover": [1, 1, 0],
+            "pct": {"forest": [50, 20, 0], "crop": [25, 60, 0], "pasture": [0, 0, 0], "developed": [10, 5, 0]},
+        }
+        shares = county_land_shares(world, 0)
+        self.assertEqual(shares, {"forest": 0.4, "crop": 0.3667, "developed": 0.0833, "pasture": None})
+        self.assertTrue(all(value is None or 0 <= value <= 1 for value in shares.values()))
 
 
 if __name__ == "__main__":

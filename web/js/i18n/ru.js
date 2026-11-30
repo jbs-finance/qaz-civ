@@ -284,6 +284,11 @@ export const RU = Object.freeze({
   shareAtlasSubtitle: "Стратегическая карта реальной экономики",
   shareCredit: "Данные: открытые источники из Альманаха",
   shareTerrain: "Покров земли, рельеф, реки и ресурсы",
+  // P0 fidelity: городские значения и региональный контекст.
+  cityRegionalContext: "Региональный контекст",
+  cityRegionalContextNote: "Показатели ниже относятся ко всему региону, а не к городу.",
+  cityPopulationSourceLink: "ссылка на источник населения",
+  cityPopulationSourceMissing: "ссылка на источник населения отсутствует",
 });
 
 const STORAGE_KEY = "qaz-civ.lang";
