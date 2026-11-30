@@ -18,8 +18,9 @@ from .kz_phase4 import build_phase4
 from ..core.hexgrid import HexGrid
 from ..core.geo import MapProjection
 from .cities import add_ranks, nearest_land
+from ..sources.kz_census2021 import DISTRICT_POPULATION_URL
 
-REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_unesco",
+REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_osm_places", "kz_unesco",
             "kz_employment", "kz_census2021", "kz_bns_migration", "kz_bns_labor", "kz_bns_wages",
             "kz_bns_housing", "kz_bns_higher_education", "kz_bns_age"]
 PRODUCES = ["_kz_scaffold", "cities.json", "states.json", "nation.json", "lenses.json", "counties.json", "resources.json"]
@@ -63,7 +64,24 @@ def _settlement_row(row):
 
 
 def _display_name(row):
-    return REPUBLICAN_CITY_NAMES.get(row.get("id")) or row.get("official_name") or row.get("name")
+    return row.get("name_kk") or REPUBLICAN_CITY_NAMES.get(row.get("id")) or row.get("official_name") or row.get("name")
+
+
+def _osm_names(row, projected_places, x, y):
+    """Nearest OSM settlement within 5 km, used only for missing language labels."""
+    nearest = min((((px - x) ** 2 + (py - y) ** 2, place)
+                   for px, py, place in projected_places), default=(float("inf"), None))
+    return nearest[1] if nearest[0] <= 25 else None
+
+
+def bns_city_populations(district_population):
+    """Official newest BNS city-administration totals keyed by their Russian base name."""
+    out = {}
+    for row in district_population.get("districts", []):
+        name = str(row.get("name") or "").strip()
+        if name.upper().endswith(" Г.А."):
+            out[_normal(name[:-5])] = row["population"]
+    return {"as_of": district_population.get("as_of"), "year": int(district_population["as_of"][:4]), "values": out}
 
 
 def _deduplicate_cities(cities, max_km=35.0):
@@ -75,8 +93,8 @@ def _deduplicate_cities(cities, max_km=35.0):
     """
     kept = []
     for city in sorted(cities, key=lambda c: (-c["population"], -c["year"], c["id"])):
-        name = _normal(city["name"])
-        duplicate = next((other for other in kept if _normal(other["name"]) == name
+        name = _normal(city.get("name_ru") or city["name"])
+        duplicate = next((other for other in kept if _normal(other.get("name_ru") or other["name"]) == name
                           and ((city["x"] - other["x"]) ** 2 + (city["y"] - other["y"]) ** 2) ** .5 <= max_km), None)
         if duplicate is None:
             kept.append(city)
@@ -199,7 +217,7 @@ def regional_wikidata_population(rows, code, name):
     return max(candidates, default=(None, None, None))
 
 
-def cities_from_wikidata(world, rows):
+def cities_from_wikidata(world, rows, bns_cities=None, osm_places=()):
     """One newest, dated statement per settlement; no reverse-geocoded estimates."""
     # The SPARQL response also carries first-level units so their population can
     # be a fallback for states.json.  Do not turn administrative units into city
@@ -222,6 +240,8 @@ def cities_from_wikidata(world, rows):
         if old is None or (year, population) > (old[0], old[1]):
             newest[row["id"]] = (year, population, row, point)
     proj, grid, owner = MapProjection(**world["projection"]), HexGrid(**world["grid"]), world["owner"]
+    projected_places = [(proj(p["lon"], p["lat"])[0], proj(p["lon"], p["lat"])[1], p)
+                        for p in osm_places if p.get("type") in {"city", "town"}]
     out = []
     for qid, (year, population, row, (lon, lat)) in newest.items():
         x, y = proj(lon, lat); cell = grid.cell_at(x, y)
@@ -231,19 +251,40 @@ def cities_from_wikidata(world, rows):
             continue
         state = owner[cell]
         abbr = f"KZ-{world['states'][state]}"
-        name = _display_name(row)
+        osm = _osm_names(row, projected_places, x, y)
+        name_ru = row.get("name_ru") or row.get("official_name") or row.get("name")
+        name_kk = row.get("name_kk") or (osm or {}).get("name_kk") or (osm or {}).get("name")
+        name_en = row.get("name_en") or (osm or {}).get("name_en")
+        name = name_kk or _display_name(row)
         stated_in = row.get("stated_in")
         reference_url = row.get("reference_url")
+        population_source = {"id": "kz_wikidata_cities", "item": qid, "as_of": str(year),
+                             "stated_in": stated_in,
+                             "stated_in_url": f"https://www.wikidata.org/wiki/{stated_in}" if stated_in else None,
+                             "reference_url": reference_url,
+                             "url": reference_url or (f"https://www.wikidata.org/wiki/{stated_in}" if stated_in else None)}
+        crosscheck = None
+        if bns_cities:
+            bns_population = bns_cities["values"].get(_normal(name_ru))
+            if bns_population is not None:
+                difference = abs(population - bns_population) / bns_population
+                use_bns = difference > .20
+                crosscheck = {"source": "kz_census2021", "as_of": bns_cities["as_of"],
+                              "population": bns_population, "difference": round(difference, 4), "used": use_bns}
+                if use_bns:
+                    population, year = bns_population, bns_cities["year"]
+                    population_source = {"id": "kz_census2021", "as_of": bns_cities["as_of"],
+                                         "url": DISTRICT_POPULATION_URL,
+                                         "reason": "Расхождение с датированным утверждением Wikidata больше 20 процентов."}
         out.append({
-            "id": qid, "name": name, "full": name, "states": [abbr], "metro": False,
+            "id": qid, "name": name, "full": name, "name_ru": name_ru, "name_kk": name_kk, "name_en": name_en,
+            "full_ru": name_ru, "full_kk": name_kk, "full_en": name_en,
+            "states": [abbr], "metro": False,
             "capital": qid == "Q1520", "x": round(x, 1), "y": round(y, 1), "cell": cell,
             **econ(), "population": population, "population_year": year, "year": year,
             "counties": [], "footprint": [cell], "pop_series": None,
-            "source": {"id": "kz_wikidata_cities", "item": qid, "as_of": str(year),
-                       "stated_in": stated_in,
-                       "stated_in_url": f"https://www.wikidata.org/wiki/{stated_in}" if stated_in else None,
-                       "reference_url": reference_url,
-                       "url": reference_url or (f"https://www.wikidata.org/wiki/{stated_in}" if stated_in else None)},
+            "source": population_source, "coordinate_source": {"id": "kz_wikidata_cities", "item": qid},
+            "population_crosscheck": crosscheck,
         })
     out = _deduplicate_cities(out)
     out.sort(key=lambda city: (-city["population"], city["id"]))
@@ -311,6 +352,7 @@ def build():
     age = load_interim("kz_bns_age")
     current_population = census["population"]
     wikidata_rows = load_interim("kz_wikidata_cities")["rows"]
+    osm_places = load_interim("kz_osm_places")["places"]
     # Titles in the current public catalog are intentionally matched by their
     # semantic Russian words, not by volatile legacy geo ids.
     states = []
@@ -358,7 +400,8 @@ def build():
                        "name_ru": canonical[2], "name_kk": canonical[3], "name_en": canonical[4], **data,
                        "ranks": {y["key"]: None for y in YIELDS}, "label": label_anchor(grid, world["owner"], i, short),
                        "land": land_shares(world, i), "energy": None})
-    cities = cities_from_wikidata(world, wikidata_rows)
+    cities = cities_from_wikidata(world, wikidata_rows,
+                                  bns_city_populations(census["district_population"]), osm_places)
     housing_names = {
         "Astana": "Астана", "Almaty": "Алматы", "Shymkent": "Шымкент", "Aktau": "Актау", "Aktobe": "Актобе",
         "Atyrau": "Атырау", "Zhezkazgan": "Жезказган", "Kokshetau": "Кокшетау", "Karagandy": "Караганда",
@@ -366,7 +409,11 @@ def build():
         "Ust-Kamenogorsk": "Усть-Каменогорск", "Pavlodar": "Павлодар", "Petropavlovsk": "Петропавловск",
         "Semey": "Семей", "Taldykurgan": "Талдыкорган", "Taraz": "Тараз", "Turkistan": "Туркестан",
     }
-    cities_by_name = {_normal(city["name"]): city for city in cities}
+    cities_by_name = {}
+    for city in cities:
+        for field in ("name", "name_ru", "name_kk", "name_en"):
+            if city.get(field):
+                cities_by_name[_normal(city[field])] = city
     housing_by_state = {}
     for source_name, row in housing["cities"].items():
         city = cities_by_name.get(_normal(housing_names[source_name]))
@@ -554,7 +601,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     for city in cities:
         source = city.get("source") if isinstance(city, dict) else None
         if not isinstance(city.get("year"), int) or city["year"] < 1900 or not isinstance(source, dict) \
-                or source.get("id") != "kz_wikidata_cities" or not source.get("as_of"):
+                or source.get("id") not in {"kz_wikidata_cities", "kz_census2021"} or not source.get("as_of"):
             problems.append(f"{city.get('id')}: нет года оценки или источника")
     if problems:
         return [("FAIL", f"cities.json: {problem}") for problem in problems[:12]]

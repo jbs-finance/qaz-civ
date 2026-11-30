@@ -9,6 +9,7 @@ source.  Builders select one newest dated statement per item.
 from __future__ import annotations
 
 import json
+import time
 import urllib.parse
 
 from ..core.source import Source, SourceInfo
@@ -36,6 +37,20 @@ SELECT ?place ?placeLabel ?coord ?population ?date ?kato ?parent ?instanceOf ?of
 ORDER BY ?place DESC(?date)
 """.strip()
 
+NAMES_QUERY = """
+SELECT ?place (SAMPLE(?ruLabel) AS ?nameRu) (SAMPLE(?kkLabel) AS ?nameKk)
+       (SAMPLE(?enLabel) AS ?nameEn) (SAMPLE(?nativeKk) AS ?nativeNameKk) WHERE {
+  ?place wdt:P17 wd:Q232; p:P1082 ?statement.
+  ?statement ps:P1082 ?population.
+  FILTER(?population >= 10000)
+  OPTIONAL { ?place rdfs:label ?ruLabel. FILTER(LANG(?ruLabel) = "ru") }
+  OPTIONAL { ?place rdfs:label ?kkLabel. FILTER(LANG(?kkLabel) = "kk") }
+  OPTIONAL { ?place rdfs:label ?enLabel. FILTER(LANG(?enLabel) = "en") }
+  OPTIONAL { ?place wdt:P1705 ?nativeKk. FILTER(LANG(?nativeKk) = "kk") }
+}
+GROUP BY ?place
+""".strip()
+
 
 def _value(row: dict, key: str) -> str | None:
     value = row.get(key)
@@ -56,15 +71,33 @@ class KazakhstanWikidataCities(Source):
         self.download(url, "cities.sparql.json", force=force, headers={
             "User-Agent": USER_AGENT, "Accept": "application/sparql-results+json",
         })
+        # One ordinary follow-up query supplies the three display languages.
+        # Keep a pause between endpoint requests as requested by WDQS etiquette.
+        time.sleep(1)
+        names_url = ENDPOINT + "?" + urllib.parse.urlencode({"query": NAMES_QUERY, "format": "json"})
+        self.download(names_url, "city_names.sparql.json", force=force, headers={
+            "User-Agent": USER_AGENT, "Accept": "application/sparql-results+json",
+        })
 
     def process(self):
         rows = json.loads((self.raw_dir / "cities.sparql.json").read_text())["results"]["bindings"]
+        names_path = self.raw_dir / "city_names.sparql.json"
+        names = {}
+        if names_path.exists():
+            for row in json.loads(names_path.read_text())["results"]["bindings"]:
+                qid = (_value(row, "place") or "").rsplit("/", 1)[-1]
+                names[qid] = {
+                    "name_ru": _value(row, "nameRu"),
+                    "name_kk": _value(row, "nameKk") or _value(row, "nativeNameKk"),
+                    "name_en": _value(row, "nameEn"),
+                }
         out = []
         for row in rows:
             # Keep the raw statements.  The builder removes country-level rows and
             # selects the newest usable observation per settlement.
+            qid = (_value(row, "place") or "").rsplit("/", 1)[-1]
             out.append({
-                "id": (_value(row, "place") or "").rsplit("/", 1)[-1],
+                "id": qid,
                 "name": _value(row, "placeLabel"), "coord": _value(row, "coord"),
                 "population": _value(row, "population"), "date": _value(row, "date"),
                 "kato": _value(row, "kato"),
@@ -73,5 +106,8 @@ class KazakhstanWikidataCities(Source):
                 "official_name": _value(row, "officialName"),
                 "stated_in": (_value(row, "statedIn") or "").rsplit("/", 1)[-1] or None,
                 "reference_url": _value(row, "referenceUrl"),
+                **names.get(qid, {}),
             })
-        return {"vintage": "Wikidata SPARQL: P1082 с квалификатором P585", "_files": ["cities.sparql.json"], "rows": out}
+        files = ["cities.sparql.json"] + (["city_names.sparql.json"] if names_path.exists() else [])
+        return {"vintage": "Wikidata SPARQL: P1082 с квалификатором P585 и многоязычные названия",
+                "_files": files, "rows": out}

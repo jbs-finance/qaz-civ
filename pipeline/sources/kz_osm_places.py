@@ -355,7 +355,7 @@ def _dense_tags(message: bytes, strings: list[str], wanted: set[int], out: dict[
             key = strings[keys[key_pos]]
             value = strings[keys[key_pos + 1]]
             key_pos += 2
-            if absolute in wanted and key in {"name", "name:ru", "place", "population", "population:date", "population:source"}:
+            if absolute in wanted and key in {"name", "name:ru", "name:kk", "name:en", "place", "population", "population:date", "population:source"}:
                 tags[key] = value
         key_pos += 1
         if absolute in wanted:
@@ -375,7 +375,7 @@ def _way_tags(message: bytes, strings: list[str], wanted: set[int], out: dict[in
     if way_id not in wanted:
         return
     out[way_id] = {strings[k]: strings[v] for k, v in zip(keys, values)
-                   if strings[k] in {"name", "name:ru", "old_name", "landuse"}}
+                   if strings[k] in {"name", "name:ru", "name:kk", "name:en", "old_name", "landuse"}}
 
 
 def pbf_tags(path, wanted: set[int], wanted_ways: set[int] | None = None) -> tuple[dict[int, dict], dict[int, dict]]:
@@ -595,6 +595,7 @@ def read_places(path, pbf_path=None) -> list[dict]:
         places.append({
             "id": str(row.get("osm_id")), "type": row["fclass"],
             "name": tags.get("name") or row["name"], "name_ru": tags.get("name:ru") or row.get("name_ru"),
+            "name_kk": tags.get("name:kk"), "name_en": tags.get("name:en"),
             "lon": point[0], "lat": point[1],
             "population": round(population) if population is not None else None,
             "population_date": tags.get("population:date") or row.get("population_date") or row.get("pop_date"),
@@ -610,7 +611,8 @@ def read_places(path, pbf_path=None) -> list[dict]:
             continue
         point = _centroid(rings)
         if point:
-            places.append({"id": f"way-{row['osm_id']}", "type": "locality", "name": tags.get("name") or display, "name_ru": display,
+            places.append({"id": f"way-{row['osm_id']}", "type": "locality", "name": tags.get("name") or display,
+                           "name_ru": display, "name_kk": tags.get("name:kk"), "name_en": tags.get("name:en"),
                            "lon": point[0], "lat": point[1], "population": None,
                            "population_date": None, "population_source": None})
     return places
@@ -627,7 +629,7 @@ class KazakhstanOsmPlaces(Source):
         "рек из свободной выгрузки Geofabrik, а также motorway, trunk, primary и railway=rail "
         "с любым usage, но без service, из PBF выгрузки Geofabrik, а также опубликованный "
         "контур жилого района Восточный Коунрад из слоя landuse=residential. "
-        "Название берётся из name:ru, если поле доступно в выгрузке, иначе из name. Население показывается "
+        "Название на карте берётся из name:kk, затем из name; русское и английское имена сохраняются отдельно. Население показывается "
         "только при наличии тега population, без заполнения пропусков.",
         used_for=["Точки и подписи всех городов, посёлков и сёл при приближении",
                   "Актуальные контуры Арала, Балхаша и других крупных водоёмов", "Основные реки",

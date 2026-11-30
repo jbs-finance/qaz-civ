@@ -375,8 +375,8 @@ OSM settlement points used only for the close-zoom label layer:
 }
 ```
 
-`x`, `y` are the true projected OSM point and `cell` is the hex containing that point. Labels use `name:ru` when the
-export exposes it and otherwise `name`. `population` is present only when OSM has a positive `population` tag; no
+`x`, `y` are the true projected OSM point and `cell` is the hex containing that point. Kazakhstan labels use `name:kk`
+when available and otherwise `name`; `name_ru`, `name_kk` and `name_en` preserve every published language. `population` is present only when OSM has a positive `population` tag; no
 number is inferred. Date and source are `null` unless their OSM tags are present. This layer has no city banner.
 `locality` is reserved for the named `landuse=residential` control locality Восточный Коунрад; it is not reclassified
 as a village and has no population.
@@ -913,6 +913,18 @@ sources.json is a list of id, title, publisher, homepage, license, description, 
 world.json v2 has grid, projection, dimensions, per cell owner, county, elev, elev_max, water, relief, cover, pct, and tables, states, counties, rivers, lakes, validation. owner >= 0 indexes a region; -1 is water and -2 foreign land. The 20 states are Kazakhstan's 17 regions and three republican cities. Compatibility fields fips, abbr, geoid mean two digit KATO prefix, KZ prefix, and administrative feature id.
 
 cities.json is population descending dated settlement data: true x, y, containing land cell, population, date, source, yield and economic fields, growth, ranks and peers. They are settlements, not metros. Missing comparable Kazakhstan fields are null; a city coordinate is never moved to a cell.
+
+Kazakhstan city rows also carry `name_ru`, `name_kk`, `name_en` and matching `full_*` fields. The default map label is
+Kazakh, English mode uses `name_en`, and search indexes every available language. `population_crosscheck` is null when
+the official BNS city-administration table has no matching row; otherwise it records its source, date, population,
+relative difference and whether it replaced Wikidata. The newest referenced Wikidata statement is retained unless it
+differs from the current BNS row by more than 20 percent; then BNS supplies `population`, `population_year` and
+`source`, while `coordinate_source` remains Wikidata.
+
+Terrain field texture starts when `pct.crop >= 10`. Its visible polygon is quantised to tenths of the hex and has the
+same area share as `pct.crop`; dominant `cover` is not required. City-banner collision displacement is at most 1.5
+hex radii. A city within 40 km of a more populous city is hidden below scale 0.96, uses the compact plate through
+scale 2.8, and then uses the normal plate.
 
 states.json follows world.states order and contains identifiers, population, available MacroRadar measures, yields, jobs, ranks, land and label. GRP uses million_kzt, never usd. nation.json has vintage, year, nation, yields, industries. lenses.json has groups and per hex values or null, metadata, source and optional caveat. Categorical lenses use integer category indices.
 

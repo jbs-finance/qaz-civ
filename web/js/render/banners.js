@@ -566,6 +566,30 @@ export function bannerPopulationFloor(scale) {
     : scale < 0.96 ? 1.5e5 : scale < 1.6 ? 6e4 : scale < 2.8 ? 4e4 : 0;
 }
 
+export const NEARBY_CITY_KM = 40;
+export const MAX_CALLOUT_HEX_RADII = 1.5;
+
+/** Junior cities in one agglomeration wait for a closer zoom and keep a smaller plate. */
+export function cityBannerTier(city, cities, scale, pinned = false) {
+  if (pinned) return "full";
+  const nearLarger = cities.some((other) => other !== city && other.population > city.population
+    && Math.hypot(other.x - city.x, other.y - city.y) < NEARBY_CITY_KM);
+  if (!nearLarger) return "full";
+  if (scale < 0.96) return "hidden";
+  return scale < 2.8 ? "compact" : "full";
+}
+
+/** Candidate callout displacements, all within 1.5 hex radii from the natural banner anchor. */
+export function bannerCalloutOffsets(Rpx) {
+  const r = Math.max(0, Rpx);
+  return [[-.75 * r, 0], [.75 * r, 0], [-1.5 * r, 0], [1.5 * r, 0],
+    [-.75 * r, .75 * r], [.75 * r, .75 * r]];
+}
+
+export function bannerLeaderDistance(Rpx, lift = 0, dot = true) {
+  return Math.max(10, Rpx * (dot ? 0.55 : 0.75)) - POINTER + lift;
+}
+
 /**
  * Draw the banners and return the hit list: [{x, y, w, h, city, specialty}] in screen css px.
  * `nation` (nation.json) is optional; it falls back to state.nation. Without it there is no specialty icon.
@@ -584,9 +608,9 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   const Rpx = grid.R * cam.scale;
   const minPop = bannerPopulationFloor(cam.scale);
   const showYields = cam.scale > BANNER_YIELDS_MIN_SCALE;
-  const L = cam.scale < 0.32 ? LAYOUTS.compact : LAYOUTS.full;
+  const baseL = cam.scale < 0.32 ? LAYOUTS.compact : LAYOUTS.full;
   // count budget: about 0.3 plates per plate-sized patch of screen (the plates themselves stay well under that)
-  const unit = L === LAYOUTS.compact ? 170 * 50 : 320 * 90;
+  const unit = baseL === LAYOUTS.compact ? 170 * 50 : 320 * 90;
   const budget = Math.max(6, Math.round(((cam.w * cam.h) / unit) * 0.3));
   const tierMax = Math.max(3, Math.min(TIER_MAX, Math.round((cam.w * cam.h) / TIER_AREA)));
   const t = typeof ctx.getTransform === "function" ? ctx.getTransform() : null;
@@ -611,6 +635,9 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       if (city.population < minPop || shown >= budget) break; // cities are sorted by population
     }
     if (city.cell == null) continue;
+    const bannerTier = cityBannerTier(city, cities, cam.scale, pinned);
+    if (bannerTier === "hidden") continue;
+    const L = bannerTier === "compact" ? LAYOUTS.compact : baseL;
     const [ax, ay] = cityXY(city, grid);
     const [sx, sy] = cam.toScreen(ax, ay);
     if (sx < -200 || sy < -80 || sx > cam.w + 200 || sy > cam.h + 100) continue;
@@ -650,14 +677,12 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     if (blocked(rect)) {
       // Cartographic callouts: move only the plate, never the city. Prefer a short horizontal
       // displacement, then a higher row, and keep the leader aimed at the true x,y point.
-      const offsets = [-0.65, 0.65, -1.15, 1.15];
       let found = false;
-      for (const lift of [0, L.h + GAP_Y * 2, 2 * (L.h + GAP_Y * 2)]) {
-        for (const factor of offsets) {
-          layout(factor * width, lift);
-          if (!blocked(rect)) { found = true; break; }
-        }
-        if (found) break;
+      for (const [offsetX, lift] of bannerCalloutOffsets(Rpx)) {
+        layout(offsetX, lift);
+        const tipX = x + (ptr == null ? width / 2 : ptr), tipY = y + height + POINTER;
+        if (Math.hypot(tipX - sx, tipY - sy) > Rpx * MAX_CALLOUT_HEX_RADII) continue;
+        if (!blocked(rect)) { found = true; break; }
       }
     }
     if (blocked(rect)) continue;

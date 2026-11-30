@@ -70,7 +70,7 @@ def validate_geography(world: dict, cities: list[dict], tolerance=0.10, river_km
                            "centroid_delta": centroid_delta, "extent_delta": extent_delta,
                            "actual": row, "reference": ref})
 
-    city_names = {row["name"] for row in cities}
+    city_ids = {row.get("id") for row in cities}
     projection = MapProjection(**world["projection"])
     lines = {}
     for river in world.get("rivers", []):
@@ -81,7 +81,7 @@ def validate_geography(world: dict, cities: list[dict], tolerance=0.10, river_km
         segments = lines.get(river, [])
         point = projection(lon, lat)
         distance = (min((_segment_distance(point, a, b) for a, b in segments), default=math.inf)
-                    if city_name in city_names else math.inf)
+                    if qid in city_ids else math.inf)
         river_rows.append({"name": river, "city": city_name, "qid": qid, "distance_km": distance,
                            "pass": distance <= river_km})
     return water_rows, river_rows

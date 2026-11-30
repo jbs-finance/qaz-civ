@@ -16,6 +16,24 @@ export const normalizeSearch = (s) => String(s || "")
 const norm = normalizeSearch;
 const MAX = 8;
 
+export const citySearchAliases = (city) => [city.name, city.full, city.name_ru, city.name_kk, city.name_en,
+  ...(city.aliases || [])].filter(Boolean).join(" ");
+
+function matchScore(name, full, abbr, q) {
+  if (abbr && abbr === q) return 0;
+  if (name.startsWith(q)) return name === q ? 0 : 1;
+  if ((" " + name).includes(" " + q)) return 2;
+  if ((" " + full).includes(" " + q)) return 3;
+  if (name.includes(q)) return 4;
+  if (full.includes(q)) return 5;
+  return -1;
+}
+
+export function cityMatchesQuery(city, query) {
+  const q = norm(query);
+  return !!q && matchScore(norm(city.name), norm(citySearchAliases(city)), null, q) >= 0;
+}
+
 /**
  * opts: {cities, states (list of {name, abbr, population?}), onPick({kind:'city'|'state', city?, index?})}
  */
@@ -31,7 +49,7 @@ export function initSearch(opts) {
 
   const entries = [];
   for (const c of opts.cities || []) {
-    const aliases = [c.name, c.full, c.name_ru, c.name_kk, c.name_en, ...(c.aliases || [])].filter(Boolean).join(" ");
+    const aliases = citySearchAliases(c);
     entries.push({ kind: "city", city: c, name: c.name, n: norm(c.name), full: norm(aliases), pop: c.population || 0,
       sub: c.full || "", label: c.name });
   }
@@ -46,13 +64,7 @@ export function initSearch(opts) {
   let sel = -1;
 
   function score(e, q) {
-    if (e.abbr && e.abbr === q) return 0;
-    if (e.n.startsWith(q)) return e.n === q ? 0 : 1;
-    if ((" " + e.n).includes(" " + q)) return 2;
-    if ((" " + e.full).includes(" " + q)) return 3;
-    if (e.n.includes(q)) return 4;
-    if (e.full.includes(q)) return 5;
-    return -1;
+    return matchScore(e.n, e.full, e.abbr, q);
   }
 
   function query(q) {
