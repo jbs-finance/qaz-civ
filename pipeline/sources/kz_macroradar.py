@@ -15,8 +15,8 @@ class KazakhstanMacroRadar(Source):
     info = SourceInfo(
         id="kz_macroradar", title="MacroRadar: региональные показатели Казахстана",
         publisher="JB Solutions", homepage="https://jbs.finance/macroradar/",
-        license="Публичная выгрузка JBS Finance; первоисточник и ссылка указаны у каждого ряда",
-        description="Последние наблюдения открытых региональных рядов MacroRadar. Исторические алиасы регионов нормализуются к двухзначному КАТО.",
+        license="Собственные данные JBS Finance, повторное использование в проектах JBS разрешено владельцем; первоисточник (БНС, Минфин) и ссылка указаны у каждого ряда",
+        description="Последние наблюдения и опубликованная история с 2020 года открытых региональных рядов MacroRadar. Исторические алиасы регионов нормализуются к двухзначному КАТО.",
         used_for=["Население регионов", "Занятость", "Безработица", "Зарплата", "Цены жилья", "Врачи", "Доходы бюджета", "Линзы"],
     )
 
@@ -44,9 +44,16 @@ class KazakhstanMacroRadar(Source):
             obs = [o for o in payload.get("obs", []) if isinstance(o.get("value"), (int, float))]
             if not obs:
                 continue
+            # Keep the complete published history.  Phase 6 deliberately uses
+            # the source's periods rather than inventing an annual interpolation.
+            history = [
+                {"period": str(o.get("period")), "value": o["value"]}
+                for o in sorted(obs, key=lambda o: str(o.get("period", "")))
+                if str(o.get("period", "")) >= "2020"
+            ]
             last = max(obs, key=lambda o: str(o.get("period", "")))
             rows.append({"kato": code, "series_id": sid, "name": meta.get("name_ru"), "unit": meta.get("unit"),
                          "value": last["value"], "as_of": last.get("period"), "source": meta.get("source", {}),
-                         "geo_id_raw": meta.get("geo_id")})
+                         "geo_id_raw": meta.get("geo_id"), "history": history})
             files.append(rel)
         return {"vintage": "MacroRadar public catalog", "_files": files, "rows": rows}

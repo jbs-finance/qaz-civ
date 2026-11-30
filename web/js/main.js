@@ -17,6 +17,9 @@ import { createEmitter, createHashState, createModes, createUi, createMapToggles
 import { drawHighlight, drawOverlays, invalidateHighlight, highlightBounds } from "./render/overlays.js";
 import { resourceFilterSig, layerActive, layerError, Z as LAYER_Z } from "./render/map.js";
 import { installExtensions } from "./ext/index.js";
+import { install as installTimeline } from "./ext/timeline/index.js";
+import { install as installBizlens } from "./ext/bizlens/index.js";
+import { install as installSupport } from "./ext/support/index.js";
 import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
 import { applyDocumentStrings, t } from "./i18n/ru.js";
@@ -1272,6 +1275,9 @@ async function main() {
   if (cities.length) setTimeout(kickEager, 400);
   // Extensions load after the first frame is on its way; a missing extension folder is fine.
   if (cities.length) installExtensions(app);
+  if (cities.length) installTimeline(app);
+  if (cities.length) installBizlens(app);
+  if (cities.length) installSupport(app);
 }
 
 main().catch((err) => {

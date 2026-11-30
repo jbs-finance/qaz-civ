@@ -71,3 +71,25 @@ export function renderToCanvas(target, cam, w, state, nation, opts = {}) {
   ctx.restore();
   return { cam: tmp, hits };
 }
+
+/**
+ * A deterministic 1600×900 map image for a regional card.  The caller owns
+ * translated caption text; this renderer owns only the map pixels, so it can
+ * also be used by a server-side canvas implementation later.
+ */
+export function renderShareCard(target, cam, w, state, nation, opts = {}) {
+  const ctx = typeof target.getContext === "function" ? target.getContext("2d") : target;
+  const canvas = ctx.canvas;
+  if (canvas.width !== 1600 || canvas.height !== 900) {
+    canvas.width = 1600;
+    canvas.height = 900;
+  }
+  ctx.save();
+  ctx.fillStyle = "#0b3638";
+  ctx.fillRect(0, 0, 1600, 900);
+  const result = renderToCanvas(target, cam, w, state, nation, {
+    ...opts, dpr: 1, fit: opts.fit || "contain", banners: opts.banners !== false,
+  });
+  ctx.restore();
+  return result;
+}

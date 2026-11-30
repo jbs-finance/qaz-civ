@@ -269,6 +269,10 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         return [("FAIL", f"citizens.json: invalid JSON ({exc})")]
     if not isinstance(doc, dict):
         return [("FAIL", "citizens.json: top level is not an object")]
+    # Kazakhstan uses a separate, explicit-null contract until BNS publishes
+    # an accepted city-level Census 2021 export.  Its owner validates it.
+    if doc.get("country") == "kz":
+        return [("NOTE", "citizens.json: казахстанский контракт проверяется kz_citizens")]
     for k in ("version", "vintage", "year", "sources", "figures", "groups", "national", "cities"):
         if k not in doc:
             bad(f"missing key {k!r}")

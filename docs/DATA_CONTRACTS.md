@@ -842,3 +842,16 @@ when renaming a field in those files.
 
 **Lenses.** Legend ticks print numbers only (plus short units: %, $, min, /km²); a longer `unit` is printed once under
 the ticks, so keep `unit` a plain phrase ("adherents per 100 residents"), not part of the number. `lens.note` is shown in the legend; `format: "category"` lenses get a swatch legend (see lenses.json).
+
+### timeline.json and bizlens.json (phase 6, optional)
+
+`timeline.json` has `version: 1`, `vintage`, `sources: ["kz_macroradar"]` and exactly three `metrics`: `salary`,
+`housing`, `unemployment`. A metric has `name`, `unit`, `series_ids`, `regions` keyed by two-digit KATO and either a
+`reason` string or `null`. A regional row is `{series_id, as_of, values: [{period, value}]}`; only observations from
+2020 onward appear and absent observations are not interpolated. A metric is empty when the published source does not
+cover all 20 regions with one comparable series.
+
+`bizlens.json` has `version: 1`, `vintage`, `sources`, `label`, `disclaimer`, published `weights`, `formula` and
+`regions` keyed by all 20 KATO codes. Every region contains `score`, `inputs`, `series_ids` and `reason`. `score` is
+`null` whenever even one input is unavailable; zero is never used as an unknown. `disclaimer` is always `Это не рекомендация.`.
+FinRadar has no output file unless its public export identifies a region for each published aggregate.
