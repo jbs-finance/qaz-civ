@@ -222,7 +222,8 @@ def build():
                                   "Класс 60 показывается от 20% площади гекса, остальные классы по преобладанию.")}}
     public_states = [{"fips": s["fips"], "abbr": s["abbr"], "name": short_region_name(s["name"])} for s in states]
     public_counties = [{"geoid": c["geoid"], "name": c["name"]} for c in counties]
-    out = {"version": 2, "grid": grid.to_dict(), "width": round(width, 1), "height": round(height, 1),
+    out = {"version": 2, "grid": grid.to_dict(), "projection": proj.to_dict(),
+           "width": round(width, 1), "height": round(height, 1),
            "margin": country.margin_km, "owner": owner, "county": county, "elev": elev, "elev_max": elev_max,
            "water": water, "relief": relief, "cover": cover, "pct": pct, "tables": tables,
            "states": public_states, "counties": public_counties, "rivers": rivers}

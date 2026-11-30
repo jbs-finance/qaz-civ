@@ -1,6 +1,7 @@
 import json
 import math
 import struct
+import subprocess
 import unittest
 import zlib
 from pathlib import Path
@@ -12,6 +13,14 @@ from pipeline.sources.kz_worldcover import RGB_CLASS, decode_rgb_png
 
 
 class KazakhstanProjectionTest(unittest.TestCase):
+    KNOWN = [
+        ("Астана", 51.1694, 71.4491), ("Алматы", 43.2389, 76.8897),
+        ("Караганда", 49.8047, 73.1094), ("Балхаш", 46.8481, 74.9950),
+        ("Актау", 43.6411, 51.1986), ("Усть Каменогорск", 49.9481, 82.6278),
+        ("Шымкент", 42.3417, 69.5901), ("Атырау", 47.1164, 51.8833),
+        ("Костанай", 53.2144, 63.6246), ("Кызылорда", 44.8528, 65.5092),
+    ]
+
     def test_country_contract(self):
         kz = get("kz")
         self.assertEqual(kz.bbox, (46.0, 40.5, 88.0, 55.5))
@@ -48,6 +57,46 @@ class KazakhstanProjectionTest(unittest.TestCase):
         lakes = {lake["source_name"]: lake["hexes"] for lake in world["tables"]["lakes"]}
         self.assertGreater(lakes["Lake Balkhash"], 9)
         self.assertGreater(lakes["South Aral Sea"] + lakes["North Aral Sea"], 3)
+
+    def test_python_browser_projection_cell_and_city_icon_calibration(self):
+        root = Path(__file__).parents[1]
+        world = json.loads((root / "web/data/world.json").read_text())
+        projection = world.get("projection")
+        if projection is None:
+            projection = json.loads((root / "data/interim/_kz_world.json").read_text())["data"]["projection"]
+        grid_spec = world["grid"]
+        py_projection = MapProjection(**projection)
+        from pipeline.core.hexgrid import HexGrid
+        py_grid = HexGrid(**grid_spec)
+        py = []
+        for name, lat, lon in self.KNOWN:
+            x, y = py_projection(lon, lat)
+            cell = py_grid.cell_at(x, y)
+            self.assertGreaterEqual(cell, 0, name)
+            py.append({"name": name, "lon": lon, "lat": lat, "x": x, "y": y, "cell": cell})
+        script = r"""
+          import fs from 'node:fs';
+          import { makeProjection } from './web/js/geo.js';
+          import { makeGrid } from './web/js/hex.js';
+          import { cityXY } from './web/js/world.js';
+          const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+          const projection = makeProjection(input.projection), grid = makeGrid(input.grid);
+          const rows = input.rows.map((r) => {
+            const [x, y] = projection(r.lon, r.lat), cell = grid.cellAt(x, y);
+            const icon = cityXY({x, y, cell}, grid);
+            return {x, y, cell, icon};
+          });
+          process.stdout.write(JSON.stringify(rows));
+        """
+        run = subprocess.run(["node", "--input-type=module", "-e", script], cwd=root,
+                             input=json.dumps({"projection": projection, "grid": grid_spec, "rows": py}),
+                             text=True, capture_output=True, check=True)
+        js = json.loads(run.stdout)
+        for expected, actual in zip(py, js):
+            self.assertLess(math.hypot(expected["x"] - actual["x"], expected["y"] - actual["y"]), 0.1, expected["name"])
+            self.assertEqual(expected["cell"], actual["cell"], expected["name"])
+            self.assertAlmostEqual(actual["x"], actual["icon"][0], places=9)
+            self.assertAlmostEqual(actual["y"], actual["icon"][1], places=9)
 
 
 class WorldCoverPngTest(unittest.TestCase):

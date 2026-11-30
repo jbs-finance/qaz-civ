@@ -15,7 +15,7 @@ from .states import label_anchor, land_shares
 from .kz_phase4 import build_phase4
 from ..core.hexgrid import HexGrid
 from ..core.geo import MapProjection
-from .cities import add_ranks, nearest_land, free_cell
+from .cities import add_ranks, nearest_land
 
 REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_unesco"]
 PRODUCES = ["_kz_scaffold", "cities.json", "states.json", "nation.json", "lenses.json", "counties.json", "resources.json"]
@@ -34,7 +34,6 @@ YIELDS = [
 # remain compatible with the cached response made before it was requested.
 SETTLEMENT_P31 = {"Q515", "Q2456318", "Q3957", "Q486972", "Q5084", "Q532"}
 REPUBLICAN_CITY_NAMES = {"Q1520": "Астана", "Q35493": "Алматы", "Q485324": "Шымкент"}
-SHARED_HEX_GROUPS = (frozenset({"Q2378055", "Q4309425"}),)  # Жетысай, Мырзакент
 _ADMIN_KATO = re.compile(r"^(?:\d{2}0{7}|\d{4}0{5})$")
 
 
@@ -63,8 +62,21 @@ def _display_name(row):
     return REPUBLICAN_CITY_NAMES.get(row.get("id")) or row.get("official_name") or row.get("name")
 
 
-def _may_share_hex(qid, occupants):
-    return any(qid in group and occupants <= group for group in SHARED_HEX_GROUPS)
+def _deduplicate_cities(cities, max_km=35.0):
+    """Remove same-name records at nearly the same point, after QID deduplication.
+
+    Wikidata currently has two items labelled Жезказган about 21 km apart. The
+    larger settlement record wins; exact QID duplicates were already collapsed
+    while selecting the newest dated statement.
+    """
+    kept = []
+    for city in sorted(cities, key=lambda c: (-c["population"], -c["year"], c["id"])):
+        name = _normal(city["name"])
+        duplicate = next((other for other in kept if _normal(other["name"]) == name
+                          and ((city["x"] - other["x"]) ** 2 + (city["y"] - other["y"]) ** 2) ** .5 <= max_km), None)
+        if duplicate is None:
+            kept.append(city)
+    return kept
 
 
 def econ():
@@ -146,7 +158,7 @@ def cities_from_wikidata(world, rows):
         if old is None or (year, population) > (old[0], old[1]):
             newest[row["id"]] = (year, population, row, point)
     proj, grid, owner = MapProjection(**world["projection"]), HexGrid(**world["grid"]), world["owner"]
-    out, occupants = [], {}
+    out = []
     for qid, (year, population, row, (lon, lat)) in newest.items():
         x, y = proj(lon, lat); cell = grid.cell_at(x, y)
         if cell < 0 or owner[cell] < 0:
@@ -154,12 +166,6 @@ def cities_from_wikidata(world, rows):
         if cell < 0:
             continue
         state = owner[cell]
-        taken = set(occupants)
-        if cell not in occupants or not _may_share_hex(qid, occupants[cell]):
-            alternative = free_cell(grid, owner, taken, cell, x, y, state)
-            if alternative is not None:
-                cell = alternative
-        occupants.setdefault(cell, set()).add(qid)
         abbr = f"KZ-{world['states'][state]}"
         name = _display_name(row)
         out.append({
@@ -169,6 +175,7 @@ def cities_from_wikidata(world, rows):
             "source": {"id": "kz_wikidata_cities", "item": qid, "as_of": str(year),
                        "stated_in": row.get("stated_in"), "reference_url": row.get("reference_url")},
         })
+    out = _deduplicate_cities(out)
     out.sort(key=lambda city: (-city["population"], city["id"]))
     add_ranks(out)
     return out

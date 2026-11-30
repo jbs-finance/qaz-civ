@@ -1,5 +1,5 @@
 import { Camera } from "./camera.js";
-import { prepareWorld, applyLens, stateIndex } from "./world.js";
+import { prepareWorld, applyLens, cityXY, stateIndex } from "./world.js";
 import * as mapRender from "./render/map.js";
 import { drawBanners } from "./render/banners.js";
 import { renderTopbar } from "./ui/topbar.js";
@@ -43,7 +43,7 @@ async function loadJSON(name, optional = false) {
 // Optional data files (docs/DATA_CONTRACTS.md). Small map-layer files are fetched right after the first frame; the
 // others only when something asks for them (app.loadData(name)). A missing file (404) loads as null.
 // military and trade have no open Kazakhstan source (DECISIONS.md), so they are not requested up front.
-const EAGER_DATA = ["infrastructure", "wonders"];
+const EAGER_DATA = ["infrastructure", "wonders", "places"];
 const DATA_NAME = /^[a-z0-9_-]+$/;
 
 // render/snapshot.js draws a whole view into any canvas; optional, with a local fallback.
@@ -888,6 +888,17 @@ async function main() {
 
   // --- input -----------------------------------------------------------------------------------------------------
   const hitCity = (mx, my) => hits.find((h) => mx >= h.x && mx <= h.x + h.w && my >= h.y && my <= h.y + h.h)?.city;
+  const hitCityPoint = (mx, my) => {
+    const radius = Math.max(7, Math.min(18, w.grid.R * cam.scale * 0.55));
+    let best = null;
+    for (const city of cities) {
+      const [x, y] = cityXY(city, w.grid);
+      const [sx, sy] = cam.toScreen(x, y);
+      const d = Math.hypot(mx - sx, my - sy);
+      if (d <= radius && (!best || d < best.d)) best = { city, d };
+    }
+    return best?.city || null;
+  };
   const cellAt = (mx, my) => w.grid.cellAt(...cam.toWorld(mx, my));
   // The resource icon under a screen point (css px), from where the cached static layer placed the icons.
   function hitResource(mx, my) {
@@ -968,11 +979,12 @@ async function main() {
         layerError(lh.layer, "tooltip", err);
       }
     }
-    if (city) showCityTooltip(mx, my, city);
+    const pointCity = city || hitCityPoint(mx, my);
+    if (pointCity) showCityTooltip(mx, my, pointCity);
     else if (tip != null && tip !== "") showHtmlTooltip(mx, my, tip);
     else if (cell >= 0) showCellTooltip(mx, my, w, cell, state.lens, state.showResources);
     else hideTooltip();
-    if (events.has("hover")) emitHover(cell, city || w.cityByCell.get(cell) || null, hitResource(mx, my), mx, my, lh);
+    if (events.has("hover")) emitHover(cell, pointCity || w.cityByCell.get(cell) || null, hitResource(mx, my), mx, my, lh);
   }
 
   canvas.addEventListener("pointerdown", (e) => {
@@ -1043,7 +1055,7 @@ async function main() {
     const cell = cellAt(mx, my);
     const banner = hitCity(mx, my);
     const lh = banner ? null : hitLayer(mx, my); // a layer's site wins over the city tile under it, not its banner
-    const city = banner || w.cityByCell.get(cell);
+    const city = banner || hitCityPoint(mx, my) || w.cityByCell.get(cell);
     const owner = cell >= 0 ? w.raw.owner[cell] : -1;
     const resource = hitResource(mx, my);
     clearTimeout(pendingTap);
