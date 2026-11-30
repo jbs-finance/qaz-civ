@@ -173,7 +173,6 @@ export const RU = Object.freeze({
   bizlensReady: "Показатели доступны.",
   supportButton: "Меры поддержки",
   supportTitle: "Открыть раздел мер поддержки",
-  finradarUnavailable: "FinRadar не показывает регион: публичная выгрузка содержит только общенациональные агрегаты.",
 });
 
 export const t = (key) => RU[key] ?? key;

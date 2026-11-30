@@ -20,7 +20,6 @@ import { installExtensions } from "./ext/index.js";
 import { install as installTimeline } from "./ext/timeline/index.js";
 import { install as installBizlens } from "./ext/bizlens/index.js";
 import { install as installSupport } from "./ext/support/index.js";
-import { install as installFinradar } from "./ext/finradar/index.js";
 import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
 import { applyDocumentStrings, t } from "./i18n/ru.js";
@@ -1279,7 +1278,6 @@ async function main() {
   if (cities.length) installTimeline(app);
   if (cities.length) installBizlens(app);
   if (cities.length) installSupport(app);
-  if (cities.length) installFinradar(app);
 }
 
 main().catch((err) => {
