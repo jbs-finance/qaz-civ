@@ -22,7 +22,7 @@ COUNTRIES = {
     "kz": Country(
         id="kz", name="Казахстан", bbox=(46.0, 40.5, 88.0, 55.5),
         projection={"lat1": 43.0, "lat2": 53.5, "lat0": 48.0, "lon0": 67.0},
-        hex_radius_km=25.0, margin_km=200.0,
+        hex_radius_km=12.5, margin_km=200.0,
         level1_label="регион", level2_label="район или город областного значения",
         neighbours=("Россия", "Китай", "Кыргызстан", "Узбекистан", "Туркменистан"),
     ),

@@ -35,9 +35,16 @@ export class Minimap {
     ctx.fillStyle = "#0d2a47";
     ctx.fillRect(0, 0, this.base.width, this.base.height);
     const cw = g.W * k + 1, ch = g.H * k + 1;
+    const byColor = new Map();
     for (let i = 0; i < g.size; i++) {
-      ctx.fillStyle = this.w.colors[i];
-      ctx.fillRect((g.cx(i) - g.W / 2) * k, (g.cy(i) - g.H / 2) * k, cw, ch);
+      const color = this.w.colors[i];
+      let cells = byColor.get(color);
+      if (!cells) byColor.set(color, (cells = []));
+      cells.push(i);
+    }
+    for (const [color, cells] of byColor) {
+      ctx.fillStyle = color;
+      for (const i of cells) ctx.fillRect((g.cx(i) - g.W / 2) * k, (g.cy(i) - g.H / 2) * k, cw, ch);
     }
     this.sig = "";
     this.draw();

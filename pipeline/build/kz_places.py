@@ -27,7 +27,7 @@ def build():
         x, y = proj(row["lon"], row["lat"])
         cell = grid.cell_at(x, y)
         # The Geofabrik extract includes border strips of China, Russia and others: keep points inside
-        # Kazakhstan's own region polygons (a 25 km border hex alone would still admit the neighbour's side).
+        # Kazakhstan's own region polygons (a border hex alone would still admit the neighbour's side).
         if cell < 0 or kz_index.locate(x, y) < 0:
             continue
         places.append({

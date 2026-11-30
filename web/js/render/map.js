@@ -147,23 +147,38 @@ export function drawStatic(ctx, vp, w, opts) {
   // Corners grown by ~0.7px so neighbouring fills overlap (no seams).
   const grow = (R + 0.7 / s) / R;
   const K = grid.corners.map(([x, y]) => [x * grow, y * grow]);
-  const tile = (i) => {
-    const x = grid.cx(i), y = grid.cy(i);
-    ctx.beginPath();
-    ctx.moveTo(x + K[0][0], y + K[0][1]);
-    for (let k = 1; k < 6; k++) ctx.lineTo(x + K[k][0], y + K[k][1]);
-    ctx.fillStyle = w.colors[i];
-    ctx.fill();
+  const tiles = (wanted) => {
+    // One fill per colour instead of one fill per cell. At the national view this
+    // cuts thousands of canvas state changes while preserving the overlap seam guard.
+    const byColor = new Map();
+    for (const i of cells) {
+      if (!wanted(i)) continue;
+      const color = w.colors[i];
+      let group = byColor.get(color);
+      if (!group) byColor.set(color, (group = []));
+      group.push(i);
+    }
+    for (const [color, group] of byColor) {
+      ctx.beginPath();
+      for (const i of group) {
+        const x = grid.cx(i), y = grid.cy(i);
+        ctx.moveTo(x + K[0][0], y + K[0][1]);
+        for (let k = 1; k < 6; k++) ctx.lineTo(x + K[k][0], y + K[k][1]);
+        ctx.closePath();
+      }
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
   };
 
   // 1. Water tiles, then the water art (texture, per-cell decoration, coast foam).
-  for (const i of cells) if (w.water[i]) tile(i);
+  tiles((i) => w.water[i]);
   drawWater(ctx, vp, w, cells, { Rpx, s, lod });
   lap("water");
 
   // 2. Land tiles.
   upTo(Z.LAND);
-  for (const i of cells) if (!w.water[i]) tile(i);
+  tiles((i) => !w.water[i]);
   lap("land");
   if (w.dim) drawBandEdge(ctx, w, r0, r1, c0, c1, s);
 
@@ -234,7 +249,7 @@ function drawCityTiles(ctx, w, Rpx, s, lod, selectedCity, vp) {
   // new zoom is what made the first render at each zoom slow. 3R covers the tallest skyline and the capital dome.
   const m = 3 * R;
   for (const city of w.cities) {
-    if (!cityTileVisible(city, Rpx)) continue;
+    if (!cityTileVisible(city, s)) continue;
     const cell = city.cell;
     if (cell == null) continue;
     const [x, y] = cityXY(city, grid);
@@ -247,7 +262,7 @@ function drawCityTiles(ctx, w, Rpx, s, lod, selectedCity, vp) {
   // Big metros spill their mid-rise blocks into the most built-up neighbouring hexes, so a skyline reads as a
   // cluster across several hexes rather than one tower hex in a ring of suburbs.
   for (const [cell, spill] of metroSpill(w)) {
-    if (cityIsDot(spill, Rpx) || !cityTileVisible(spill.of, Rpx) || cityIsDot(spill.of, Rpx)) continue;
+    if (cityIsDot(spill, Rpx) || !cityTileVisible(spill.of, s) || cityIsDot(spill.of, Rpx)) continue;
     const x = grid.cx(cell), y = grid.cy(cell);
     if (vp && (x < vp.x0 - m || x > vp.x1 + m || y < vp.y0 - m || y > vp.y1 + m)) continue;
     const stateColor = w.stateColor[w.raw.owner[cell]] || [200, 200, 200];
@@ -564,7 +579,7 @@ function drawBandEdge(ctx, w, r0, r1, c0, c1, s) {
 
 export function stateLabelAlpha(lbl, Rpx, s) {
   const px = lbl.size * s;
-  return smoothstep(8, 13, px) * (1 - smoothstep(13, 22, Rpx));
+  return smoothstep(8, 13, px) * (1 - smoothstep(0.52, 0.88, s));
 }
 
 // Cells per state (for sizing postal-code labels of small states). Cached on w.

@@ -43,7 +43,7 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
 ```jsonc
 {
   "version": 2,
-  "grid": {"radius": 25, "cols": 117, "rows": 90},
+  "grid": {"radius": 12.5, "cols": 156, "rows": 111},
   "projection": {"min_x": -1700, "max_y": 800, "margin": 200,
                  "lat1": 43, "lat2": 53.5, "lat0": 48, "lon0": 67}, // optional for old US builds; required by coordinate grid
   "width": 5002.0, "height": 3301.7, "margin": 200,
@@ -64,7 +64,7 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
     "water":  [{"id": 0, "name": "Land"}, {"id": 1, "name": "Ocean", "color": "#1b4266", "rule": "..."}, ...],
     "relief": [{"id": 0, "name": "Flat", "rule": "..."}, ...],
     "cover":  [{"id": 1, "key": "forest_deciduous", "name": "Deciduous forest", "color": "#4f7a35", "nlcd": [41], "rule": "..."}, ...],
-    "lakes":  [{"name": "Балхаш", "source_name": "Lake Balkhash", "source_id": "osm-19025268", "hexes": 16}],
+    "lakes":  [{"name": "Балхаш", "source_name": "Lake Balkhash", "source_id": "osm-19025268", "hexes": 49}],
     "notes": {...}
   },
   "states":   [{"fips": "10", "abbr": "KZ-10", "name": "Абайская область"}],
@@ -72,7 +72,7 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
   "rivers":   [{"name": "Mississippi", "rank": 1, "pts": [x0, y0, x1, y1, ...]}],  // clipped to the map; no lake centerlines
   "lakes":    [{"name": "Балхаш", "source_name": "Lake Balkhash",
                  "rings": [[x0, y0, x1, y1, ...]], "hexes": 11,
-                 "water_share": 0.25, "sample_points": 1617}] // optional; projected OSM rings, about 0.5 km simplification
+                 "water_share": 0.35, "sample_points": 397}] // optional; projected OSM rings, about 0.5 km simplification
   "geo_validation": {"water": [{"source_name": "Lake Balkhash", "osm_id": "19025268",
       "centroid": [75.6232, 46.2986], "extent": [73.3985, 45.02, 79.2519, 46.8333],
       "area_km2": 16804}]} // OSM metrics in lon/lat and equal-area km², used by the geographic regression test
@@ -80,17 +80,17 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
 ```
 
 Kazakhstan lake vectors are the visible OSM shoreline and are drawn over terrain at every zoom. A hex is classified as
-lake water only when at least 35% of its 1 km lattice samples are inside the polygon. Балхаш uses 25% so its narrow
-reaches survive the 25 km grid. Narrower polygons still render
+lake water only when at least 35% of its 1 km lattice samples are inside the polygon. Narrow polygons still render
 from `lakes[].rings`. City icons and labels remain at their true `x`, `y`, regardless of the containing hex class.
 
 Cover ids (fixed): 0 none · 1 forest_deciduous · 2 forest_evergreen · 3 forest_mixed · 4 scrub (scrub & desert) ·
 5 grassland · 6 pasture · 7 cropland · 8 wetland · 9 urban · 10 barren · 11 ice.
 Dominant cover per cell = the largest group among its land samples. For Kazakhstan the source is ESA WorldCover 2021;
-class 60 is retained when it covers at least 20% of a 25 km hex so substantial bare or sparse ground is not hidden by
+class 60 is retained when it covers at least 20% of a hex so substantial bare or sparse ground is not hidden by
 the plurality class at this coarse map scale. All other classes use the largest group:
-10 → forest_mixed, 20 → scrub, 30 and 100 → grassland, 40 → cropland, 50 → urban, 60 → barren, 70 → ice,
-90 and 95 → wetland, 80 is water and excluded. A cell is **urban** when class 50 is at least 30% of land samples.
+10 → forest_mixed, 20 → scrub, 30 and 100 → grassland, 40 → cropland, 50 → urban from 5% of land samples, 60 → barren, 70 → ice,
+90 and 95 → wetland, 80 is water and excluded. A cell is **urban** when class 50 is at least 5% of land samples,
+about 20 km² in a 12.5 km-radius hex.
 WorldCover does not distinguish deciduous, evergreen or pasture, so those classes are not assigned.
 
 Kazakhstan phase 1 keeps the v2 field names `states`, `counties`, `fips`, `abbr` and `geoid` for browser compatibility.

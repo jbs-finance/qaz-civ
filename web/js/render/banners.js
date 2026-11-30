@@ -51,6 +51,7 @@ const TIER_AREA = 250000; // ...and one per this many square px of screen, so a 
 const GAP_X = 5, GAP_Y = 4; // collision margin on each side, so placed plates stay 10px / 8px apart
 const EDGE = 8; // plates of on-screen cities stay this far inside the screen edges
 const FOCUS_FADE = 0.35; // alpha of the other banners while state.bannerFocus is set
+export const BANNER_YIELDS_MIN_SCALE = 0.96;
 
 // Frame metals: [top, middle, bottom]
 const BRONZE = ["#83d9cc", "#278e88", "#104d50"];
@@ -556,9 +557,10 @@ function badgeFor(badges, city) {
   return { label: b.label, color: b.color, rgb };
 }
 
-/** Population floor for a hex radius in screen px: national view shows the big metros, close zoom everything. */
-function popFloor(Rpx) {
-  return Rpx < 5 ? 2e6 : Rpx < 8 ? 7e5 : Rpx < 14 ? 2.5e5 : Rpx < 24 ? 1.5e5 : Rpx < 40 ? 1e5 : Rpx < 70 ? 4e4 : 0;
+/** Population floor for map scale in screen px/km: independent of the configured hex radius. */
+function popFloor(scale) {
+  return scale < 0.2 ? 2e6 : scale < 0.32 ? 7e5 : scale < 0.56 ? 2.5e5
+    : scale < 0.96 ? 1.5e5 : scale < 1.6 ? 1e5 : scale < 2.8 ? 4e4 : 0;
 }
 
 /**
@@ -577,9 +579,9 @@ function popFloor(Rpx) {
 export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   const { grid } = w;
   const Rpx = grid.R * cam.scale;
-  const minPop = popFloor(Rpx);
-  const showYields = Rpx > 24;
-  const L = Rpx < 8 ? LAYOUTS.compact : LAYOUTS.full;
+  const minPop = popFloor(cam.scale);
+  const showYields = cam.scale > BANNER_YIELDS_MIN_SCALE;
+  const L = cam.scale < 0.32 ? LAYOUTS.compact : LAYOUTS.full;
   // count budget: about 0.3 plates per plate-sized patch of screen (the plates themselves stay well under that)
   const unit = L === LAYOUTS.compact ? 170 * 50 : 320 * 90;
   const budget = Math.max(6, Math.round(((cam.w * cam.h) / unit) * 0.3));

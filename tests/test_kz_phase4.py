@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from pipeline.build import kz_phase4
 from pipeline.core.hexgrid import HexGrid
@@ -33,6 +34,27 @@ class KazakhstanPhase4Test(unittest.TestCase):
         )
         self.assertTrue(links)
         self.assertEqual({link[2] for link in links}, {1})
+
+    def test_foreign_cell_snaps_to_nearest_kazakhstan_hex_within_two_radii(self):
+        grid = HexGrid(10, 5, 3)
+        foreign = grid.index(2, 1)
+        owner = [-2] * grid.size
+        expected = grid.index(1, 1)
+        owner[expected] = 0
+        x, y = grid.center(*grid.col_row(foreign))
+        self.assertEqual(kz_phase4._nearest_kz_cell(grid, owner, x, y), expected)
+
+        world = {
+            "grid": grid.to_dict(), "projection": {}, "owner": owner,
+            "county": [-1] * grid.size, "counties": [], "states": ["TEST"],
+        }
+        with mock.patch.object(kz_phase4, "MapProjection", return_value=lambda lon, lat: (lon, lat)):
+            placed = kz_phase4._place(world, x, y, nearest_kz=True)
+        self.assertEqual((placed["x"], placed["y"], placed["cell"]), (round(x, 1), round(y, 1), expected))
+
+        far_owner = [-2] * grid.size
+        far_owner[grid.index(4, 1)] = 0
+        self.assertEqual(kz_phase4._nearest_kz_cell(grid, far_owner, x, y), -1)
 
     def test_check_accepts_documented_empty_coverage(self):
         with tempfile.TemporaryDirectory() as tmp:
