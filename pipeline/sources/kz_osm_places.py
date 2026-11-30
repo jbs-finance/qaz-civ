@@ -21,6 +21,8 @@ PBF_URL = "https://download.geofabrik.de/asia/kazakhstan-latest.osm.pbf"
 PBF = "kazakhstan-latest.osm.pbf"
 LAYER = "gis_osm_places_free_1"
 LANDUSE_LAYER = "gis_osm_landuse_a_free_1"
+WATER_LAYER = "gis_osm_water_a_free_1"
+WATERWAYS_LAYER = "gis_osm_waterways_free_1"
 KINDS = {"city", "town", "village"}
 CONTROL_LOCALITIES = {"Восточный Коунрад"}
 MAX_PBF_BLOCK_SIZE = 32 * 1024 * 1024
@@ -127,11 +129,123 @@ def _shp_polygons(data: bytes):
         start = 44 + 4 * parts_count
         if points_count > (len(record) - start) // 16:
             raise ValueError("shapefile points exceed polygon record")
-        if parts_count and (parts[0] != 0 or any(a >= b for a, b in zip(parts, parts[1:])) or parts[-1] >= points_count):
+        if points_count == 0:
+            yield []
+            continue
+        if not parts_count or parts[0] != 0 or any(a >= b for a, b in zip(parts, parts[1:])) or parts[-1] >= points_count:
             raise ValueError("invalid shapefile polygon part offsets")
         points = [struct.unpack_from("<dd", record, start + i * 16) for i in range(points_count)]
         ends = parts[1:] + [points_count]
         yield [points[a:b] for a, b in zip(parts, ends)]
+
+
+def _shp_lines(data: bytes):
+    """Read PolyLine records as independent lon/lat parts."""
+    if len(data) < 100 or struct.unpack_from(">I", data, 0)[0] != 9994:
+        raise ValueError("invalid shapefile header")
+    pos = 100
+    while pos < len(data):
+        if len(data) - pos < 8:
+            raise ValueError("truncated shapefile record header")
+        _number, words = struct.unpack_from(">II", data, pos)
+        pos += 8
+        size = words * 2
+        if size < 4 or size > len(data) - pos:
+            raise ValueError("truncated shapefile record")
+        record = data[pos:pos + size]
+        pos += size
+        shape_type = struct.unpack_from("<I", record, 0)[0]
+        if shape_type == 0:
+            yield []
+            continue
+        if shape_type != 3 or len(record) < 44:
+            raise ValueError(f"unexpected shape type {shape_type} in waterways line layer")
+        parts_count, points_count = struct.unpack_from("<II", record, 36)
+        parts = list(struct.unpack_from(f"<{parts_count}I", record, 44))
+        start = 44 + 4 * parts_count
+        if points_count > (len(record) - start) // 16:
+            raise ValueError("shapefile points exceed line record")
+        if points_count == 0:
+            yield []
+            continue
+        if not parts_count or parts[0] != 0 or any(a >= b for a, b in zip(parts, parts[1:])) or parts[-1] >= points_count:
+            raise ValueError("invalid shapefile line part offsets")
+        points = [struct.unpack_from("<dd", record, start + i * 16) for i in range(points_count)]
+        yield [points[a:b] for a, b in zip(parts, parts[1:] + [points_count])]
+
+
+# Stable OSM ids are pinned so another lake with the same local name can never be
+# selected by accident. The eastern South Aral remnant is the intermittent
+# natural=water polygon inside OSM's named East Aral tidal-flat outline.
+WATER_FEATURES = {
+    3987743: ("Caspian Sea", "Каспийское море", False),
+    8728779: ("North Aral Sea", "Северное Аральское море", True),
+    5901404: ("West Aral Sea", "Западная часть Южного Арала", True),
+    164694940: ("East Aral Sea", "Восточная часть Южного Арала", True),
+    19025268: ("Lake Balkhash", "Балхаш", True),
+    35889: ("Alakol", "Алаколь", True),
+    1660939: ("Lake Sasykkol", "Сасыкколь", True),
+    35913: ("Lake Zaysan", "Зайсан", True),
+    146505: ("Kapchagay Reservoir", "Капшагайское водохранилище", True),
+    403288: ("Lake Tengiz", "Тенгиз", True),
+    2860201: ("Shardara Reservoir", "Шардаринское водохранилище", True),
+    1204368: ("Bukhtarma Reservoir", "Бухтарминское водохранилище", True),
+}
+
+RIVER_ALIASES = {
+    "Ертіс": "Иртыш", "Иртыш": "Иртыш",
+    "Сырдария": "Сырдарья", "Сырдарья": "Сырдарья",
+    "Іле": "Или", "Или": "Или",
+    "Жайық": "Урал", "Урал": "Урал",
+    "Есіл": "Ишим", "Ишим": "Ишим",
+    "Тобол": "Тобол", "Чу": "Чу", "Шу": "Чу",
+}
+
+
+def read_geography(path) -> dict:
+    """Read the pinned water polygons and named main-river segments."""
+    with zipfile.ZipFile(path) as zf:
+        water_members = _members(zf, WATER_LAYER)
+        encoding = "utf-8"
+        if ".cpg" in water_members:
+            encoding = zf.read(water_members[".cpg"]).decode("ascii", "replace").strip() or encoding
+        water_rows = list(_dbf_rows(zf.read(water_members[".dbf"]), encoding))
+        water_shapes = list(_shp_polygons(zf.read(water_members[".shp"])))
+        line_members = _members(zf, WATERWAYS_LAYER)
+        line_rows = list(_dbf_rows(zf.read(line_members[".dbf"]), encoding))
+        line_shapes = list(_shp_lines(zf.read(line_members[".shp"])))
+    if len(water_rows) != len(water_shapes) or len(line_rows) != len(line_shapes):
+        raise ValueError("Geofabrik geography SHP/DBF row mismatch")
+
+    water = []
+    for row, rings in zip(water_rows, water_shapes):
+        if not row or not rings or not row.get("osm_id"):
+            continue
+        osm_id = int(row["osm_id"])
+        if osm_id not in WATER_FEATURES:
+            continue
+        source_name, name_ru, render = WATER_FEATURES[osm_id]
+        # Geofabrik can contain a way and a relation with the same numeric id.
+        # The selected named feature is always the largest matching geometry.
+        water.append({"osm_id": osm_id, "source_name": source_name, "name_ru": name_ru,
+                      "render": render, "fclass": row.get("fclass"), "rings": rings})
+    selected = {}
+    for feature in water:
+        key = feature["osm_id"]
+        if key not in selected or sum(map(len, feature["rings"])) > sum(map(len, selected[key]["rings"])):
+            selected[key] = feature
+    missing = sorted(set(WATER_FEATURES) - set(selected))
+    if missing:
+        raise ValueError(f"Geofabrik water features missing: {missing}")
+
+    rivers = []
+    for row, parts in zip(line_rows, line_shapes):
+        if not row or row.get("fclass") != "river" or row.get("name") not in RIVER_ALIASES:
+            continue
+        for line in parts:
+            if len(line) >= 2:
+                rivers.append({"name": RIVER_ALIASES[row["name"]], "osm_id": str(row.get("osm_id")), "line": line})
+    return {"water": list(selected.values()), "rivers": rivers}
 
 
 def _centroid(rings):
@@ -378,11 +492,13 @@ class KazakhstanOsmPlaces(Source):
         publisher="Geofabrik GmbH and OpenStreetMap contributors",
         homepage="https://download.geofabrik.de/asia/kazakhstan.html",
         license="Open Data Commons Open Database License 1.0 (ODbL), © OpenStreetMap contributors",
-        description="Точки OSM place=city, town, village из свободной выгрузки Geofabrik и опубликованный "
+        description="Точки OSM place=city, town, village, актуальные контуры крупных водоёмов и линии основных "
+        "рек из свободной выгрузки Geofabrik, а также опубликованный "
         "контур жилого района Восточный Коунрад из слоя landuse=residential. "
         "Название берётся из name:ru, если поле доступно в выгрузке, иначе из name. Население показывается "
         "только при наличии тега population, без заполнения пропусков.",
-        used_for=["Точки и подписи всех городов, посёлков и сёл при приближении"],
+        used_for=["Точки и подписи всех городов, посёлков и сёл при приближении",
+                  "Актуальные контуры Арала, Балхаша и других крупных водоёмов", "Основные реки"],
     )
 
     def fetch(self, force=False):
@@ -392,10 +508,11 @@ class KazakhstanOsmPlaces(Source):
     def process(self):
         path = self.raw_dir / ARCHIVE
         places = read_places(path, self.raw_dir / PBF)
+        geography = read_geography(path)
         if len(places) < 1000:
             raise ValueError(f"expected at least 1000 OSM settlements, got {len(places)}")
         retrieved = dt.datetime.fromtimestamp(path.stat().st_mtime, dt.timezone.utc).date().isoformat()
         return {
             "vintage": f"Geofabrik latest export retrieved {retrieved}",
-            "_files": [ARCHIVE, PBF], "places": places,
+            "_files": [ARCHIVE, PBF], "places": places, **geography,
         }

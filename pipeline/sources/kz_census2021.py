@@ -11,7 +11,7 @@ from ..core.kz_regions import BY_KATO
 
 POPULATION_URL = "https://stat.gov.kz/api/iblock/element/348013/file/ru/"
 DISTRICT_POPULATION_URL = "https://stat.gov.kz/api/iblock/element/6584/csv/file/ru/"
-LICENSE = "Открытые данные БНС АСПиР РК, использование разрешено владельцем проекта 30.11.2026, ссылка на БНС обязательна"
+LICENSE = "Официальная статистика БНС АСПиР РК: свободное, бесплатное и бессрочное использование в любых целях со ссылкой на источник (условия: https://stat.gov.kz/ru/description/)"
 
 POPULATION_ALIASES = {
     "абай": "10", "акмолинская": "11", "актюбинская": "15", "алматинская": "19",

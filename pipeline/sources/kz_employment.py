@@ -12,7 +12,7 @@ from .kz_census2021 import POPULATION_ALIASES
 
 GRP_URL = "https://stat.gov.kz/api/iblock/element/5923/csv/file/ru/"
 EMPLOYMENT_URL = "https://stat.gov.kz/api/iblock/element/5831/file/ru/"
-LICENSE = "Открытые данные БНС АСПиР РК, использование разрешено владельцем проекта 30.11.2026, ссылка на БНС обязательна"
+LICENSE = "Официальная статистика БНС АСПиР РК: свободное, бесплатное и бессрочное использование в любых целях со ссылкой на источник (условия: https://stat.gov.kz/ru/description/)"
 
 def _norm(s): return " ".join((s or "").casefold().replace("ё", "е").split())
 def _number(v):

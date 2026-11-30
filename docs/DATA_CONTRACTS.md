@@ -64,19 +64,24 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
     "water":  [{"id": 0, "name": "Land"}, {"id": 1, "name": "Ocean", "color": "#1b4266", "rule": "..."}, ...],
     "relief": [{"id": 0, "name": "Flat", "rule": "..."}, ...],
     "cover":  [{"id": 1, "key": "forest_deciduous", "name": "Deciduous forest", "color": "#4f7a35", "nlcd": [41], "rule": "..."}, ...],
-    "lakes":  [{"name": "Балхаш", "source_name": "Lake Balkhash", "hexes": 10}] // optional rasterisation summary
+    "lakes":  [{"name": "Балхаш", "source_name": "Lake Balkhash", "source_id": "osm-19025268", "hexes": 16}],
+    "notes": {...}
   },
   "states":   [{"fips": "10", "abbr": "KZ-10", "name": "Абайская область"}],
   "counties": [{"geoid": "osm-123456", "name": "Название района"}],
   "rivers":   [{"name": "Mississippi", "rank": 1, "pts": [x0, y0, x1, y1, ...]}],  // clipped to the map; no lake centerlines
   "lakes":    [{"name": "Балхаш", "source_name": "Lake Balkhash",
                  "rings": [[x0, y0, x1, y1, ...]], "hexes": 11,
-                 "water_share": 0.35, "sample_points": 1617}] // optional; projected Natural Earth rings, about 0.5 km simplification
+                 "water_share": 0.25, "sample_points": 1617}] // optional; projected OSM rings, about 0.5 km simplification
+  "geo_validation": {"water": [{"source_name": "Lake Balkhash", "osm_id": "19025268",
+      "centroid": [75.6232, 46.2986], "extent": [73.3985, 45.02, 79.2519, 46.8333],
+      "area_km2": 16804}]} // OSM metrics in lon/lat and equal-area km², used by the geographic regression test
 }
 ```
 
-Kazakhstan lake vectors are the visible shoreline and are drawn over terrain at every zoom. A hex is classified as
-lake water only when at least 35% of its 1 km lattice samples are inside the polygon. Narrower polygons still render
+Kazakhstan lake vectors are the visible OSM shoreline and are drawn over terrain at every zoom. A hex is classified as
+lake water only when at least 35% of its 1 km lattice samples are inside the polygon. Балхаш uses 25% so its narrow
+reaches survive the 25 km grid. Narrower polygons still render
 from `lakes[].rings`. City icons and labels remain at their true `x`, `y`, regardless of the containing hex class.
 
 Cover ids (fixed): 0 none · 1 forest_deciduous · 2 forest_evergreen · 3 forest_mixed · 4 scrub (scrub & desert) ·

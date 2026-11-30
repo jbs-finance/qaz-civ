@@ -11,7 +11,7 @@ from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, save_interim, write_web
 from ..core.kz_regions import short_region_name
 
-REQUIRES = ["kz_boundaries", "kz_natural_earth", "kz_etopo", "kz_worldcover"]
+REQUIRES = ["kz_boundaries", "kz_natural_earth", "kz_etopo", "kz_worldcover", "kz_osm_places"]
 PRODUCES = ["_kz_world"]
 
 WATER, FOREIGN = -1, -2
@@ -22,7 +22,7 @@ WATER_TABLE = [
     {"id": LAND, "name": "Суша", "rule": "Большинство из семи точек гекса находится в границах региона или соседней страны."},
     {"id": OCEAN, "name": "Море", "color": "#1b4266", "rule": "Каспийское море глубже 200 м и не у берега."},
     {"id": COAST, "name": "Побережье", "color": "#2d6d97", "rule": "Каспийское море рядом с сушей или глубиной до 200 м."},
-    {"id": LAKE, "name": "Озеро", "color": "#3a80b0", "rule": "Не менее 35% точек площади гекса находится в контуре озера Natural Earth."},
+    {"id": LAKE, "name": "Озеро", "color": "#3a80b0", "rule": "Не менее 35% точек площади гекса находится в контуре OSM. Для узких частей Балхаша порог 25%."},
 ]
 RELIEF_TABLE = [
     {"id": FLAT, "name": "Равнина", "rule": "Стандартное отклонение высоты менее 85 м."},
@@ -51,6 +51,9 @@ PCT_CLASSES = {"forest": (10,), "crop": (40,), "pasture": (), "grass": (30, 100)
                "wetland": (90, 95), "developed": (50,)}
 BARE_VISIBILITY_PCT = 20
 LAKE_WATER_SHARE = 0.35
+LAKE_WATER_SHARE_BY_NAME = {
+    "Lake Balkhash": 0.25,
+}
 LAKE_SIMPLIFY_KM = 0.5
 
 
@@ -117,8 +120,32 @@ def simplify_ring(points, tolerance=LAKE_SIMPLIFY_KM):
     return ring if ring[-1] == ring[0] else ring + [ring[0]]
 
 
+def water_metric(meta, probe):
+    """Area-weighted centroid, equal-area surface and geographic extent."""
+    area2 = cx = cy = 0.0
+    points = [point for ring in meta["rings"] for point in ring]
+    for ring in meta["rings"]:
+        projected = [probe(lon, lat) for lon, lat in ring]
+        for (x0, y0), (x1, y1) in zip(projected, projected[1:] + projected[:1]):
+            cross = x0 * y1 - x1 * y0
+            area2 += cross
+            cx += (x0 + x1) * cross
+            cy += (y0 + y1) * cross
+    if not points or abs(area2) < 1e-9:
+        raise ValueError(f"empty water geometry: {meta['source_name']}")
+    lon, lat = probe.inverse(cx / (3 * area2), cy / (3 * area2))
+    lons, lats = zip(*points)
+    return {
+        "source_name": meta["source_name"], "osm_id": str(meta["osm_id"]),
+        "centroid": [round(lon, 4), round(lat, 4)],
+        "extent": [round(min(lons), 4), round(min(lats), 4), round(max(lons), 4), round(max(lats), 4)],
+        "area_km2": round(abs(area2) / 2),
+    }
+
+
 def build():
     country = get("kz"); bounds = load_interim("kz_boundaries"); ne = load_interim("kz_natural_earth")
+    osm = load_interim("kz_osm_places")
     etopo = load_interim("kz_etopo"); wc = load_interim("kz_worldcover")
     states, counties = bounds["states"], bounds["counties"]
     probe = MapProjection(0, 0, 0, **country.projection)
@@ -132,7 +159,15 @@ def build():
     state_idx = ShapeIndex([shape(s["rings"]) for s in states])
     county_idx = ShapeIndex([shape(c["rings"]) for c in counties], cell_km=60)
     foreign_idx = ShapeIndex([shape(c["rings"]) for c in ne["countries"]], cell_km=200)
-    lake_shapes = [(l, shape(l["rings"])) for l in ne["lakes"]]
+    # OSM shorelines are far denser than the one-kilometre raster lattice. Simplify
+    # once in map kilometres before both point-in-polygon work and browser output.
+    lake_shapes = []
+    for meta in osm["water"]:
+        if not meta.get("render"):
+            continue
+        projected_rings = [simplify_ring([proj(lon, lat) for lon, lat in ring]) for ring in meta["rings"]]
+        lake_shapes.append((meta, Shape(projected_rings), projected_rings))
+    water_metrics = [water_metric(meta, probe._albers) for meta in osm["water"]]
 
     offsets = [(0.0, 0.0)] + [(0.6 * grid.radius * math.cos(math.radians(60 * k - 30)),
                                 0.6 * grid.radius * math.sin(math.radians(60 * k - 30))) for k in range(6)]
@@ -167,26 +202,33 @@ def build():
         county_samples[cell] = smp; valid = [v for v in smp if v >= 0]; county[cell] = majority(valid, smp[0]) if valid else -1
         claimed.add(s)
 
-    # The vector is authoritative for the visible shoreline. The raster classification is deliberately stricter:
-    # a cell becomes lake only when at least 35% of its sampled area is inside the real 1:10m polygon. Narrow water
-    # bodies such as Kapchagay can therefore have no water hex while remaining fully visible as vectors.
+    # The OSM vector is authoritative for the visible shoreline. Raster classification is deliberately stricter:
+    # normally a cell needs 35% sampled coverage; the named narrow exceptions use the documented lower threshold.
     lake_lattice = [(x, y) for y in range(-25, 26) for x in range(-25, 26)
                     if abs(x) <= math.sqrt(3) * grid.radius / 2
                     and abs(y) + abs(x) / math.sqrt(3) <= grid.radius]
     lake_cells = {}
-    for meta, lake_shape in lake_shapes:
+    for meta, lake_shape, _projected_rings in lake_shapes:
         selected = []
+        water_share = LAKE_WATER_SHARE_BY_NAME.get(meta["source_name"], LAKE_WATER_SHARE)
         x0, y0, x1, y1 = lake_shape.bbox
         for i in range(grid.size):
             cx, cy = grid.center(*grid.col_row(i))
             if cx + grid.radius < x0 or cx - grid.radius > x1 or cy + grid.radius < y0 or cy - grid.radius > y1:
                 continue
             overlap = sum(lake_shape.contains(cx + dx, cy + dy) for dx, dy in lake_lattice)
-            if overlap >= math.ceil(LAKE_WATER_SHARE * len(lake_lattice)):
+            if overlap >= math.ceil(water_share * len(lake_lattice)):
                 owner[i], county[i], county_samples[i], water[i] = WATER, -1, [], LAKE
                 selected.append(i)
-        lake_cells[meta["name"]] = selected
+        lake_cells[meta["source_name"]] = selected
     print("    lake hexes: " + ", ".join(f"{name} {len(cells)}" for name, cells in lake_cells.items()))
+    metrics_by_name = {row["source_name"]: row for row in water_metrics}
+    for name, cells in lake_cells.items():
+        centres = [proj.inverse(*grid.center(*grid.col_row(cell))) for cell in cells]
+        metrics_by_name[name]["water_hexes"] = len(cells)
+        metrics_by_name[name]["water_hex_extent"] = ([round(min(p[0] for p in centres), 4), round(min(p[1] for p in centres), 4),
+                                                        round(max(p[0] for p in centres), 4), round(max(p[1] for p in centres), 4)]
+                                                       if centres else None)
 
     stats = [[0, 0.0, 0.0, -10000] for _ in range(grid.size)]; below = [[0, 0.0] for _ in range(grid.size)]
     for lat, lon, alt in zip(etopo["lat"], etopo["lon"], etopo["alt"]):
@@ -232,38 +274,35 @@ def build():
         for key, classes in PCT_CLASSES.items(): pct[key][i] = round(100 * sum(counts[c] for c in classes) / total)
     print(f"    {len(lattice)} WorldCover points per Kazakhstan land hex")
 
-    river_names = {
-        "Ertis": "Иртыш", "Ertix": "Иртыш", "Irtysh": "Иртыш",
-        "Syr Darya": "Сырдарья", "Syr  Darya": "Сырдарья",
-        "Ile": "Или", "Ili": "Или", "Ural": "Урал",
-        "Esil": "Ишим", "Ishim": "Ишим", "Tobol": "Тобол",
-    }
     rivers = []
-    for rv in ne["rivers"]:
-        if rv.get("name") not in river_names: continue
+    river_rank = {"Иртыш": 3, "Сырдарья": 3, "Или": 4, "Урал": 3, "Ишим": 4, "Тобол": 5, "Чу": 5}
+    for rv in osm["rivers"]:
         flat = []
         for a, b in zip(rv["line"], rv["line"][1:]):
             seg = clip_segment(proj(*a), proj(*b), width, height)
             if seg:
                 if not flat: flat.extend(seg[0])
                 flat.extend(seg[1])
-        if len(flat) >= 4: rivers.append({"name": river_names[rv["name"]], "rank": int(rv.get("rank", 10)), "pts": [round(v, 1) for v in flat]})
+        if len(flat) >= 4:
+            rivers.append({"name": rv["name"], "rank": river_rank[rv["name"]],
+                           "pts": [round(v, 1) for v in flat]})
 
     lakes = []
-    for meta, lake_shape in lake_shapes:
+    for meta, lake_shape, projected_rings in lake_shapes:
         rings = []
-        for raw_ring in meta["rings"]:
-            ring = simplify_ring([proj(lon, lat) for lon, lat in raw_ring])
+        for ring in projected_rings:
             if len(ring) >= 4:
                 rings.append([round(value, 1) for point in ring for value in point])
-        lakes.append({"name": meta.get("name_ru") or meta["name"], "source_name": meta["name"],
-                      "rings": rings, "hexes": len(lake_cells[meta["name"]]),
-                      "water_share": LAKE_WATER_SHARE, "sample_points": len(lake_lattice)})
+        lakes.append({"name": meta["name_ru"], "source_name": meta["source_name"], "source_id": f"osm-{meta['osm_id']}",
+                      "rings": rings, "hexes": len(lake_cells[meta["source_name"]]),
+                      "water_share": LAKE_WATER_SHARE_BY_NAME.get(meta["source_name"], LAKE_WATER_SHARE),
+                      "sample_points": len(lake_lattice)})
 
     tables = {"water": WATER_TABLE, "relief": RELIEF_TABLE, "cover": COVER,
-              "lakes": [{"name": meta.get("name_ru") or meta["name"], "source_name": meta["name"],
-                         "hexes": len(lake_cells[meta["name"]])} for meta, _ in lake_shapes],
-              "notes": {"water": "Каспий считается морем. Балхаш, Арал, Зайсан и Алаколь считаются озёрами.",
+              "lakes": [{"name": meta["name_ru"], "source_name": meta["source_name"],
+                         "source_id": f"osm-{meta['osm_id']}", "hexes": len(lake_cells[meta["source_name"]])}
+                        for meta, _, _ in lake_shapes],
+              "notes": {"water": "Каспий считается морем. Озёра и водохранилища взяты из OSM, части Арала показаны раздельно.",
                         "relief": "ETOPO1, выборка около 9 км.",
                         "cover": ("ESA WorldCover 2021 v200, RGB WMS около 1 км, CC BY 4.0. "
                                   "Класс 60 показывается от 20% площади гекса, остальные классы по преобладанию.")}}
@@ -273,7 +312,8 @@ def build():
            "width": round(width, 1), "height": round(height, 1),
            "margin": country.margin_km, "owner": owner, "county": county, "elev": elev, "elev_max": elev_max,
            "water": water, "relief": relief, "cover": cover, "pct": pct, "tables": tables,
-           "states": public_states, "counties": public_counties, "rivers": rivers, "lakes": lakes}
+           "states": public_states, "counties": public_counties, "rivers": rivers, "lakes": lakes,
+           "geo_validation": {"water": water_metrics}}
     write_web("world.json", out)
     interim = {"grid": grid.to_dict(), "projection": proj.to_dict(), "owner": owner, "county": county,
                "county_samples": county_samples, "states": [s["fips"] for s in states],
@@ -284,6 +324,7 @@ def build():
 
 def check(web_dir):
     import json
+    from ..core.geo_validation import validate_geography
     p = web_dir / "world.json"
     if not p.exists(): return [("NOTE", "world.json отсутствует")]
     w = json.loads(p.read_text()); land = sum(o >= 0 for o in w.get("owner", [])); foreign = sum(o == -2 for o in w.get("owner", []))
@@ -297,7 +338,7 @@ def check(web_dir):
                  else f"нерусские подписи: {', '.join(map(str, bad_names))}"))
     lake_counts = {lake.get("source_name"): lake.get("hexes", 0) for lake in w.get("tables", {}).get("lakes", [])}
     balkhash = lake_counts.get("Lake Balkhash", 0)
-    aral = lake_counts.get("South Aral Sea", 0) + lake_counts.get("North Aral Sea", 0)
+    aral = sum(lake_counts.get(name, 0) for name in ("North Aral Sea", "West Aral Sea", "East Aral Sea"))
     vector_lakes = {lake.get("source_name"): lake for lake in w.get("lakes", [])}
     balkhash_rings = vector_lakes.get("Lake Balkhash", {}).get("rings", [])
     horizontal_travel = max((sum(abs(ring[i + 2] - ring[i]) for i in range(0, len(ring) - 2, 2)) / 2
@@ -306,6 +347,15 @@ def check(web_dir):
                  f"водные гексы по контурам: Балхаш {balkhash}; Арал {aral}"))
     rows.append(("PASS" if horizontal_travel >= 550 else "FAIL",
                  f"горизонтальный ход контура Балхаша: {horizontal_travel:.0f} км"))
+    cities_path = web_dir / "cities.json"
+    if cities_path.exists():
+        water_rows, river_rows = validate_geography(w, json.loads(cities_path.read_text()))
+        failed_water = [row["name"] for row in water_rows if not row["pass"]]
+        failed_rivers = [f"{row['name']} ({row['distance_km']:.1f} км)" for row in river_rows if not row["pass"]]
+        rows.append(("FAIL" if failed_water else "PASS", "геометрия 10 водоёмов в допуске 10%" if not failed_water
+                     else f"геометрия вне допуска: {', '.join(failed_water)}"))
+        rows.append(("FAIL" if failed_rivers else "PASS", "7 рек проходят не далее 10 км от контрольных городов"
+                     if not failed_rivers else f"реки вне допуска: {', '.join(failed_rivers)}"))
     missing = [s["name"] for i, s in enumerate(w.get("states", [])) if i not in set(w.get("owner", []))]
     rows.append(("FAIL" if missing else "PASS", "все регионы владеют гексами" if not missing else f"нет гексов: {', '.join(missing)}"))
     return rows
