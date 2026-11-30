@@ -255,6 +255,8 @@ def cities_from_wikidata(world, rows, bns_cities=None, osm_places=()):
         name_ru = row.get("name_ru") or row.get("official_name") or row.get("name")
         name_kk = row.get("name_kk") or (osm or {}).get("name_kk") or (osm or {}).get("name")
         name_en = row.get("name_en") or (osm or {}).get("name_en")
+        if name_kk and name_kk.endswith(" қаласы"):  # Wikidata kk label of a few cities carries the word «city»
+            name_kk = name_kk[: -len(" қаласы")]
         name = name_kk or _display_name(row)
         stated_in = row.get("stated_in")
         reference_url = row.get("reference_url")

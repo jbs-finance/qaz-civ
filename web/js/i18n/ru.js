@@ -66,7 +66,7 @@ export const RU = Object.freeze({
   currencyBillion: "млрд",
   currencyMillion: "млн",
   currencyThousand: "тыс.",
-  currencyPerSquareMeter: " за м²",
+  currencyPerSquareMeter: "/м²",
   perMonth: "в месяц",
   rankAmongRegions: "Место среди {count} регионов: {rank}",
   perPerson: "на человека",
