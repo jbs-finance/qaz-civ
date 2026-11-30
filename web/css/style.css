@@ -624,6 +624,6 @@ kbd { color: #ffe39a; background: rgba(214,168,63,.1); border-color: rgba(214,16
 
 @media (min-width: 701px) {
   #city-panel { top: 60px; right: calc(16px + var(--dock-right, 0px)); }
-  #lens-area { left: calc(16px + var(--dock-left, 0px)); }
-  #minimap-wrap { right: calc(16px + var(--dock-right, 0px)); bottom: 16px; }
+  #lens-area { left: calc(16px + var(--dock-left, 0px)); right: calc(276px + var(--dock-right, 0px)); }
+  #minimap-wrap { left: auto; right: calc(16px + var(--dock-right, 0px)); bottom: 16px; }
 }

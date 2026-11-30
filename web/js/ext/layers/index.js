@@ -15,9 +15,7 @@ const TOGGLES = [
   { id: "roads", label: t("mapRoads"), icon: "t-road", def: true, title: t("mapRoadsTitle"), layers: ["roads"] },
   { id: "rail", label: t("mapRail"), icon: "t-rail", def: true, title: t("mapRailTitle"), layers: ["rail"] },
   { id: "hubs", label: t("mapHubs"), icon: "d-harbor", def: true, title: t("mapHubsTitle"), layers: ["hubs"] },
-  { id: "military", label: t("mapMilitary"), icon: "m-army", def: true, title: t("mapMilitaryTitle"), layers: ["forts", "restricted", "plates"] },
   { id: "wonders", label: t("mapWonders"), icon: "w-landmark", def: true, title: t("mapWondersTitle"), layers: ["wonders", "protected", "plates"] },
-  { id: "trade", label: t("mapTrade"), icon: "t-trade", def: false, title: t("mapTradeTitle"), layers: ["trade"] },
 ];
 
 export function install(app) {
@@ -41,7 +39,8 @@ export function install(app) {
     model.setData(name, data);
     app.requestDraw();
   };
-  for (const name of ["infrastructure", "military", "wonders", "trade"]) {
+  // military and trade are not carried over to Kazakhstan (DECISIONS.md).
+  for (const name of ["infrastructure", "wonders"]) {
     if (app.data[name] !== undefined) apply(name, app.data[name]);
     else app.loadData(name).then((d) => apply(name, d), (err) => console.warn(`map layers: ${name} failed to load`, err));
   }
