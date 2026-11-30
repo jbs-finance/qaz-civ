@@ -15,11 +15,13 @@ PRODUCES = ["citizens.json"]
 
 def build():
     cities = json.loads((WEB_DATA / "cities.json").read_text())
-    census = load_interim_payload("kz_census2021")
+    payload = load_interim_payload("kz_census2021")
+    census = payload.get("data", payload)
+    census2021 = census["census2021"]
     write_web("citizens.json", {
         "version": 1, "country": "kz", "vintage": census.get("vintage"), "year": 2021,
         "sources": ["kz_census2021"], "available": False,
-        "reason": "Нет принятой машиночитаемой выгрузки БНС с разрезом по городам.",
+        "reason": census2021["reason"], "attempts": census2021["attempts"],
         "groups": {}, "national": None, "cities": {c["id"]: None for c in cities},
     })
 

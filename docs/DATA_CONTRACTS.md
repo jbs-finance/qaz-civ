@@ -186,10 +186,12 @@ Also, per state:
   "gdp_vintage": "BEA CAGDP2, 2024",
   "nation": { /* same economic shape as a city */ },
   "yields": [{"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Food", "color": "#7fbf3f",
-              "unit": "workers|usd", "description": "..."}],
+              "unit": "workers|usd|million_kzt", "description": "..."}],
   "industries": {"agriculture": "Agriculture, forestry, fishing & hunting"}
 }
 ```
+
+`million_kzt` is used for Kazakhstan regional GRP. It is distinct from `usd` so that the browser never labels tenge values as dollars.
 
 ## lenses.json
 

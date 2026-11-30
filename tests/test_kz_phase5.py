@@ -16,14 +16,24 @@ class Phase5ChecksTest(unittest.TestCase):
             doc["cities"]["Q1"] = {"population": 1}; (p / "citizens.json").write_text(json.dumps(doc))
             self.assertTrue(any(level == "FAIL" for level, _ in kz_citizens.check(p)))
 
-    def test_specialization_and_districts_require_explicit_unavailable_state(self):
+    def test_specialization_requires_complete_regional_coverage(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
-            for name, checker in (("specialization", kz_specialization.check), ("districts", kz_districts.check)):
-                (p / f"{name}.json").write_text(json.dumps({"country": "kz", "available": False}))
-                self.assertFalse(any(level == "FAIL" for level, _ in checker(p)))
-                (p / f"{name}.json").write_text(json.dumps({"country": "kz", "available": True}))
-                self.assertTrue(any(level == "FAIL" for level, _ in checker(p)))
+            path = p / "specialization.json"
+            path.write_text(json.dumps({"country": "kz", "available": False}))
+            self.assertTrue(any(level == "FAIL" for level, _ in kz_specialization.check(p)))
+            groups = {key: {} for key in ("food", "production", "science", "culture")}
+            path.write_text(json.dumps({"country": "kz", "available": True,
+                                        "states": {str(i): {"groups": groups} for i in range(20)}}))
+            self.assertFalse(any(level == "FAIL" for level, _ in kz_specialization.check(p)))
+
+    def test_city_districts_remain_explicitly_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp); path = p / "districts.json"
+            path.write_text(json.dumps({"country": "kz", "available": False}))
+            self.assertFalse(any(level == "FAIL" for level, _ in kz_districts.check(p)))
+            path.write_text(json.dumps({"country": "kz", "available": True}))
+            self.assertTrue(any(level == "FAIL" for level, _ in kz_districts.check(p)))
 
 
 if __name__ == "__main__":
