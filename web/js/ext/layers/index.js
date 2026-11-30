@@ -2,7 +2,7 @@
 // military forts and restricted ground, wonders and protected land, and freight trade routes, each as a static layer
 // drawn into the cached map (nothing animates; an idle map draws no frames), with a switch in the "Map" menu.
 //
-// Data: infrastructure.json, military.json, wonders.json and trade.json (loaded eagerly by main.js right after the
+// Data: infrastructure.json, military.json and wonders.json (loaded eagerly by main.js right after the
 // first frame; app.loadData returns the same promise). A missing file (null) leaves its layers off and their switches
 // harmless. Defaults: roads, rail, ports & airports, military and wonders on (roads, rail and hubs only from the region
 // view in: see each layer's minRpx), trade routes off.
@@ -101,7 +101,7 @@ export function install(app) {
     if (ready) refreshToggles();
     app.requestDraw();
   };
-  const names = ["infrastructure", "wonders", "power_grid", "military", "trade", "disasters", "capabilities"];
+  const names = ["infrastructure", "wonders", "power_grid", "military", "disasters", "capabilities"]  // trade: toggle is disabled, no KZ data;
   const loads = [];
   for (const name of names) {
     if (app.data[name] !== undefined) apply(name, app.data[name]);
