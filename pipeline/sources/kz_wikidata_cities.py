@@ -16,11 +16,15 @@ from ..core.source import Source, SourceInfo
 ENDPOINT = "https://query.wikidata.org/sparql"
 USER_AGENT = "qaz-civ/0.1 (open-data-map; contact: https://jbs.finance/qaz-civ/)"
 QUERY = """
-SELECT ?place ?placeLabel ?coord ?population ?date ?kato ?parent ?statedIn ?referenceUrl WHERE {
+SELECT ?place ?placeLabel ?coord ?population ?date ?kato ?parent ?instanceOf ?officialName ?statedIn ?referenceUrl WHERE {
   ?place wdt:P17 wd:Q232; wdt:P625 ?coord; p:P1082 ?statement.
   ?statement ps:P1082 ?population; pq:P585 ?date.
   OPTIONAL { ?place wdt:P1938 ?kato. }
   OPTIONAL { ?place wdt:P131 ?parent. }
+  # Kept as raw fields: the builder accepts only settlements where P31 is
+  # available, while still being able to use the existing pre-P31 cache.
+  OPTIONAL { ?place wdt:P31 ?instanceOf. }
+  OPTIONAL { ?place wdt:P1448 ?officialName. FILTER(LANG(?officialName) = "ru") }
   OPTIONAL {
     ?statement prov:wasDerivedFrom ?refnode.
     OPTIONAL { ?refnode pr:P248 ?statedIn. }
@@ -43,7 +47,7 @@ class KazakhstanWikidataCities(Source):
         id="kz_wikidata_cities", title="Wikidata: датированные населения населённых пунктов Казахстана",
         publisher="Wikidata contributors", homepage="https://query.wikidata.org/",
         license="CC0 1.0",
-        description="Публичный SPARQL-запрос населённых пунктов Казахстана с P1082, P585, P625, P1938 или P131 и ссылками P248/P854. В карту попадают только записи с датой, координатой и населением не менее 10 000.",
+        description="Публичный SPARQL-запрос населённых пунктов Казахстана с P1082, P585, P625, P1938 или P131, P31/P1448 и ссылками P248/P854. В карту попадают только записи с датой, координатой и населением не менее 10 000.",
         used_for=["Города Казахстана от 10 000 жителей", "Население городов", "Год оценки", "Ссылки на утверждения"],
     )
 
@@ -65,6 +69,8 @@ class KazakhstanWikidataCities(Source):
                 "population": _value(row, "population"), "date": _value(row, "date"),
                 "kato": _value(row, "kato"),
                 "parent": (_value(row, "parent") or "").rsplit("/", 1)[-1] or None,
+                "p31": (_value(row, "instanceOf") or "").rsplit("/", 1)[-1] or None,
+                "official_name": _value(row, "officialName"),
                 "stated_in": (_value(row, "statedIn") or "").rsplit("/", 1)[-1] or None,
                 "reference_url": _value(row, "referenceUrl"),
             })

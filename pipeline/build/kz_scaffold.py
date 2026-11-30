@@ -6,6 +6,7 @@ data deliberately remain null instead of being estimated.
 """
 
 import json
+import re
 from pathlib import Path
 
 from ..core.store import load_interim, load_interim_payload, save_interim, write_web
@@ -26,6 +27,42 @@ YIELDS = [
     {"key": "science", "icon": "y-science", "emoji": "🔬", "label": "Наука", "color": "#58a7d8", "unit": "workers", "description": "Нет данных в фазе 1."},
     {"key": "culture", "icon": "y-culture", "emoji": "🎭", "label": "Культура", "color": "#b276cc", "unit": "workers", "description": "Нет данных в фазе 1."},
 ]
+
+# Direct P31 values returned by the source query.  P31 is optional only to
+# remain compatible with the cached response made before it was requested.
+SETTLEMENT_P31 = {"Q515", "Q2456318", "Q3957", "Q486972", "Q5084", "Q532"}
+REPUBLICAN_CITY_NAMES = {"Q1520": "Астана", "Q35493": "Алматы", "Q485324": "Шымкент"}
+SHARED_HEX_GROUPS = (frozenset({"Q2378055", "Q4309425"}),)  # Жетысай, Мырзакент
+_ADMIN_KATO = re.compile(r"^(?:\d{2}0{7}|\d{4}0{5})$")
+
+
+def _normal(value):
+    return " ".join((value or "").casefold().replace("ё", "е").split())
+
+
+def _is_administrative_row(row, regional_names):
+    """Reject regions and districts without relying on a new Wikidata fetch."""
+    name = _normal(row.get("name"))
+    if name in regional_names or "область" in name or "район" in name:
+        return True
+    # A regional or district KATO with all subordinate positions zero is an
+    # administrative unit.  The three republican cities are real cities even
+    # though their top-level KATO can have that shape.
+    return row.get("id") not in REPUBLICAN_CITY_NAMES and bool(_ADMIN_KATO.fullmatch(str(row.get("kato") or "")))
+
+
+def _settlement_row(row):
+    """Use P31 when present; old cached rows have no P31 and use safeguards above."""
+    p31 = row.get("p31")
+    return not p31 or p31 in SETTLEMENT_P31
+
+
+def _display_name(row):
+    return REPUBLICAN_CITY_NAMES.get(row.get("id")) or row.get("official_name") or row.get("name")
+
+
+def _may_share_hex(qid, occupants):
+    return any(qid in group and occupants <= group for group in SHARED_HEX_GROUPS)
 
 
 def econ():
@@ -87,9 +124,9 @@ def regional_wikidata_population(rows, code, name):
 def cities_from_wikidata(world, rows):
     """One newest, dated statement per settlement; no reverse-geocoded estimates."""
     # The SPARQL response also carries first-level units so their population can
-    # be a fallback for states.json.  Do not turn those administrative units
-    # into city banners; the three republican cities are the exception.
-    regional_names = {meta[2] for code, meta in BY_KATO.items() if code not in {"71", "75", "79"}}
+    # be a fallback for states.json.  Do not turn administrative units into city
+    # banners; the three republican cities are the exception.
+    regional_names = {_normal(meta[2]) for code, meta in BY_KATO.items() if code not in {"71", "75", "79"}}
     newest = {}
     for row in rows:
         point = _point(row.get("coord"))
@@ -99,13 +136,14 @@ def cities_from_wikidata(world, rows):
             continue
         # Q232 is Kazakhstan itself.  Requiring a published KATO or P131 keeps
         # unrelated geographic entities out without inventing an affiliation.
-        if row.get("id") == "Q232" or row.get("name") in regional_names or not point or population < 10_000 or not (row.get("kato") or row.get("parent")):
+        if row.get("id") == "Q232" or _is_administrative_row(row, regional_names) or not _settlement_row(row) \
+                or not point or population < 10_000 or not (row.get("kato") or row.get("parent")):
             continue
         old = newest.get(row["id"])
         if old is None or (year, population) > (old[0], old[1]):
             newest[row["id"]] = (year, population, row, point)
     proj, grid, owner = MapProjection(**world["projection"]), HexGrid(**world["grid"]), world["owner"]
-    out, taken = [], set()
+    out, occupants = [], {}
     for qid, (year, population, row, (lon, lat)) in newest.items():
         x, y = proj(lon, lat); cell = grid.cell_at(x, y)
         if cell < 0 or owner[cell] < 0:
@@ -113,13 +151,16 @@ def cities_from_wikidata(world, rows):
         if cell < 0:
             continue
         state = owner[cell]
-        alternative = free_cell(grid, owner, taken, cell, x, y, state)
-        if alternative is not None:
-            cell = alternative
-        taken.add(cell)
+        taken = set(occupants)
+        if cell not in occupants or not _may_share_hex(qid, occupants[cell]):
+            alternative = free_cell(grid, owner, taken, cell, x, y, state)
+            if alternative is not None:
+                cell = alternative
+        occupants.setdefault(cell, set()).add(qid)
         abbr = f"KZ-{world['states'][state]}"
+        name = _display_name(row)
         out.append({
-            "id": qid, "name": row["name"], "full": row["name"], "states": [abbr], "metro": False,
+            "id": qid, "name": name, "full": name, "states": [abbr], "metro": False,
             "capital": qid == "Q1520", "x": round(x, 1), "y": round(y, 1), "cell": cell,
             **econ(), "population": population, "year": year, "counties": [], "footprint": [cell], "pop_series": None,
             "source": {"id": "kz_wikidata_cities", "item": qid, "as_of": str(year),

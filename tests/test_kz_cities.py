@@ -13,8 +13,8 @@ class KazakhstanCitiesTest(unittest.TestCase):
         world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
                  "owner": [0] * 9, "states": ["71"]}
         rows = [
-            {"id": "Q1", "name": "Старое", "coord": "Point(1 1)", "population": "10000", "date": "2020-01-01T00:00:00Z", "kato": "710000000", "parent": None},
-            {"id": "Q1", "name": "Новое", "coord": "Point(1 1)", "population": "11000", "date": "2024-01-01T00:00:00Z", "kato": "710000000", "parent": None, "stated_in": "Qx", "reference_url": "https://example.test"},
+            {"id": "Q1", "name": "Старое", "coord": "Point(1 1)", "population": "10000", "date": "2020-01-01T00:00:00Z", "kato": "710110000", "parent": None},
+            {"id": "Q1", "name": "Новое", "coord": "Point(1 1)", "population": "11000", "date": "2024-01-01T00:00:00Z", "kato": "710110000", "parent": None, "stated_in": "Qx", "reference_url": "https://example.test"},
             {"id": "Q2", "name": "Без связи", "coord": "Point(1 1)", "population": "20000", "date": "2024-01-01T00:00:00Z", "kato": None, "parent": None},
         ]
         with patch("pipeline.build.kz_scaffold.MapProjection", return_value=lambda lon, lat: (25, 25)):
@@ -24,6 +24,31 @@ class KazakhstanCitiesTest(unittest.TestCase):
         self.assertEqual(cities[0]["year"], 2024)
         self.assertEqual(cities[0]["source"]["id"], "kz_wikidata_cities")
         self.assertEqual(cities[0]["states"], ["KZ-71"])
+
+    def test_excludes_regions_and_districts(self):
+        world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
+                 "owner": [0] * 9, "states": ["23"]}
+        rows = [
+            {"id": "Qregion", "name": "Талды-Курганская область", "coord": "Point(1 1)", "population": "100000", "date": "2024-01-01", "parent": "Q232"},
+            {"id": "Qdistrict", "name": "Безымянный", "coord": "Point(1 1)", "population": "100000", "date": "2024-01-01", "kato": "231000000", "parent": "Q23"},
+            {"id": "Qriver", "name": "Река", "coord": "Point(1 1)", "population": "100000", "date": "2024-01-01", "kato": "231010000", "parent": "Q23", "p31": "Q4022"},
+            {"id": "Qcity", "name": "Город", "coord": "Point(1 1)", "population": "100000", "date": "2024-01-01", "kato": "231010000", "parent": "Q23"},
+        ]
+        with patch("pipeline.build.kz_scaffold.MapProjection", return_value=lambda lon, lat: (25, 25)):
+            cities = cities_from_wikidata(world, rows)
+        self.assertEqual([city["id"] for city in cities], ["Qcity"])
+
+    def test_uses_official_and_republican_city_names(self):
+        world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
+                 "owner": [0] * 9, "states": ["75"]}
+        rows = [
+            {"id": "Q35493", "name": "Алма-Ата", "coord": "Point(1 1)", "population": "2200000", "date": "2024-01-01", "parent": "Q232", "p31": "Q2456318"},
+            {"id": "Qcity", "name": "Старая метка", "official_name": "Официальное имя", "coord": "Point(2 2)", "population": "100000", "date": "2024-01-01", "parent": "Q23", "p31": "Q515"},
+        ]
+        with patch("pipeline.build.kz_scaffold.MapProjection", return_value=lambda lon, lat: (25, 25)):
+            cities = cities_from_wikidata(world, rows)
+        self.assertEqual({city["id"]: city["name"] for city in cities},
+                         {"Q35493": "Алматы", "Qcity": "Официальное имя"})
 
     def test_region_fallback_requires_the_region_label(self):
         rows = [
