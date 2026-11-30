@@ -90,6 +90,61 @@ export function renderShareCard(target, cam, w, state, nation, opts = {}) {
   const result = renderToCanvas(target, cam, w, state, nation, {
     ...opts, dpr: 1, fit: opts.fit || "contain", banners: opts.banners !== false,
   });
+  drawShareEmblem(ctx, 28, 28, 64);
   ctx.restore();
   return result;
+}
+
+// An original, compact sun and soaring-eagle mark for the share card. It echoes
+// the palette of the interface without reproducing a flag or coat of arms.
+function drawShareEmblem(ctx, x, y, size) {
+  const k = size / 64;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+
+  ctx.fillStyle = "#29aaa3";
+  ctx.beginPath();
+  ctx.moveTo(13, 1);
+  ctx.lineTo(51, 1);
+  ctx.quadraticCurveTo(63, 1, 63, 13);
+  ctx.lineTo(63, 51);
+  ctx.quadraticCurveTo(63, 63, 51, 63);
+  ctx.lineTo(13, 63);
+  ctx.quadraticCurveTo(1, 63, 1, 51);
+  ctx.lineTo(1, 13);
+  ctx.quadraticCurveTo(1, 1, 13, 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#d6a83f";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.strokeStyle = "#f2cd6b";
+  ctx.lineWidth = 2.25;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 12; i++) {
+    const a = (Math.PI * 2 * i) / 12 - Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(32 + Math.cos(a) * 11, 22 + Math.sin(a) * 11);
+    ctx.lineTo(32 + Math.cos(a) * 15, 22 + Math.sin(a) * 15);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#f2cd6b";
+  ctx.beginPath();
+  ctx.arc(32, 22, 7.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(10, 42);
+  ctx.quadraticCurveTo(18, 36, 27, 40);
+  ctx.quadraticCurveTo(31, 42, 32, 45);
+  ctx.quadraticCurveTo(33, 42, 37, 40);
+  ctx.quadraticCurveTo(46, 36, 54, 42);
+  ctx.quadraticCurveTo(45, 43, 39, 47);
+  ctx.quadraticCurveTo(35, 50, 32, 55);
+  ctx.quadraticCurveTo(29, 50, 25, 47);
+  ctx.quadraticCurveTo(19, 43, 10, 42);
+  ctx.fill();
+  ctx.restore();
 }

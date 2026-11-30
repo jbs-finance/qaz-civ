@@ -1,5 +1,5 @@
 import { css } from "../color.js";
-import { esc } from "../format.js";
+import { esc, safeHttpUrl } from "../format.js";
 import { isCapital } from "../world.js";
 import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, showPanel, hidePanel } from "./infoPanel.js";
 import { t, localizedName } from "../i18n/ru.js";
@@ -24,6 +24,10 @@ export function openCityPanel(city, ctx) {
     .join("");
 
   const growth = growthSpan(city, n);
+  const sourceUrl = safeHttpUrl(city.source?.url);
+  const source = sourceUrl
+    ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">${t("cityPopulationSourceLink")}</a>`
+    : t("cityPopulationSourceMissing");
 
   showPanel({
     kind: "city",
@@ -34,10 +38,10 @@ export function openCityPanel(city, ctx) {
     headExtra: popLine(city, growth),
     sections: [
       { title: t("cityYields"), html: `<div class="yield-grid">${yieldGrid(nation, city.yields)}</div>` },
-      { title: t("cityLiving"), html: amenities(region || city) + gdpRow(region || city) },
+      region && { title: t("cityRegionalContext"), html: `<p class="muted">${t("cityRegionalContextNote")}</p>${amenities(region)}${gdpRow(region, nation)}` },
       { title: t("cityIndustries"), html: industries(city, nation) },
     ],
-    foot: `${t("stateSource")}: ${esc(nation.vintage)}.`,
+    foot: `${t("stateSource")}: ${source}.`,
     onClose: ctx.onClose,
     onPedia: ctx.onPedia,
     wire(panel) {

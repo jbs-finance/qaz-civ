@@ -19,6 +19,25 @@ class UiAcceptanceTests(unittest.TestCase):
         for key in ("mapRoads", "mapRail", "mapHubs", "mapWonders", "phase4NoResources"):
             self.assertRegex(ru, rf"\b{key}:\s*\"")
 
+    def test_almanac_lists_file_provenance_and_explicit_absences(self):
+        pedia = (ROOT / "web/js/ui/pedia.js").read_text()
+        layers = (ROOT / "web/js/ext/layers/index.js").read_text()
+        for field in ("f.url", "f.retrieved", "f.sha256", "f.bytes"):
+            self.assertIn(field, pedia)
+        for subject in ("trade", "military", "disasters", "resources"):
+            self.assertRegex(layers, rf'id: "{subject}".*disabled: true')
+
+    def test_negative_share_zoom_is_rejected(self):
+        script = r"""
+          import { parseHash } from './web/js/app/urlstate.js';
+          if (parseHash('#at=1,2,-1').at !== null) throw new Error('negative zoom accepted');
+          if (parseHash('#at=1,2,0').at?.[2] !== 0) throw new Error('zero zoom rejected');
+        """
+        subprocess.run(
+            ["node", "--no-warnings", "--input-type=module", "-e", script],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+        )
+
     def test_russian_dictionary_has_no_dash_characters(self):
         ru = (ROOT / "web/js/i18n/ru.js").read_text()
         self.assertIsNone(re.search("[—–−]", ru))
@@ -52,6 +71,34 @@ class UiAcceptanceTests(unittest.TestCase):
             ["node", "--no-warnings", "--input-type=module", "-e", script],
             cwd=ROOT, check=True, capture_output=True, text=True,
         )
+
+    def test_unicode_search_and_tenge_formatters(self):
+        script = r"""
+          import { normalizeSearch } from './web/js/app/search.js';
+          import { millionKzt, unitPerPerson, yieldValue } from './web/js/format.js';
+          const cases = [['Алматы', 'алматы'], ['АҚМӨЛА', 'ақмөла'], ['Семёновка', 'семеновка'], ['Жетісу', 'жетісу']];
+          for (const [input, expected] of cases) if (normalizeSearch(input) !== expected) throw new Error(`${input}: ${normalizeSearch(input)}`);
+          if (millionKzt(2626326.7).includes('$')) throw new Error('million_kzt rendered as dollars');
+          if (!millionKzt(2626326.7).includes('трлн ₸')) throw new Error('million_kzt scale missing');
+          if (!unitPerPerson('million_kzt', 2, 4).includes('₸')) throw new Error('per-person tenge missing');
+          if (yieldValue({unit: 'million_kzt'}, 2).includes('$')) throw new Error('yield rendered as dollars');
+        """
+        subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
+
+    def test_data_urls_allow_only_http_and_https(self):
+        script = r"""
+          import { safeHttpUrl } from './web/js/format.js';
+          import { renderKazakhstan } from './web/js/ext/cityView/screen.js';
+          for (const value of ['javascript:alert(1)', 'data:text/html,x', 'file:///tmp/x', '/relative']) {
+            if (safeHttpUrl(value) !== null) throw new Error(`unsafe URL accepted: ${value}`);
+          }
+          if (!safeHttpUrl('https://example.com/a').startsWith('https://')) throw new Error('https rejected');
+          if (!safeHttpUrl('http://example.com/a').startsWith('http://')) throw new Error('http rejected');
+          const el = {innerHTML: '', querySelector() { return null; }};
+          renderKazakhstan(el, {city: {name: 'X', population: 1, source: {url: 'javascript:alert(1)'}}, states: []});
+          if (el.innerHTML.includes('javascript:')) throw new Error('City View emitted a javascript URL');
+        """
+        subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
 
     def test_known_upstream_shell_strings_are_not_hardcoded(self):
         known = (

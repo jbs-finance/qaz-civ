@@ -2,7 +2,7 @@
 // Citizens (figure rows from citizens.json), Districts (districts.json + military.json), Economy, Workforce,
 // Resources and Compare. Plain HTML strings + inline SVG charts; render(el, model, handlers) fills `el`. The
 // citizens and districts files load on demand (h.loadData) and fill their sections when they arrive.
-import { dollars, esc, int, pct } from "../../format.js";
+import { dollars, esc, int, pct, safeHttpUrl, unitPerPerson, unitValue } from "../../format.js";
 import { compact, money, popShort, yieldValue } from "./fmt.js";
 import { icon, glyph } from "../../ui/icon.js";
 import { css } from "../../color.js";
@@ -31,6 +31,10 @@ export function renderKazakhstan(el, m, handlers = {}) {
   const first = (keys) => keys.map((key) => region[key]).find((value) => value != null) ?? null;
   const value = (v, format) => v == null || !Number.isFinite(v) ? t("noDataLower") : format(v);
   const kzt = (v) => value(v, (x) => `${int(x)} ${t("tenge")}`);
+  const sourceUrl = safeHttpUrl(c.source?.url);
+  const source = sourceUrl
+    ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(t("cityPopulationSourceLink"))}</a>`
+    : esc(t("cityPopulationSourceMissing"));
   const metrics = [
     ["unemployment", "😐", t("unemployment"), value(first(["unemployment"]), pct)],
     ["l-income", "💵", t("averageSalary"), kzt(first(["average_salary", "salary", "avg_salary", "median_income"]))],
@@ -40,10 +44,10 @@ export function renderKazakhstan(el, m, handlers = {}) {
   el.innerHTML = `<div class="sheet-grip cv-grip" aria-hidden="true"></div><header class="cv-head">
     <button class="icon-btn cv-close" data-close aria-label="${esc(t("cityViewClose"))}" title="${esc(t("cityViewClose"))}">${icon("close", "✕", { size: 13 })}</button>
     <div class="cv-kind">${esc(t("city"))}</div><div class="cv-title"><div class="cv-tt"><h2 class="cv-name" tabindex="-1">${esc(c.name)}</h2><div class="cv-full">${esc(c.full || c.name)}</div></div></div>
-    <div class="cv-headline"><div class="cv-big"><span class="lbl">${esc(t("cityViewPopulation"))}</span><b>${int(c.population)}</b><span class="cv-sub">${esc(tf("cityViewAsOf", { year: c.year || t("noData") }))}</span></div></div></header>
-    <section class="cv-sec"><h3>${esc(t("cityViewRegionLabel"))}</h3><p>${esc(tf("cityViewRegion", { name: state?.name || t("noData") }))}</p><p class="cv-note">${esc(t("cityViewSource"))}</p></section>
+    <div class="cv-headline"><div class="cv-big"><span class="lbl">${esc(t("cityViewPopulation"))}</span><b>${int(c.population)}</b><span class="cv-sub">${esc(tf("cityViewAsOf", { year: c.population_year || c.year || t("noData") }))}</span></div></div>
+    <p class="cv-note">${source}</p></header>
+    <section class="cv-sec"><h3>${esc(t("cityRegionalContext"))}</h3><p>${esc(tf("cityViewRegion", { name: state?.name || t("noData") }))}</p><p class="cv-note">${esc(t("cityRegionalContextNote"))}</p><div class="cv-stats">${metrics.map(([ic, fb, label, v]) => `<div class="cv-stat"><div class="cv-stat-top"><span class="sl">${icon(ic, fb, { size: 14 })}${esc(label)}</span><span class="sv"><b>${esc(v)}</b></span></div></div>`).join("")}</div></section>
     <section class="cv-sec"><h3>${esc(t("advisorRolePeople"))}</h3><p class="muted cv-note">${esc(t("cityViewCensusEmpty"))}</p></section>
-    <section class="cv-sec"><h3>${esc(t("cityLiving"))}</h3><div class="cv-stats">${metrics.map(([ic, fb, label, v]) => `<div class="cv-stat"><div class="cv-stat-top"><span class="sl">${icon(ic, fb, { size: 14 })}${esc(label)}</span><span class="sv"><b>${esc(v)}</b></span></div></div>`).join("")}</div></section>
     <section class="cv-sec"><h3>${esc(t("stateIndustries"))}</h3><p class="muted cv-note">${esc(t("cityViewSpecializationEmpty"))}</p></section>`;
   el.querySelector("[data-close]")?.addEventListener("click", handlers.onClose);
 }
@@ -87,6 +91,7 @@ function header(m) {
   const yrs = Array.isArray(c.growth_years) ? c.growth_years : null;
   const growth = g == null ? "" : `<span class="cv-growth ${g >= 0 ? "good" : "bad"}" title="${esc(tf("cityGrowthTooltip", { period: yrs ? `${yrs[0]}–${yrs[1]}` : t("lastFewYears"), source: t("populationEstimateSource"), value: signed(n.growth) }))}">${g >= 0 ? "▲" : "▼"} ${Math.abs(g * 100).toFixed(1)}%${yrs ? ` <small>${tf("sinceYearLabel", { year: yrs[0] })}</small>` : ""}</span>`;
   const perCap = c.gdp != null && c.population ? c.gdp / c.population : null;
+  const gdpUnit = m.nation.yields?.find((y) => y.key === "gold")?.unit || "usd";
   const r = c.ranks || {};
   const N = (k) => countOf(cities, k);
   return `
@@ -106,8 +111,8 @@ function header(m) {
     </div>
     <div class="cv-headline">
       <div class="cv-big"><span class="lbl">${icon("pop", "👥", { size: 13 })} Population</span><b>${int(c.population)}</b>${growth}</div>
-      <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} ${t("regionalProductShort")}${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b>${money(c.gdp)}</b>${
-        perCap != null ? `<span class="cv-sub">${money(perCap)} ${t("perPerson")}</span>` : ""}</div>
+      <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} ${t("regionalProductShort")}${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b>${unitValue(gdpUnit, c.gdp)}</b>${
+        perCap != null ? `<span class="cv-sub">${unitPerPerson(gdpUnit, c.gdp, c.population)} ${t("perPerson")}</span>` : ""}</div>
     </div>
     <div class="cv-ranks" aria-label="Ranks among ${cities.length} metro and micro areas">
       ${rankBadge(r.population, N("population"), "Population")}
@@ -212,6 +217,9 @@ function economy(m) {
   const cities = m.cityList;
   const perCap = c.gdp != null && c.population ? c.gdp / c.population : null;
   const usPerCap = n.gdp && n.population ? n.gdp / n.population : null;
+  const gdpUnit = nat.yields?.find((y) => y.key === "gold")?.unit || "usd";
+  const gdpMoney = (v) => unitValue(gdpUnit, v);
+  const perPersonMoney = (v, pop) => unitPerPerson(gdpUnit, v, pop);
   const yields = nat.yields.map((y) => {
     const v = c.yields?.[y.key];
     const rk = r[y.key];
@@ -226,22 +234,22 @@ function economy(m) {
     ? `<div class="cv-ind und" title="BEA withholds some county figures to protect individual businesses: ${esc(d.missing.map((k) => nat.industries?.[k] || k).join(", ") || "several industries")}. This is the metro's GDP minus every disclosed industry.">
       <span class="cv-ind-ic" style="--bg:${esc(d.color)}">${icon(d.icon, "?", { size: 13 })}</span>
       <span class="cv-ind-n">${esc(d.short)}</span>
-      <span class="cv-ind-v">${money(d.value)} <small>${pct(d.share, 0)}</small></span>
+      <span class="cv-ind-v">${gdpMoney(d.value)} <small>${pct(d.share, 0)}</small></span>
       ${bar(d.share / maxShare, "#7c8494", 0)}
     </div>`
-    : `<div class="cv-ind" title="${esc(d.label)}: ${money(d.value)} (${pct(d.share)} of the metro's GDP; U.S. ${pct(d.natShare)})${d.estimated ? ". Includes an estimate for small counties whose figure BEA withholds." : ""}">
+    : `<div class="cv-ind" title="${esc(d.label)}: ${gdpMoney(d.value)} (${pct(d.share)} of the metro's GDP; U.S. ${pct(d.natShare)})${d.estimated ? ". Includes an estimate for small counties whose figure BEA withholds." : ""}">
       <span class="cv-ind-ic" style="--bg:${esc(d.color)}">${icon(d.icon, "•", { size: 13 })}</span>
       <span class="cv-ind-n">${esc(d.short)}${lqBadge(d.lq)}</span>
-      <span class="cv-ind-v">${d.estimated ? "≈" : ""}${money(d.value)} <small>${pct(d.share, 0)}</small></span>
+      <span class="cv-ind-v">${d.estimated ? "≈" : ""}${gdpMoney(d.value)} <small>${pct(d.share, 0)}</small></span>
       ${bar(d.share / maxShare, d.lq != null && d.lq >= 1.25 ? "#9fd76a" : "#c9a45c", d.natShare / maxShare)}
     </div>`;
   return `
   <section class="cv-sec" id="cv-economy" data-sec="economy" aria-labelledby="cv-h-economy">
     <h3 id="cv-h-economy">${icon("y-gold", "💰", { size: 15 })}Economy</h3>
     <div class="cv-gdp">
-      <div><span class="lbl">${t("regionalProductShort")}${c.gdp_year ? ` (${c.gdp_year})` : ""}</span><b>${money(c.gdp)}</b>${r.gdp != null ? `<small>#${r.gdp} of ${countOf(cities, "gdp")}</small>` : ""}</div>
-      <div><span class="lbl">${t("regionalProductPerPerson")}</span><b>${money(perCap)}</b>${
-        usPerCap ? `<small class="${perCap >= usPerCap ? "good" : "bad"}">US ${money(usPerCap)}</small>` : ""}</div>
+      <div><span class="lbl">${t("regionalProductShort")}${c.gdp_year ? ` (${c.gdp_year})` : ""}</span><b>${gdpMoney(c.gdp)}</b>${r.gdp != null ? `<small>#${r.gdp} of ${countOf(cities, "gdp")}</small>` : ""}</div>
+      <div><span class="lbl">${t("regionalProductPerPerson")}</span><b>${perPersonMoney(c.gdp, c.population)}</b>${
+        usPerCap ? `<small class="${perCap >= usPerCap ? "good" : "bad"}">US ${perPersonMoney(n.gdp, n.population)}</small>` : ""}</div>
       <div><span class="lbl">Share of U.S. GDP</span><b>${c.gdp != null && n.gdp ? pct(c.gdp / n.gdp, 2) : "–"}</b><small>${pct(c.population / n.population, 2)} of people</small></div>
     </div>
     <h4 class="cv-h4">Yields <span class="muted">rank among metros</span></h4>

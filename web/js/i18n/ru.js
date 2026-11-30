@@ -5,6 +5,13 @@ export const RU = Object.freeze({
   appTitle: "qaz-civ: Казахстан как стратегическая карта",
   appDescription: "Казахстан на гексагональной карте с настоящим рельефом, водой и покровом земли. Все данные из открытых источников.",
   country: "Казахстан",
+  countryRussia: "Россия",
+  countryChina: "Китай",
+  countryKyrgyzstan: "Кыргызстан",
+  countryUzbekistan: "Узбекистан",
+  countryTurkmenistan: "Туркменистан",
+  countryAzerbaijan: "Азербайджан",
+  countryIran: "Иран",
   nationalYields: "Показатели страны",
   searchPlaceholder: "Поиск регионов",
   searchLabel: "Поиск регионов (/ или Ctrl K)",
@@ -88,9 +95,9 @@ export const RU = Object.freeze({
   closePanel: "Закрыть панель (Esc)",
   almanacLink: "Альманах ›",
   mapRoads: "Дороги",
-  mapRoadsTitle: "Основные дороги Natural Earth как графика карты",
+  mapRoadsTitle: "Основные дороги OpenStreetMap из выгрузки Geofabrik, лицензия ODbL",
   mapRail: "Железные дороги",
-  mapRailTitle: "Основные и второстепенные железные дороги Natural Earth как графика карты",
+  mapRailTitle: "Железные дороги OpenStreetMap из выгрузки Geofabrik, лицензия ODbL",
   mapHubs: "Порты и аэропорты",
   mapHubsTitle: "Объекты с опубликованным пассажиропотоком или грузооборотом",
   mapMilitary: "Военные объекты",
@@ -261,7 +268,19 @@ export const RU = Object.freeze({
   pediaKzCities: "Города от 10 000 жителей берутся только из датированных утверждений Wikidata с координатой и ссылкой на первоисточник. Это данные населённого пункта, не агломерации.",
   pediaKzMetrics: "ВРП городов, отраслевые специализации, переписной состав жителей и другие непроверенные показатели остаются null до появления пригодной открытой выгрузки.",
   pediaKzLenses: "Линзы окрашивают гексы последним доступным региональным наблюдением MacroRadar. Они не являются рекомендацией.",
-  pediaKzResources: "Ресурсы, порты и аэропорты показываются только при наличии подтверждённой открытой статистики. В этой сборке дороги и железные дороги являются картографическим слоем Natural Earth.",
+  pediaKzResources: "Ресурсы, порты и аэропорты показываются только при наличии подтверждённой открытой статистики. Дороги и железные дороги взяты из OpenStreetMap через выгрузку Geofabrik и доступны по лицензии ODbL.",
+  // Альманах: происхождение файлов и явно недоступные темы.
+  mapResources: "Ресурсы",
+  mapDisasters: "Бедствия",
+  mapDisastersTitle: "Нет открытого сопоставимого набора бедствий по районам",
+  pediaSourcesIntro: "У каждого использованного файла указаны URL, дата загрузки, SHA 256 и размер. Правила отбора и оговорки приведены ниже.",
+  pediaFileUrl: "Файл и URL", pediaRetrieved: "Загружен", pediaSha256: "SHA 256", pediaSize: "Размер",
+  pediaRules: "Правила и оговорки", pediaUnavailable: "Нет данных",
+  pediaTrade: "Торговые маршруты", pediaMilitary: "Военные объекты", pediaDisasters: "Бедствия",
+  pediaTradeReason: "Нет открытых данных о межрегиональных потоках, которые можно публиковать без предположений.",
+  pediaMilitaryReason: "Военные объекты исключены из публичной карты по решению проекта.",
+  pediaDisastersReason: "Нет открытого сопоставимого набора бедствий по районам Казахстана.",
+  pediaResourcesReason: "Нет прямой лицензированной выгрузки объектов с подтверждёнными значениями. Нули не подставляются.",
   // Фаза 6: временные ряды, линза бизнеса и переход к карте поддержки.
   timelineButton: "Время",
   timelineTitle: "Динамика показателей",
@@ -284,6 +303,11 @@ export const RU = Object.freeze({
   shareAtlasSubtitle: "Стратегическая карта реальной экономики",
   shareCredit: "Данные: открытые источники из Альманаха",
   shareTerrain: "Покров земли, рельеф, реки и ресурсы",
+  // P0 fidelity: городские значения и региональный контекст.
+  cityRegionalContext: "Региональный контекст",
+  cityRegionalContextNote: "Показатели ниже относятся ко всему региону, а не к городу.",
+  cityPopulationSourceLink: "ссылка на источник населения",
+  cityPopulationSourceMissing: "ссылка на источник населения отсутствует",
 });
 
 const STORAGE_KEY = "qaz-civ.lang";
@@ -320,7 +344,7 @@ export function setLanguage(lang, { reload = false } = {}) {
 export const localizedName = (row, fallback = "") => {
   if (!row) return fallback;
   if (activeLanguage === "en") return row.en || row.name_en || row.names?.en || row.name || fallback;
-  return row.ru || row.name_ru || row.names?.ru || row.name || fallback;
+  return row.ru || row.name || row.name_ru || row.names?.ru || fallback; // name is the display label (Kazakh short region names, owner 30.11.2026)
 };
 
 const YIELD_KEYS = Object.freeze({ food: "yieldFood", production: "yieldProduction", gold: "yieldGold", science: "yieldScience", culture: "yieldCulture" });
@@ -329,10 +353,11 @@ export const localizedYieldName = (key, fallback = "") => YIELD_KEYS[key] ? t(YI
 export const HELP_RU = Object.freeze({
   title: "Управление", close: "Закрыть справку",
   groups: [
-    ["Карта", [["Перетаскивание, стрелки, WASD", "Перемещение"], ["Колесо, +, -", "Масштаб"], ["Двойной щелчок", "Приблизить точку"], ["Миникарта", "Перейти к месту"]]],
-    ["Работа", [["Щелчок по суше", "Открыть регион"], ["/ или Ctrl K", "Поиск регионов"], ["L", "Переключить линзу"], ["?", "Открыть эту справку"], ["Esc", "Закрыть окно"]]],
+    ["Движение", [["Перетаскивание, стрелки, WASD", "Перемещение по карте"], ["Колесо, +, -", "Приблизить и отдалить"], ["Двойной щелчок", "Приблизить точку"], ["Миникарта", "Щелчок или перетаскивание для перехода"]]],
+    ["Исследование", [["Щелчок по городу", "Открыть экран города"], ["Щелчок по суше", "Открыть регион"], ["/ или Ctrl K", "Поиск городов и регионов"], ["L, Shift L", "Следующая и предыдущая линза"], ["Легенда", "Наведите или протяните шкалу, чтобы показать только этот диапазон"], ["R", "Показать или скрыть ресурсы"]]],
+    ["Панели", [["?", "Эта справка"], ["Esc", "Закрыть справку, поиск, Альманах, затем панель"]]],
   ],
-  foot: "Каждое значение связано с открытым источником. Полный список находится в Альманахе. Адресная строка хранит текущий вид карты.",
+  foot: "Каждое число связано с открытыми данными: источники в Альманахе. Ссылка в адресной строке открывает этот же вид. Основано на usaciv Андрея Карпатого (karpathy.ai/usaciv), лицензия MIT.",
 });
 
 export const getHelpStrings = () => activeLanguage === "en" ? HELP_EN : HELP_RU;

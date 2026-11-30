@@ -88,7 +88,10 @@ def setUpModule():
 class FetchTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        try:
+            cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        except PermissionError as exc:
+            raise unittest.SkipTest(f"sandbox forbids the local HTTP test server: {exc}") from exc
         cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
 

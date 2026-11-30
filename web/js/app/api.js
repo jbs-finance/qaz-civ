@@ -373,7 +373,7 @@ export function createUi(app, { toast, onLayout }) {
 // --- map layer toggles -------------------------------------------------------------------------------------------
 
 /**
- * app.ui.addMapToggle({id, label, icon, get() → bool, set(on), title?, default?}) → remove function
+ * app.ui.addMapToggle({id, label, icon, get() → bool, set(on), title?, default?, disabled?}) → remove function
  *   A switch for a map layer, listed in the "Map layers" menu next to the Resources toggle in the lens dock (one
  *   button that opens a small menu, so any number of layers fits on a phone). `icon` is an icons.js id or a short
  *   text / emoji. `set(on)` is yours: flip your layer's state (its visible()/sig() then change and the static map
@@ -389,7 +389,7 @@ export function createUi(app, { toast, onLayout }) {
  *        hash: {register, update, value}, onChange()}
  */
 export function createMapToggles({ dock, after, area, hash, onChange }) {
-  const toggles = new Map(); // id → {id, label, icon, title, get, set, def}
+  const toggles = new Map(); // id → {id, label, icon, title, get, set, def, disabled}
   let btn = null, pop = null, restoreFocus = null;
   // The ids the URL asked for (a Set), or null when the URL has no layers= key. Ids of toggles that are not
   // registered yet (an extension still loading) stay in the hash until their toggle arrives.
@@ -449,7 +449,7 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
       const row = e.target.closest("[data-toggle]");
       if (!row) return;
       const t = toggles.get(row.dataset.toggle);
-      if (!t) return;
+      if (!t || t.disabled) return;
       setOn(t, !isOn(t));
       syncWanted();
       render();
@@ -457,7 +457,7 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
       hash.update();
     };
     pop.addEventListener("keydown", (e) => {
-      const rows = [...pop.querySelectorAll("[data-toggle]")];
+      const rows = [...pop.querySelectorAll("[data-toggle]:not([disabled])")];
       const k = rows.indexOf(document.activeElement);
       const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (step && k >= 0) {
@@ -481,8 +481,8 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
     if (pop.hidden) return;
     pop.innerHTML = `<div class="ml-head">${t("mapLayers")}</div>` + list.map((toggle) => {
       const on = isOn(toggle);
-      return `<button type="button" class="ml-row${on ? " on" : ""}" role="menuitemcheckbox" aria-checked="${on}" data-toggle="${esc(toggle.id)}"
-        ${toggle.title ? `title="${esc(toggle.title)}"` : ""}><span class="ml-ic">${glyph(toggle.icon, 16)}</span><span class="ml-lbl">${esc(toggle.label)}</span>
+      return `<button type="button" class="ml-row${on ? " on" : ""}" role="menuitemcheckbox" aria-checked="${on}" aria-disabled="${toggle.disabled}" data-toggle="${esc(toggle.id)}"
+        ${toggle.disabled ? "disabled" : ""} ${toggle.title ? `title="${esc(toggle.title)}"` : ""}><span class="ml-ic">${glyph(toggle.icon, 16)}</span><span class="ml-lbl">${esc(toggle.label)}</span>
         <span class="ml-switch" aria-hidden="true"></span></button>`;
     }).join("");
   }
@@ -503,13 +503,13 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
     return true;
   }
 
-  function add({ id, label, icon: ic = "", get, set, title = "", default: def } = {}) {
+  function add({ id, label, icon: ic = "", get, set, title = "", default: def, disabled = false } = {}) {
     if (!id || typeof get !== "function" || typeof set !== "function") throw new Error("addMapToggle({id, label, icon, get, set})");
-    const t = { id: String(id), label: label || String(id), icon: ic, title, get, set, def: false };
+    const t = { id: String(id), label: label || String(id), icon: ic, title, get, set, def: false, disabled: !!disabled };
     t.def = def === undefined ? isOn(t) : !!def;
     toggles.set(t.id, t);
     ensureDom();
-    if (wanted) {
+    if (wanted && !t.disabled) {
       setOn(t, wanted.has(t.id));
       onChange?.();
     }
@@ -525,7 +525,7 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
   /** Switch a toggle from code (e.g. an advisor's "show forts" button), exactly as the menu would. false if unknown. */
   function setToggle(id, on) {
     const t = toggles.get(String(id));
-    if (!t) return false;
+    if (!t || t.disabled) return false;
     setOn(t, !!on);
     syncWanted();
     render();
@@ -537,7 +537,7 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
   return {
     add,
     set: setToggle,
-    list: () => [...toggles.values()].map((t) => ({ id: t.id, label: t.label, on: isOn(t) })),
+    list: () => [...toggles.values()].map((t) => ({ id: t.id, label: t.label, on: isOn(t), disabled: t.disabled })),
     close,
     get isOpen() { return !!pop && !pop.hidden; },
     refresh: render,

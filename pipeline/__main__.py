@@ -180,7 +180,7 @@ def main(argv=None):
     os.environ["QAZ_CIV_COUNTRY"] = a.country
     kz_sources = ["kz_boundaries", "kz_etopo", "kz_natural_earth", "kz_worldcover", "kz_macroradar", "kz_support_map",
                   "kz_wikidata_cities", "kz_unesco", "kz_census2021", "kz_employment", "kz_osm_places"]
-    kz_builders = ["kz_world", "kz_scaffold", "kz_places", "kz_citizens", "kz_specialization", "kz_districts", "catalog"]
+    kz_builders = ["kz_world", "kz_scaffold", "kz_places", "kz_citizens", "kz_specialization", "kz_districts", "kz_infrastructure", "catalog"]
     default_sources = kz_sources if a.country == "kz" and set(kz_sources) <= set(BY_ID) else [s for s in BY_ID if not s.startswith("kz_")]
     default_builders = kz_builders if a.country == "kz" and set(kz_builders) <= set(BUILDERS) else [b for b in BUILDERS if not b.startswith("kz_")]
     source_names = a.names or default_sources

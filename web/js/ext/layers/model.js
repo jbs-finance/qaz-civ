@@ -17,6 +17,35 @@ import { metroSpill } from "../../render/art/city.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+// Infrastructure links used to be [a, b, class, name].  Kazakhstan deliberately
+// omits the per-link name and publishes [a, b, class]; names live on the class
+// tables instead.  Normalise both forms here, at the data boundary, so neither
+// drawing nor callers can accidentally make the fourth field mandatory.
+export function normalizeInfrastructure(data, grid) {
+  if (!data || typeof data !== "object") return null;
+  const normalizeLinks = (key, classKey) => {
+    const classes = Array.isArray(data[classKey]) ? data[classKey] : [];
+    const byId = new Map(classes.map((c, i) => [c?.id, i]));
+    const out = [];
+    for (const row of Array.isArray(data[key]) ? data[key] : []) {
+      if (!Array.isArray(row) || row.length < 3) continue;
+      let [a, b, cls] = row;
+      if (typeof cls === "string") cls = byId.get(cls);
+      if (!Number.isInteger(a) || !Number.isInteger(b) || !Number.isInteger(cls)) continue;
+      if (grid && (a < 0 || b < 0 || a >= grid.size || b >= grid.size)) continue;
+      if (classes.length && (cls < 0 || cls >= classes.length)) continue;
+      // Preserve an old optional name for compatibility, but never require it.
+      out.push(row.length > 3 && row[3] != null ? [a, b, cls, row[3]] : [a, b, cls]);
+    }
+    return out;
+  };
+  return {
+    ...data,
+    roads: normalizeLinks("roads", "road_classes"),
+    rail: normalizeLinks("rail", "rail_tiers"),
+  };
+}
+
 /**
  * What each wonder looks like, by wonders.json id: the motif names a sprite in render/art/sites.js WONDER_MOTIFS.
  * Picked by hand from what the site is (a canyon, a forest, a statue, …); ids not listed get a generic motif for
@@ -82,12 +111,14 @@ export function createModel(w) {
   m.setData = (name, data) => {
     m.data[name] = data || null;
     if (name === "infrastructure") {
-      m.net = data ? prepareNetwork(w, data) : null;
-      m.ports = (data?.ports || []).filter(okCell(w)).map((p) => ({
+      const infra = normalizeInfrastructure(data, w.grid);
+      m.data[name] = infra;
+      m.net = infra ? prepareNetwork(w, infra) : null;
+      m.ports = (infra?.ports || []).filter(okCell(w)).map((p) => ({
         kind: "port", data: p, cell: p.cell, tier: portTier(p), prio: 300 + (p.rank || 999),
         minRpx: SITE_RULES.port.minRpx(p), pref: waterAngle(w, p),
       }));
-      m.airports = (data?.airports || []).filter(okCell(w)).map((a, k) => {
+      m.airports = (infra?.airports || []).filter(okCell(w)).map((a, k) => {
         const tier = airportTier(a);
         return { kind: "airport", data: a, cell: a.cell, tier, prio: 400 + tier * 1000 + k, minRpx: SITE_RULES.airport.minRpx(tier), pref: towards(w, a, 30) };
       });

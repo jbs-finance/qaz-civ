@@ -131,7 +131,7 @@ const metrics = new Map(); // `${city.id}|${layout}` -> measured layout (fonts a
 function measure(ctx, city, yields, nation, L) {
   const key = `${city.id}|${L.name}`;
   let m = metrics.get(key);
-  if (m && m.nation === nation && m.yields === yields && m.cityRef === city.name + city.population) return m;
+  if (m && m.nation === nation && m.yields === yields && m.cityRef === city.name + city.population + (city.population_year || "")) return m;
   ctx.save();
   const runs = smallCapRuns(city.name);
   let nameW = 0;
@@ -143,7 +143,7 @@ function measure(ctx, city, yields, nation, L) {
   const capital = isCapital(city);
   if (capital) nameW += L.star + 3;
   ctx.font = L.pop;
-  const pop = popShort(city.population);
+  const pop = `${popShort(city.population)}${city.population_year ? ` · ${city.population_year}` : ""}`;
   const popW = ctx.measureText(pop).width;
   const growth = growthOf(city);
   const chevW = growth == null ? 0 : L.chev + 3;
@@ -163,7 +163,7 @@ function measure(ctx, city, yields, nation, L) {
   const tierW = parts.length ? Math.ceil(yieldsW + 18) : 0;
   m = {
     runs, nameW, capital, pop, popW, chevW, capW, parts, yieldsW, tierW, spec, specW, plateW,
-    growth, growthTxt, growthW, nation, yields, cityRef: city.name + city.population,
+    growth, growthTxt, growthW, nation, yields, cityRef: city.name + city.population + (city.population_year || ""),
   };
   metrics.set(key, m);
   return m;

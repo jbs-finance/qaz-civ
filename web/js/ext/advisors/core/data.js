@@ -63,14 +63,17 @@ export function buildData(app) {
   const nat = nation.nation || {};
   const vintage = nation.vintage || "ACS 1-year";
   const countyVintage = counties?.vintage || "ACS 5-year";
+  const goldUnit = nation.yields?.find((y) => y.key === "gold")?.unit || "usd";
+  const gdpFormat = goldUnit === "million_kzt" ? "million_kzt" : "money";
+  const gdpPcFormat = goldUnit === "million_kzt" ? "kzt" : "usd";
 
   // --- fields ---------------------------------------------------------------------------------------------------
   const F = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "Economy", derived: !!o.derived });
   const econFields = (src) => [
     F("population", "Population", "int", { unit: "people", source: src, group: "People", description: `Residents (${vintage}, B01003).`, lens: "density" }),
     F("growth", "Growth", "signed", { unit: "population change", higher_is: "neutral", source: "pep_population", group: "People", description: tf("populationChangeDataDescription", { years: (nat.growth_years || []).join("–"), source: t("populationEstimateSource") }) }),
-    F("gdp", t("regionalProductShort"), "money", { unit: "$ per year", source: "bea_gdp", description: `${nation.gdp_vintage || "BEA"}: regional product in current dollars.` }),
-    F("gdp_pc", "GDP per person", "usd", { unit: "$ per resident", higher_is: "good", source: "bea_gdp", description: "GDP ÷ residents (BEA GDP year ÷ ACS population year)." }),
+    F("gdp", t("regionalProductShort"), gdpFormat, { unit: goldUnit === "million_kzt" ? "млн ₸" : "$ per year", source: goldUnit === "million_kzt" ? "kz_employment" : "bea_gdp", description: `${nation.gdp_vintage || "BEA"}: ${t("regionalProductShort")}.` }),
+    F("gdp_pc", t("regionalProductPerPerson"), gdpPcFormat, { unit: goldUnit === "million_kzt" ? "₸ на человека" : "$ per resident", higher_is: "good", source: goldUnit === "million_kzt" ? "kz_employment" : "bea_gdp", description: `${t("regionalProductShort")} ÷ residents.` }),
     F("median_income", t("averageSalary"), "usd", { unit: "average salary", higher_is: "good", source: src, group: "Prosperity", description: `${t("averageSalary")} (${vintage}).`, lens: "income" }),
     F("median_rent", "Rent", "usd", { unit: "median gross rent / month", source: src, group: "Prosperity", description: `Median gross rent per month (${vintage}).` }),
     F("home_value", "Home value", "usd", { unit: "median home value", source: src, group: "Prosperity", description: `Median value of owner-occupied homes (${vintage}).`, lens: "home" }),
@@ -78,7 +81,7 @@ export function buildData(app) {
     F("rent_burden", t("rent"), "pct", { unit: "rent relative to income", higher_is: "bad", source: src, group: "Prosperity", description: "Rent relative to income." }),
     F("unemployment", t("unemployment"), "pct", { unit: "unemployed ÷ labour force", higher_is: "bad", source: src, group: "Prosperity", description: `Unemployed ÷ civilian labour force (${vintage}, B23025).` }),
     F("employed", "Employed", "int", { unit: "employed residents", source: src, description: `Employed residents, where they live (${vintage}).` }),
-    ...(nation.yields || []).filter((y) => y.unit !== "usd").map((y) => F(`y_${y.key}`, `${y.label} workers`, "int", { unit: "workers", source: src, group: "Yields", description: y.description })),
+    ...(nation.yields || []).filter((y) => y.unit === "workers").map((y) => F(`y_${y.key}`, `${y.label} workers`, "int", { unit: "workers", source: src, group: "Yields", description: y.description })),
   ];
   const rollupFields = () => counties ? [...ROLLUP.map((k) => {
     const f = counties.fields.find((x) => x.key === k);
@@ -158,7 +161,7 @@ export function buildData(app) {
     population: o.population ?? null,
     growth: o.growth ?? null,
     gdp: o.gdp ?? o.yields?.gold ?? null,
-    gdp_pc: ratio(o.gdp ?? o.yields?.gold, o.population),
+    gdp_pc: (() => { const v = ratio(o.gdp ?? o.yields?.gold, o.population); return v == null ? null : goldUnit === "million_kzt" ? v * 1_000_000 : v; })(),
     median_income: o.median_income ?? null,
     median_rent: o.median_rent ?? null,
     home_value: o.home_value ?? null,
@@ -166,7 +169,7 @@ export function buildData(app) {
     rent_burden: o.rent_burden ?? null,
     unemployment: o.unemployment ?? null,
     employed: o.employed ?? null,
-    ...Object.fromEntries((nation.yields || []).filter((y) => y.unit !== "usd").map((y) => [`y_${y.key}`, o.yields?.[y.key] ?? null])),
+    ...Object.fromEntries((nation.yields || []).filter((y) => y.unit === "workers").map((y) => [`y_${y.key}`, o.yields?.[y.key] ?? null])),
   });
 
   // --- resources by place ---------------------------------------------------------------------------------------

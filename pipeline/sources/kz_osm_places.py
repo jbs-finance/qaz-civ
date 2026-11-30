@@ -430,6 +430,137 @@ def pbf_tags(path, wanted: set[int], wanted_ways: set[int] | None = None) -> tup
     return out, ways
 
 
+TRANSPORT_KEYS = {"railway", "usage", "service", "highway", "name", "ref"}
+
+
+def _transport_way(message: bytes, strings: list[str]):
+    """Return a selected transport way's tags and node ids, or None.
+
+    This deliberately reads only ``railway=rail`` and the three road classes
+    needed by the map.  It is a small, bounded stdlib PBF reader rather than a
+    second downloader or an Overpass query.
+    """
+    way_id = None
+    keys = values = refs = []
+    for number, _wire, value in _fields(message):
+        if number == 1:
+            way_id = value
+        elif number == 2:
+            keys = list(_packed(value))
+        elif number == 3:
+            values = list(_packed(value))
+        elif number == 8:
+            refs = list(_packed(value))
+    tags = {strings[k]: strings[v] for k, v in zip(keys, values) if strings[k] in TRANSPORT_KEYS}
+    # ``usage`` is not mapped uniformly on Kazakhstan's through lines. Extract
+    # every non-service railway=rail way; the builder selects main, branch and
+    # connected untagged components after it can inspect network topology.
+    rail = tags.get("railway") == "rail" and tags.get("service") is None
+    road = tags.get("highway") in {"motorway", "trunk", "primary"}
+    if not (rail or road) or len(refs) < 2:
+        return None
+    absolute, nodes = 0, []
+    for delta in refs:
+        absolute += _zigzag(delta)
+        nodes.append(absolute)
+    return {"id": int(way_id), "kind": "rail" if rail else "road", "tags": tags, "nodes": nodes}
+
+
+def _dense_coordinates(message: bytes, wanted: set[int], granularity: int, lat_offset: int, lon_offset: int, out: dict[int, tuple[float, float]]):
+    ids = lats = lons = []
+    for number, _wire, value in _fields(message):
+        if number == 1:
+            ids = list(_packed(value))
+        elif number == 8:
+            lats = list(_packed(value))
+        elif number == 9:
+            lons = list(_packed(value))
+    if not (len(ids) == len(lats) == len(lons)):
+        raise ValueError("OSM PBF DenseNodes coordinate lengths differ")
+    node = lat = lon = 0
+    for di, dla, dlo in zip(ids, lats, lons):
+        node += _zigzag(di); lat += _zigzag(dla); lon += _zigzag(dlo)
+        if node in wanted:
+            out[node] = ((lon_offset + granularity * lon) * 1e-9, (lat_offset + granularity * lat) * 1e-9)
+
+
+def pbf_transport(path) -> dict:
+    """Extract Kazakhstan's selected OSM rail and principal-road ways.
+
+    PBF writes nodes before ways.  We therefore make two streaming passes: the
+    first keeps only selected way ids and references, the second retains only
+    coordinates of their nodes.  Peak memory is proportional to the transport
+    network, not to all OSM nodes in Kazakhstan.
+    """
+    selected = []
+    wanted_nodes = set()
+
+    def blocks():
+        with open(path, "rb") as fh:
+            while True:
+                head = fh.read(4)
+                if not head:
+                    return
+                if len(head) != 4:
+                    raise ValueError("truncated OSM PBF block header")
+                header_size = struct.unpack(">I", head)[0]
+                if header_size > MAX_PBF_HEADER_SIZE:
+                    raise ValueError("OSM PBF blob header exceeds 64 KiB")
+                header = fh.read(header_size)
+                if len(header) != header_size:
+                    raise ValueError("truncated OSM PBF blob header")
+                kind = size = None
+                for number, _wire, value in _fields(header):
+                    if number == 1: kind = value.decode("ascii")
+                    elif number == 3: size = value
+                if size is None or size > MAX_PBF_BLOCK_SIZE:
+                    raise ValueError("OSM PBF blob header has invalid size")
+                blob = fh.read(size)
+                if len(blob) != size:
+                    raise ValueError("truncated OSM PBF blob")
+                if kind == "OSMData":
+                    yield _blob(blob)
+
+    for payload in blocks():
+        strings, groups = [], []
+        for number, _wire, value in _fields(payload):
+            if number == 1:
+                strings = [v.decode("utf-8") for n, _w, v in _fields(value) if n == 1]
+            elif number == 2:
+                groups.append(value)
+        for group in groups:
+            for number, _wire, value in _fields(group):
+                if number == 3:
+                    rec = _transport_way(value, strings)
+                    if rec:
+                        selected.append(rec); wanted_nodes.update(rec["nodes"])
+
+    coords = {}
+    for payload in blocks():
+        strings, groups, granularity, lat_offset, lon_offset = [], [], 100, 0, 0
+        for number, _wire, value in _fields(payload):
+            if number == 2: groups.append(value)
+            elif number == 17: granularity = value
+            elif number == 19: lat_offset = _zigzag(value)
+            elif number == 20: lon_offset = _zigzag(value)
+        for group in groups:
+            for number, _wire, value in _fields(group):
+                if number == 2:
+                    _dense_coordinates(value, wanted_nodes, granularity, lat_offset, lon_offset, coords)
+    if len(coords) < len(wanted_nodes) * .98:
+        raise ValueError(f"OSM PBF transport nodes missing: {len(wanted_nodes) - len(coords)} of {len(wanted_nodes)}")
+    lines = []
+    for rec in selected:
+        pairs = [(n, coords[n]) for n in rec.pop("nodes") if n in coords]
+        points = [point for _node, point in pairs]
+        if len(points) >= 2:
+            # Keep the OSM node ids alongside coordinates.  Rail builders use
+            # shared ids as protected junctions, so line simplification cannot
+            # erase a branch connection that occurs inside another OSM way.
+            lines.append({**rec, "nodes": [node for node, _point in pairs], "points": points})
+    return {"roads": [x for x in lines if x["kind"] == "road"], "rail": [x for x in lines if x["kind"] == "rail"]}
+
+
 def read_places(path, pbf_path=None) -> list[dict]:
     with zipfile.ZipFile(path) as zf:
         members = _members(zf)
@@ -488,17 +619,19 @@ def read_places(path, pbf_path=None) -> list[dict]:
 class KazakhstanOsmPlaces(Source):
     info = SourceInfo(
         id="kz_osm_places",
-        title="OpenStreetMap Kazakhstan settlements, Geofabrik free shapefile export",
+        title="OpenStreetMap Kazakhstan settlements and transport, Geofabrik exports",
         publisher="Geofabrik GmbH and OpenStreetMap contributors",
         homepage="https://download.geofabrik.de/asia/kazakhstan.html",
         license="Open Data Commons Open Database License 1.0 (ODbL), © участники OpenStreetMap; производные данные карты (границы, пункты) распространяются под ODbL: https://www.openstreetmap.org/copyright",
         description="Точки OSM place=city, town, village, актуальные контуры крупных водоёмов и линии основных "
-        "рек из свободной выгрузки Geofabrik, а также опубликованный "
+        "рек из свободной выгрузки Geofabrik, а также motorway, trunk, primary и railway=rail "
+        "с любым usage, но без service, из PBF выгрузки Geofabrik, а также опубликованный "
         "контур жилого района Восточный Коунрад из слоя landuse=residential. "
         "Название берётся из name:ru, если поле доступно в выгрузке, иначе из name. Население показывается "
         "только при наличии тега population, без заполнения пропусков.",
         used_for=["Точки и подписи всех городов, посёлков и сёл при приближении",
-                  "Актуальные контуры Арала, Балхаша и других крупных водоёмов", "Основные реки"],
+                  "Актуальные контуры Арала, Балхаша и других крупных водоёмов", "Основные реки",
+                  "Железные дороги и основные автодороги Казахстана"],
     )
 
     def fetch(self, force=False):
@@ -512,7 +645,10 @@ class KazakhstanOsmPlaces(Source):
         if len(places) < 1000:
             raise ValueError(f"expected at least 1000 OSM settlements, got {len(places)}")
         retrieved = dt.datetime.fromtimestamp(path.stat().st_mtime, dt.timezone.utc).date().isoformat()
+        transport = pbf_transport(self.raw_dir / PBF)
+        if not transport["rail"] or not transport["roads"]:
+            raise ValueError("OSM transport extraction returned no rail or principal roads")
         return {
             "vintage": f"Geofabrik latest export retrieved {retrieved}",
-            "_files": [ARCHIVE, PBF], "places": places, **geography,
+            "_files": [ARCHIVE, PBF], "places": places, "transport": transport, **geography,
         }

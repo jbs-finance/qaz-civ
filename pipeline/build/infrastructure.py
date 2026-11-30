@@ -41,6 +41,10 @@ SITE_RINGS = 2
 ROAD_CLASSES = [{"id": "interstate", "name": "Interstate"}, {"id": "major", "name": "Major highway"}]
 RAIL_TIERS = [{"id": "main", "name": "Main line"}, {"id": "secondary", "name": "Secondary line"}]
 HUBS = {"L": "Large hub", "M": "Medium hub", "S": "Small hub", "N": "Nonhub primary"}
+KZ_RAIL_CORRIDORS = {
+    "Караганда, Балхаш, Мойынты, Шу, Алматы", "Алматы, Достык", "Алматы, Хоргос",
+    "Жезказган, Бейнеу", "Шалкар, Макат", "Астана, Петропавловск", "Павлодар, Экибастуз",
+}
 
 RULES = {
     "roads": "Natural Earth 1:10m roads in the US, sampled every 4 km and snapped to hex-centre links. Class 0: every "
@@ -392,8 +396,8 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
             return "order/range"
         if b not in grid.neighbours(a):
             return "not neighbours"
-        if len(owner) == n and owner[a] < 0 and owner[b] < 0:
-            return "no US land end"
+        if doc.get("country") != "kz" and len(owner) == n and owner[a] < 0 and owner[b] < 0:
+            return "no mapped land end"
         if not 0 <= c < ncls:
             return "class"
         return None
@@ -416,7 +420,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         for s in doc[key]:
             c = s.get("cell")
             if not isinstance(c, int) or not 0 <= c < n or (len(owner) == n and owner[c] < 0):
-                probs.append(f"{s.get('id')}: cell {c!r} is not US land")
+                probs.append(f"{s.get('id')}: cell {c!r} is not mapped land")
                 continue
             if any(s.get(k) is not None and not isinstance(s.get(k), (int, float)) for k in num_keys):
                 probs.append(f"{s.get('id')}: non-numeric value")
@@ -447,4 +451,33 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     size = path.stat().st_size
     if size > 300_000:
         out.append(("WARN", f"infrastructure.json is {size / 1e3:.0f} kB (eager files should stay under ~300 kB)"))
+    validation = doc.get("network_validation")
+    if doc.get("country") == "kz":
+        if not isinstance(validation, dict) or not isinstance(validation.get("corridors"), dict):
+            out.append(("FAIL", "infrastructure.json: Kazakhstan rail connectivity validation is missing"))
+        else:
+            bad = []
+            threshold = validation.get("max_gap_km")
+            if not isinstance(threshold, (int, float)) or threshold != 5:
+                bad.append(f"max_gap_km: expected 5, got {threshold!r}")
+            missing = KZ_RAIL_CORRIDORS - set(validation["corridors"])
+            if missing:
+                bad.append(f"missing corridors: {sorted(missing)}")
+            for name in KZ_RAIL_CORRIDORS & set(validation["corridors"]):
+                row = validation["corridors"][name]
+                anchors = row.get("anchors") if isinstance(row, dict) else None
+                gap = row.get("max_gap_km") if isinstance(row, dict) else None
+                if not isinstance(anchors, list) or len(anchors) < 2:
+                    bad.append(f"{name}: fewer than two anchors")
+                    continue
+                for anchor in anchors:
+                    if not isinstance(anchor, dict) or anchor.get("component") is None or anchor.get("distance_km", 999) > 50:
+                        bad.append(f"{name}: no rail within 50 km")
+                if not isinstance(gap, (int, float)) or gap > 5 or row.get("connected") is not True:
+                    bad.append(f"{name}: rail break {gap!r} km exceeds 5 km")
+            if bad:
+                out.append(("FAIL", f"infrastructure.json Kazakhstan rail corridors: {bad[:3]}"))
+            else:
+                maximum = max(validation["corridors"][name]["max_gap_km"] for name in KZ_RAIL_CORRIDORS)
+                out.append(("PASS", f"infrastructure.json Kazakhstan rail: {len(KZ_RAIL_CORRIDORS)} corridors connected, maximum break {maximum:g} km"))
     return out

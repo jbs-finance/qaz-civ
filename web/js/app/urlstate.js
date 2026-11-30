@@ -9,7 +9,7 @@ export function parseHash(hash) {
   const lang = p.get("lang");
   const out = { lang: lang === "en" || lang === "ru" ? lang : null, lens: p.get("lens") || null, city: p.get("city") || null, state: p.get("state") || null, at: null };
   const at = (p.get("at") || "").split(",").map(Number);
-  if (at.length === 3 && at.every(Number.isFinite)) out.at = at;
+  if (at.length === 3 && at.every(Number.isFinite) && at[2] >= 0) out.at = at;
   return out;
 }
 

@@ -3,7 +3,7 @@
 //
 // The first half is pure data (statDefs, buildReport): plain objects from nation.json, states.json, cities.json and
 // lenses.json, no DOM, so it is easy to check from the console (`window.__app.reports`). The second half renders.
-import { compact, dollars, esc, int, money, pct } from "../format.js";
+import { compact, dollars, esc, int, money, pct, tenge, unitPerPerson, unitValue } from "../format.js";
 import { hasIcon } from "../icons.js";
 import { icon, glyph } from "./icon.js";
 import { DISTRICT_ICON } from "./infoPanel.js";
@@ -48,7 +48,7 @@ export function count3(n) {
 // Formats a value of a stat ("usd" → $, "rate" → %, anything else → compact count).
 export function fmtStat(def, v) {
   if (!fin(v)) return "–";
-  if (def.unit === "usd") return money(v);
+  if (def.unit === "usd" || def.unit === "million_kzt") return unitValue(def.unit, v);
   if (def.unit === "rate") return pct(v);
   return compact(v);
 }
@@ -169,7 +169,7 @@ export function buildReport(key, { nation, states, cities, lenses, lensVintage }
 
   if (key === "population") reportPopulation(rep, n, st, metros);
   else if (key === "unemployment") reportUnemployment(rep, n, st, metros);
-  else if (def.unit === "usd") reportGold(rep, nation, n, st, metros);
+  else if (def.unit === "usd" || def.unit === "million_kzt") reportGold(rep, nation, n, st, metros);
   else reportJobs(rep, def, nation, n, st, metros);
   return rep;
 }
@@ -234,10 +234,12 @@ function reportUnemployment(rep, n, st, metros) {
 function reportGold(rep, nation, n, st, metros) {
   const gdp = (o) => o.gdp ?? o.yields?.gold ?? null;
   const pp = ratio(rep.total, n.population);
+  const currency = (v, full = false) => unitValue(rep.def.unit, v, { full });
+  const perPersonText = (v, population, full = false) => unitPerPerson(rep.def.unit, v, population, { full });
   // GDP and population can come from different years (BEA GDP lags the ACS by a year): say which.
   const popYear = fin(nation.year) ? nation.year : null;
   const years = n.gdp_year && popYear && n.gdp_year !== popYear ? `${n.gdp_year} ${t("regionalProductShort")} ÷ ${popYear}` : t("regionalProductPerPerson");
-  if (pp != null) rep.context.push(`${money(pp)} ${t("perPerson")} (${years})`);
+  if (pp != null) rep.context.push(`${perPersonText(rep.total, n.population)} ${t("perPerson")} (${years})`);
   if (n.gdp_year) rep.context.push(tf("yearCurrentPrices", { year: n.gdp_year }));
 
   const rows = Object.entries(n.gdp_by_industry || {})
@@ -246,16 +248,19 @@ function reportGold(rep, nation, n, st, metros) {
     .map(([k, v]) => {
       const { label, full } = industryLabel(nation, k, true);
       const s = ratio(v, rep.total);
-      return { label, full, iconId: industryIcon(k), emoji: DISTRICT_ICON[k] || "•", value: v, text: money(v), sub: s != null ? pct(s) : "" };
+      return { label, full, iconId: industryIcon(k), emoji: DISTRICT_ICON[k] || "•", value: v, text: currency(v), sub: s != null ? pct(s) : "" };
     });
   if (rows.length) rep.breakdown = { title: t("regionalProductByIndustry"), groups: [{ rows }], collapseAfter: GDP_ROWS };
 
   const perPerson = (o) => ratio(gdp(o), o.population);
+  const perPersonFmt = (v) => rep.def.unit === "million_kzt" ? tenge(v * 1_000_000) : currency(v);
+  const perPersonExact = (v) => rep.def.unit === "million_kzt" ? `${Math.round(v * 1_000_000).toLocaleString("ru-RU")} ₸` : currency(v, true);
   rep.boards.modes = [
-    { id: "abs", label: t("largestRegionalProduct"), states: rank(st, gdp, { fmt: money, exact: dollars }), metros: rank(metros, gdp, { fmt: money, exact: dollars }) },
+    { id: "abs", label: t("largestRegionalProduct"), states: rank(st, gdp, { fmt: currency, exact: (v) => currency(v, true) }), metros: rank(metros, gdp, { fmt: currency, exact: (v) => currency(v, true) }) },
     {
       id: "rel", label: t("perPersonLabel"), hint: `${years}; ${tf("citiesOfPeople", { value: compact(METRO_MIN) })}`,
-      states: rank(st, perPerson, { fmt: money, exact: dollars }), metros: rank(metros, perPerson, { fmt: money, exact: dollars, min: METRO_MIN }),
+      states: rank(st, perPerson, { fmt: perPersonFmt, exact: perPersonExact }),
+      metros: rank(metros, perPerson, { fmt: perPersonFmt, exact: perPersonExact, min: METRO_MIN }),
     },
   ];
 }

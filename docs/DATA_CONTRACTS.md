@@ -48,13 +48,14 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
                  "lat1": 43, "lat2": 53.5, "lat0": 48, "lon0": 67}, // optional for old US builds; required by coordinate grid
   "width": 5002.0, "height": 3301.7, "margin": 200,
   "owner":  [int],   // -1 water, -2 foreign land, >=0 index into states
+  "foreign_country": [int], // optional: neighbour index for owner -2, else -1
   "county": [int],   // index into counties, -1 if none
   "elev":   [int],   // metres. Land: mean of land samples only. Water: mean of the hex's ETOPO samples below sea
                      // level (its depth, <= 0); lakes: min(mean, 0); -4000 where ETOPO has no samples
   "elev_max": [int], // optional: metres, the highest land sample in the hex (0 for water); the art uses it for snow
   "water":  [int],   // 0 land, 1 ocean, 2 coast (next to land or shallower than 200 m), 3 lake
   "relief": [int],   // 0 flat, 1 hills, 2 mountains, 3 peaks (alpine). 0 for water. A hex whose lower 60% of land
-                     // samples is flat lowland (spread < 60 m, under 400 m) is eased one class (valley floors)
+                     // samples is flat lowland is eased one class (valley floors; exact thresholds are in tables.relief)
   "cover":  [int],   // land-cover id (see tables.cover). 0 = unknown/none (water, foreign land outside NLCD)
   "pct": {           // share of the cell's land samples, 0..100 ints (US cells; 0 elsewhere)
     "forest": [int], "crop": [int], "pasture": [int], "grass": [int], "shrub": [int],
@@ -69,6 +70,8 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
   },
   "states":   [{"fips": "10", "abbr": "KZ-10", "name": "Абайская область"}],
   "counties": [{"geoid": "osm-123456", "name": "Название района"}],
+  "neighbours": [{"id": "russia", "source_name": "Russia",
+                    "rings": [[x0, y0, x1, y1, ...]]}], // optional; Natural Earth outlines for foreign fog and labels
   "rivers":   [{"name": "Mississippi", "rank": 1, "pts": [x0, y0, x1, y1, ...]}],  // clipped to the map; no lake centerlines
   "lakes":    [{"name": "Балхаш", "source_name": "Lake Balkhash",
                  "rings": [[x0, y0, x1, y1, ...]], "hexes": 11,
@@ -517,46 +520,44 @@ Districts (fixed ids, in this order; NAICS 2022):
 
 ### infrastructure.json (eager)
 
-Tile improvements: roads and rail rasterised onto hex links (no polylines), plus ports and airports as sites. Built by
-`pipeline/build/infrastructure.py` from `natural_earth_roads` (NE 1:10m roads + railroads, pinned v5.1.2), `usace_ports`
-and `faa_airports` (both in `pipeline/sources/transport_hubs.py`). About 200 kB.
+Tile improvements: roads and rail rasterised onto hex links (no polylines), plus ports and airports as sites. The
+Kazakhstan output is built by `pipeline/build/kz_infrastructure.py` from the cached Geofabrik OpenStreetMap PBF under
+ODbL. The legacy US output is built by `pipeline/build/infrastructure.py` from Natural Earth, USACE and FAA.
 
 ```jsonc
 {
-  "version": 1,
-  "vintage": {"roads": "Natural Earth v5.1.2 (1:10m)", "rail": "…", "ports": "USACE principal ports, CY2023 tonnage",
-              "airports": "FAA CY2025 enplanements, CY2025 all-cargo"},
-  "sources": ["natural_earth_roads", "usace_ports", "faa_airports"],
+  "version": 1, "country": "kz",
+  "vintage": {"roads": "Geofabrik latest export retrieved 2026-11-30", "rail": "…",
+              "ports": "Нет данных", "airports": "Нет данных"},
+  "sources": ["kz_osm_places"],
   "rules": {"roads": "…", "rail": "…", "ports": "…", "airports": "…"},   // selection rules, quotable in the UI
-  "road_classes": [{"id": "interstate", "name": "Interstate"}, {"id": "major", "name": "Major highway"}],
-  "rail_tiers": [{"id": "main", "name": "Main line"}, {"id": "secondary", "name": "Secondary line"}],
-  "hubs": {"L": "Large hub", "M": "Medium hub", "S": "Small hub", "N": "Nonhub primary"},
-  "roads": [[3721, 3722, 0, "I-95"]],   // [cell a, cell b, class index, route name or null]; a < b, neighbours, unique pair
+  "road_classes": [{"id": "main", "name": "Основная автодорога"}, {"id": "other", "name": "Прочая основная автодорога"}],
+  "rail_tiers": [{"id": "main", "name": "Главная железнодорожная линия"}, {"id": "branch", "name": "Ответвление"}],
+  "hubs": {},
+  "roads": [[3721, 3722, 0]],            // [cell a, cell b, class index]; a < b, neighbours, unique pair
   "rail": [[3721, 3845, 0]],            // [a, b, tier index]; a < b, neighbours, unique pair
-  "ports": [{"id": "2031", "name": "Houston Port Authority", "type": "coastal|great_lakes|inland", "rank": 1,
-             "tons": 309531236, "domestic": …, "foreign": …, "imports": …, "exports": …, "year": 2023,   // short tons
-             "x": …, "y": …, "cell": 9123, "county": "48201", "cbsa": "26420", "state": "TX"}],     // sorted by rank
-  "airports": [{"id": "ATL", "name": "Hartsfield/Jackson Atlanta International", "city": "Atlanta", "hub": "L|M|S|N|null",
-                "enplanements": 51459786, "enplanements_prev": 52511402, "cargo_lbs": 2864017498 | null, "year": 2025,
-                "x": …, "y": …, "cell": …, "county": …, "cbsa": …, "state": "GA"}]   // sorted by enplanements, desc
+  "ports": [], "airports": [],
+  "network_validation": {"max_gap_km": 5, "corridors": {
+    "Алматы, Достык": {"anchors": [{"name": "Алматы", "cell": 16953, "distance_km": 10.1, "component": 0},
+      {"name": "Достык", "cell": 14286, "distance_km": 3.1, "component": 0}],
+      "gaps_km": [0.0], "max_gap_km": 0.0, "connected": true}
+  }}
 }
 ```
 
-* **Links** join **neighbouring** cells, at least one end on US land (`owner >= 0`) and neither end foreign land
-  (`owner == -2`). Each line is sampled every 4 km, gaps are filled by a hex line walk, and a cell the line only clips
-  at a corner is dropped (so a road along a row boundary does not zigzag). A pair appears once, with its best class
-  (an Interstate link is never also a major link). Rail samples inside Canada or Mexico are dropped.
-* **Road classes**: 0 = every NE road with `level == "Interstate"`; 1 = other roads at NE scale rank ≤ 6 plus
-  expressways typed "Major Highway"/"Beltway". Route names: `I-95`, `US 101`, or the NE name for state roads; where
-  several routes share a link the lowest number wins. **Rail tiers**: 0 = NE scale rank ≤ 5, 1 = 6–7.
-  Natural Earth road and rail work is map art, not statistics (older alignment, about half the real rail network).
-* **Ports**: USACE principal ports in the lower 48 (port-area centroid; long river ports are approximate). **Airports**:
-  every primary airport (`hub` L/M/S/N) plus every airport in FAA's all-cargo table (`hub` null if not primary),
-  placed by FAA id with the NASR airport master. `enplanements` null when the airport is only in the cargo table;
-  `cargo_lbs` (all-cargo landed weight) null when it is not in the cargo table (not zero cargo).
-* A site's `cell` is the US land cell at its point, else the nearest within 2 hexes; `x`/`y` stay the true position (a
-  port's may be on water). `county`/`cbsa` come from that cell's centre county (OMB delineation, cities.json ids only).
-  Tons and pounds are as published (short tons, landed lbs).
+* Kazakhstan **links** are exactly `[a, b, class]`. They join neighbouring cells, are unique, and use the best class
+  where geometries overlap. OSM geometry is sampled every 4 km and clipped against the exact Kazakhstan boundary.
+  A coarse cell centre may lie over water or foreign land while the source line inside that cell is in Kazakhstan;
+  `owner` therefore does not clip Kazakhstan transport.
+* Kazakhstan **roads** keep `highway=motorway|trunk|primary`: class 0 is motorway or trunk, class 1 is primary.
+  **Rail** keeps non-service `railway=rail` with `usage=main`, `usage=branch`, plus untagged components attached to that
+  network. Shared OSM nodes survive Douglas Peucker simplification and endpoints within 1 km are joined. Tier 0 is
+  main or attached untagged rail; tier 1 is branch.
+* `network_validation` covers seven named corridors. Every corridor holds sourced settlement anchors, gaps between
+  their rail components, the maximum gap and `connected`. `pipeline check` fails when a corridor is missing or its
+  maximum break exceeds 5 km.
+* Kazakhstan `ports` and `airports` are empty until licensed traffic statistics are available. The US variant retains
+  four-value road rows `[a,b,class,route]` and the USACE and FAA site fields documented by its builders and checks.
 
 ### trade.json (eager)
 
@@ -894,3 +895,55 @@ cover all 20 regions with one comparable series.
 `regions` keyed by all 20 KATO codes. Every region contains `score`, `inputs`, `series_ids` and `reason`. `score` is
 `null` whenever even one input is unavailable; zero is never used as an unknown. `disclaimer` is always `Это не рекомендация.`.
 FinRadar has no output file unless its public export identifies a region for each published aggregate.
+
+---
+
+# Приложение: казахстанский вывод (сводка)
+
+The Python pipeline and browser agree on generated web/data files. Coordinates are Albers equal area map kilometres, top left origin and y downward. Hex arrays use row * cols + col in a pointy top odd r grid. null means unknown, unavailable or inapplicable: never write zero for it.
+
+## Pipeline and provenance
+
+Sources use only the Python standard library and declare SourceInfo. Cached downloads record URL, retrieval time, SHA 256 and bytes. Builders declare REQUIRES, PRODUCES and build(); the flow is source to interim to builder to web/data. catalog writes sources.json; checks report PASS, NOTE, WARN or FAIL. Missing optional output is a NOTE.
+
+sources.json is a list of id, title, publisher, homepage, license, description, used_for, vintage and files. Every file is file, url, retrieved, sha256 and bytes. The Almanac renders each file's URL, retrieval date, SHA 256 and size, then source rules and caveats.
+
+## Core files
+
+world.json v2 has grid, projection, dimensions, per cell owner, county, elev, elev_max, water, relief, cover, pct, and tables, states, counties, rivers, lakes, validation. owner >= 0 indexes a region; -1 is water and -2 foreign land. The 20 states are Kazakhstan's 17 regions and three republican cities. Compatibility fields fips, abbr, geoid mean two digit KATO prefix, KZ prefix, and administrative feature id.
+
+cities.json is population descending dated settlement data: true x, y, containing land cell, population, date, source, yield and economic fields, growth, ranks and peers. They are settlements, not metros. Missing comparable Kazakhstan fields are null; a city coordinate is never moved to a cell.
+
+states.json follows world.states order and contains identifiers, population, available MacroRadar measures, yields, jobs, ranks, land and label. GRP uses million_kzt, never usd. nation.json has vintage, year, nation, yields, industries. lenses.json has groups and per hex values or null, metadata, source and optional caveat. Categorical lenses use integer category indices.
+
+resources.json is core eager data with types, items, summary, coverage. In this release types and items are empty; summary and coverage explain why. Empty arrays do not claim zero sites. An alternative unavailable schema may set available false with reason, sources, types and items; readers must show the reason and treat every absent value as null.
+
+## Eager map files
+
+infrastructure.json has version, country, vintage, source ids, rules, road and rail classes, roads, rail, ports, airports, hubs and rail network validation. Kazakhstan roads and rail come from OpenStreetMap through Geofabrik under ODbL and use `[a,b,class]` rows. Ports and airports remain empty until open licensed traffic statistics exist.
+
+wonders.json has version, vintage, sources, published rules, coverage, national, wonders. Each wonder has rule, rank, true coordinates, cell, state, metrics and source. UNESCO attribution and CC BY SA terms remain with the output.
+
+places.json is eager close zoom support only: version, vintage, source ids and OSM places with true coordinates, cell, type and optional population. It is not a city metrics dataset.
+
+## Lazy data and explicit absence
+
+specialization.json has version, country kz, vintage, period, sources, available, catalog, rule, national, states and cities. Regional LQ uses regional and national OKED employment shares. City rows are null because the available export is regional.
+
+citizens.json and districts.json are lazy. They always contain version, country, sources, available, reason, maps keyed by city id, and their other documented metadata. With available false, every city value is null. This is a deliberate visible empty state, not a failed load. counties.json is lazy and absent fields are null.
+
+Kazakhstan has no trade.json, military.json or disasters.json. The map menu shows disabled items with translated reason: no publishable interregional flow dataset, military objects excluded from the public map, and no comparable district disaster dataset.
+
+## Browser API, language and URL
+
+Core data (world, cities, states, nation, lenses, resources, sources) loads before start. infrastructure, wonders, places load eagerly after first frame. citizens, districts, specialization, counties load when needed. app.loadData(name) caches a promise and resolves missing optional data as null.
+
+UI strings come only from web/js/i18n/ru.js and en.js; their keys are identical. #lang=ru or #lang=en selects language; Russian is default.
+
+app.ui.addMapToggle accepts id, label, icon, get, set, title, default and disabled. A disabled item is visible but cannot change state or enter the layers hash. app.ui.mapToggles() returns disabled.
+
+#at=x,y,z uses map kilometres and relative log2 zoom. z must be finite and greater than or equal to zero: negative zoom is ignored. Other core keys are lens, city, state, layers, lang.
+
+## Validation
+
+pipeline check validates shapes, source ids, cell ranges and null rules, then reports coverage. A contract change requires this document, a builder check and a test.

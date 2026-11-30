@@ -82,7 +82,8 @@ def _deduplicate_cities(cities, max_km=35.0):
 
 
 def econ():
-    return {"population": None, "employed": None, "yields": {y["key"]: None for y in YIELDS}, "jobs": {},
+    return {"population": None, "employed": None, "yields": {y["key"]: None for y in YIELDS},
+            "yield_jobs": {y["key"]: None for y in YIELDS if y["unit"] == "workers"}, "jobs": {},
             "median_income": None, "median_rent": None, "home_value": None, "unemployment": None,
             "rent_burden": None, "gdp": None, "gdp_year": None, "growth": None, "growth_years": None}
 
@@ -229,17 +230,67 @@ def cities_from_wikidata(world, rows):
         state = owner[cell]
         abbr = f"KZ-{world['states'][state]}"
         name = _display_name(row)
+        stated_in = row.get("stated_in")
+        reference_url = row.get("reference_url")
         out.append({
             "id": qid, "name": name, "full": name, "states": [abbr], "metro": False,
             "capital": qid == "Q1520", "x": round(x, 1), "y": round(y, 1), "cell": cell,
-            **econ(), "population": population, "year": year, "counties": [], "footprint": [cell], "pop_series": None,
+            **econ(), "population": population, "population_year": year, "year": year,
+            "counties": [], "footprint": [cell], "pop_series": None,
             "source": {"id": "kz_wikidata_cities", "item": qid, "as_of": str(year),
-                       "stated_in": row.get("stated_in"), "reference_url": row.get("reference_url")},
+                       "stated_in": stated_in,
+                       "stated_in_url": f"https://www.wikidata.org/wiki/{stated_in}" if stated_in else None,
+                       "reference_url": reference_url,
+                       "url": reference_url or (f"https://www.wikidata.org/wiki/{stated_in}" if stated_in else None)},
         })
     out = _deduplicate_cities(out)
     out.sort(key=lambda city: (-city["population"], city["id"]))
     add_ranks(out)
+    # Wikidata statements span many years. Population ranks are only meaningful
+    # within one dated slice, never across the entire mixed-vintage list. Other
+    # rank fields and the upstream peer-navigation shape remain unchanged.
+    by_year = defaultdict(list)
+    for city in out:
+        by_year[city["population_year"]].append(city)
+    for year, same_year in by_year.items():
+        ordered = sorted(same_year, key=lambda city: (-city["population"], city["id"]))
+        for rank, city in enumerate(ordered, 1):
+            city["ranks"]["population"] = rank
+            city["population_rank_scope"] = {"year": year, "count": len(ordered)}
     return out
+
+
+OKED_JOBS = {
+    "A": "food",
+    "B-F": "production",
+    "M,P": "science",
+    "R": "culture",
+}
+
+OKED_INDUSTRIES = {
+    "A": "Секция A ОКЭД: сельское, лесное и рыбное хозяйство",
+    "B-F": "Секции B, C, D, E и F ОКЭД: промышленность и строительство",
+    "M,P": "Секции M и P ОКЭД: профессиональная, научная и техническая деятельность, образование",
+    "R": "Секция R ОКЭД: искусство, развлечения и отдых",
+}
+
+
+def county_land_shares(world, county_index):
+    """WorldCover shares as 0..1 fractions, weighted by county sample hits."""
+    samples, pct, cover = world.get("county_samples") or [], world.get("pct") or {}, world.get("cover") or []
+    weights = Counter()
+    for cell, county_samples in enumerate(samples):
+        if cell < len(cover) and cover[cell]:
+            hits = sum(sample == county_index for sample in county_samples)
+            if hits:
+                weights[cell] = hits
+    total = sum(weights.values())
+    if not total:
+        return {key: None for key in ("forest", "crop", "pasture", "developed")}
+    result = {key: round(sum(pct[key][cell] * hits for cell, hits in weights.items()) / total / 100, 4)
+              for key in ("forest", "crop", "developed")}
+    result["pasture"] = None  # ESA WorldCover 2021 has no separate pasture class.
+    return result
 
 
 def build():
@@ -279,13 +330,16 @@ def build():
         data["employment_as_of"] = emp_date
         for yield_key in ("food", "production", "science", "culture"):
             data["yields"][yield_key] = employment_row.get(yield_key)
-            data["jobs"][yield_key] = employment_row.get(yield_key)
+            data["yield_jobs"][yield_key] = employment_row.get(yield_key)
+        data["jobs"] = {oked: employment_row.get(yield_key) for oked, yield_key in OKED_JOBS.items()}
         if code in grp:
             data["gdp"] = grp[code]["value"]
             data["gdp_year"] = int(grp[code]["period"][:4])
             data["yields"]["gold"] = data["gdp"]
         short = short_region_name(meta["name"])
-        states.append({"fips": code, "abbr": meta["abbr"], "name": short, **data,
+        canonical = BY_KATO[code]
+        states.append({"fips": code, "abbr": meta["abbr"], "name": short,
+                       "name_ru": canonical[2], "name_kk": canonical[3], "name_en": canonical[4], **data,
                        "ranks": {y["key"]: None for y in YIELDS}, "label": label_anchor(grid, world["owner"], i, short),
                        "land": land_shares(world, i), "energy": None})
     cities = cities_from_wikidata(world, wikidata_rows)
@@ -297,7 +351,8 @@ def build():
     national["employed"] = national_employment.get("total")
     for yield_key in ("food", "production", "science", "culture"):
         national["yields"][yield_key] = national_employment.get(yield_key)
-        national["jobs"][yield_key] = national_employment.get(yield_key)
+        national["yield_jobs"][yield_key] = national_employment.get(yield_key)
+    national["jobs"] = {oked: national_employment.get(yield_key) for oked, yield_key in OKED_JOBS.items()}
     national["gdp"] = sum(s["gdp"] or 0 for s in states) or None
     national["gdp_year"] = max((s["gdp_year"] for s in states if s["gdp_year"]), default=None)
     national["yields"]["gold"] = national["gdp"]
@@ -307,7 +362,7 @@ def build():
     write_web("cities.json", cities); write_web("states.json", states)
     write_web("nation.json", {"vintage": "БНС: население на 1 октября 2026 года, занятость за III квартал 2026 года", "year": 2026,
                                "gdp_vintage": economy.get("grp_vintage"), "nation": national, "yields": YIELDS,
-                               "industries": {"A": "Сельское, лесное и рыбное хозяйство", "B-F": "Промышленность и строительство", "M,P": "Профессиональная, научная и техническая деятельность, образование", "R": "Искусство, развлечения и отдых"},
+                               "industries": OKED_INDUSTRIES,
                                "notes": ["Население регионов: БНС на 1 октября 2026 года. Занятость: БНС, III квартал 2026 года. ВРП опубликован только для регионов: Gold городов остаётся null."]})
 
     district_population = match_district_population(bounds["counties"], census["district_population"])
@@ -318,10 +373,12 @@ def build():
         population = district_population[county_index]
         code = _region_code(county)
         cells = [cell for cell, index in enumerate(world["county"]) if index == county_index]
+        land = county_land_shares(world, county_index)
         county_records.append({"geoid": county["geoid"], "name": county["name"], "state": f"KZ-{code}",
                                "population": population, "population_as_of": census["district_population"]["as_of"],
                                "land_km2": round(area, 1), "density": round(population / area, 2) if area else None,
-                               "cell": cells[0] if cells else None})
+                               **land, "cell": cells[0] if cells else None,
+                               "cell_reason": None if cells else "Ни один центр гекса не попал в границу этой административной единицы."})
 
     # Regional values are spread over owned land cells. District density uses
     # the exact OSM polygon area in the equal-area map projection.
@@ -361,22 +418,47 @@ def build():
     write_web("resources.json", {"types": [], "items": [], "summary": {"note": "Фаза 4", "national": {}, "states": {}}})
     columns = ["geoid", "name", "state", "population", "population_as_of", "land_km2", "density", "income", "home_value", "poverty",
                "median_age", "foreign_born", "bachelors", "broadband", "commute", "homeownership", "uninsured",
-               "forest", "crop", "pasture", "developed", "cbsa", "cell"]
+               "forest", "crop", "pasture", "developed", "cbsa", "cell", "cell_reason"]
+    field_meta = {
+        "geoid": ("Идентификатор границы", "text", "", "kz_boundaries", "Идентификатор объекта в официальной выгрузке границ."),
+        "name": ("Название", "text", "", "kz_boundaries", "Название административной единицы в выгрузке границ."),
+        "state": ("Регион", "text", "", "kz_boundaries", "Код региона KZ плюс двухзначный префикс КАТО."),
+        "population": ("Население", "int", "человек", "kz_census2021", "БНС: численность населения района или города областного значения на начало 2025 года."),
+        "population_as_of": ("Дата населения", "text", "", "kz_census2021", "Дата, на которую БНС опубликовало численность населения."),
+        "land_km2": ("Площадь суши", "km2", "км²", "kz_boundaries", "Площадь границы OSM в равновеликой проекции."),
+        "density": ("Плотность населения", "float", "человек на км²", "kz_census2021", "Население БНС, делённое на площадь границы OSM."),
+        "forest": ("Лес", "pct", "доля суши", "kz_worldcover", "Доля леса 0..1 по семплам WorldCover внутри административной единицы."),
+        "crop": ("Пашня", "pct", "доля суши", "kz_worldcover", "Доля пашни 0..1 по семплам WorldCover внутри административной единицы."),
+        "pasture": ("Пастбища", "pct", "доля суши", "kz_worldcover", "WorldCover не выделяет пастбища отдельно, поэтому значение отсутствует."),
+        "developed": ("Застроенная территория", "pct", "доля суши", "kz_worldcover", "Доля застроенной территории 0..1 по семплам WorldCover внутри административной единицы."),
+        "cbsa": ("Городская агломерация", "text", "", None, "Для Казахстана сопоставимый открытый справочник городских агломераций не опубликован."),
+        "cell": ("Клетка карты", "int", "индекс гекса", "kz_boundaries", "Первый гекс, центр которого находится внутри границы. Для малых единиц может отсутствовать."),
+        "cell_reason": ("Причина отсутствия клетки", "text", "", "kz_boundaries", "Причина null в поле cell; null, когда клетка определена."),
+    }
+    pct_missing = {"poverty", "foreign_born", "bachelors", "broadband", "commute", "homeownership", "uninsured"}
+    text_missing = {"income": "Доход", "home_value": "Стоимость жилья", "median_age": "Медианный возраст"}
     fields = []
     for column in columns:
-        fmt = "text" if column in {"geoid", "name", "state", "population_as_of", "cbsa"} else "float" if column == "density" else "km2" if column == "land_km2" else "int"
-        source = "kz_census2021" if column in {"population", "population_as_of", "density"} else "kz_boundaries"
-        description = ("БНС: численность населения района или города областного значения на начало 2025 года." if column in {"population", "population_as_of"}
-                       else "Население БНС, делённое на площадь границы OSM." if column == "density"
-                       else "Площадь границы OSM в равновеликой проекции." if column == "land_km2"
-                       else "Нет опубликованного машиночитаемого значения.")
-        fields.append({"key": column, "label": column, "format": fmt, "unit": "", "higher_is": "neutral", "source": source, "description": description})
+        meta = field_meta.get(column)
+        if meta is None:
+            label = text_missing.get(column, {"poverty": "Бедность", "foreign_born": "Родившиеся за рубежом",
+                    "bachelors": "Высшее образование", "broadband": "Широкополосный интернет",
+                    "commute": "Время в пути", "homeownership": "Собственное жильё",
+                    "uninsured": "Без медицинского страхования"}.get(column, column))
+            fmt = "pct" if column in pct_missing else "float" if column == "median_age" else "int"
+            meta = (label, fmt, "доля" if fmt == "pct" else "", None,
+                    "Сопоставимое опубликованное машиночитаемое значение для этой административной единицы отсутствует.")
+        label, fmt, unit, source, description = meta
+        fields.append({"key": column, "label": label, "format": fmt, "unit": unit,
+                       "higher_is": "neutral", "source": source, "description": description})
     rows = []
     for record in county_records:
         row = {column: None for column in columns}; row.update(record)
         rows.append([row[column] for column in columns])
     write_web("counties.json", {"vintage": "БНС: население на начало 2025 года; площади OSM", "fields": fields, "columns": columns, "rows": rows})
-    build_phase4()
+    # Transport is built separately from the OSM PBF by kz_infrastructure.
+    # Keep phase-4's documented empty resources and published wonders here.
+    build_phase4(infrastructure=False)
     save_interim("_kz_scaffold", {"version": 2, "regions": len(states), "cities": len(cities), "macro_rows": len(macro)})
 
 

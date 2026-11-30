@@ -12,9 +12,36 @@ export const money = (n) => (n == null ? "–" : "$" + compact(n));
 export const dollars = (n) => (n == null ? "–" : "$" + Math.round(n).toLocaleString("en-US"));
 export const int = (n) => (n == null ? "–" : Math.round(n).toLocaleString("en-US"));
 export const pct = (x, d = 1) => (x == null ? "–" : (x * 100).toFixed(d) + "%");
+export function tenge(n) {
+  if (n == null) return "–";
+  const a = Math.abs(n);
+  const scaled = (divisor, suffix) => `${+(n / divisor).toFixed(a / divisor >= 100 ? 0 : a / divisor >= 10 ? 1 : 2)} ${suffix} ₸`;
+  if (a >= 1e12) return scaled(1e12, "трлн");
+  if (a >= 1e9) return scaled(1e9, "млрд");
+  if (a >= 1e6) return scaled(1e6, "млн");
+  if (a >= 1e3) return scaled(1e3, "тыс.");
+  return `${Math.round(n).toLocaleString("ru-RU")} ₸`;
+}
+export const millionKzt = (n) => (n == null ? "–" : tenge(n * 1_000_000));
+export const millionKztFull = (n) => (n == null ? "–" : `${Number(n).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} млн ₸`);
+
+export function unitValue(unit, value, { full = false } = {}) {
+  if (unit === "usd") return full ? dollars(value) : money(value);
+  if (unit === "million_kzt") return full ? millionKztFull(value) : millionKzt(value);
+  return compact(value);
+}
+
+export function unitPerPerson(unit, value, population, { full = false } = {}) {
+  if (value == null || !population) return "–";
+  if (unit === "million_kzt") {
+    const perPerson = value * 1_000_000 / population;
+    return full ? `${Math.round(perPerson).toLocaleString("ru-RU")} ₸` : tenge(perPerson);
+  }
+  return unitValue(unit, value / population, { full });
+}
 
 export function yieldValue(y, v) {
-  return y.unit === "usd" ? money(v) : compact(v);
+  return unitValue(y.unit, v);
 }
 
 export function popShort(n) {
@@ -25,3 +52,13 @@ export function popShort(n) {
 
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+export function safeHttpUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}

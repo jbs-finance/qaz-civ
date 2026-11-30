@@ -3,7 +3,17 @@ import { esc, popShort } from "../format.js";
 import { icon } from "../ui/icon.js";
 import { t, tf } from "../i18n/ru.js";
 
-const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// Keep every Unicode letter and number. NFKD plus mark removal makes case and
+// accents harmless, while the explicit ё fold lets users type е. Kazakh
+// letters (ә, ғ, қ, ң, ө, ұ, ү, һ, і) remain searchable as themselves.
+export const normalizeSearch = (s) => String(s || "")
+  .normalize("NFKD")
+  .replace(/\p{M}+/gu, "")
+  .toLocaleLowerCase("ru")
+  .replace(/ё/g, "е")
+  .replace(/[^\p{L}\p{N}]+/gu, " ")
+  .trim();
+const norm = normalizeSearch;
 const MAX = 8;
 
 /**
@@ -21,12 +31,14 @@ export function initSearch(opts) {
 
   const entries = [];
   for (const c of opts.cities || []) {
-    entries.push({ kind: "city", city: c, name: c.name, n: norm(c.name), full: norm(c.full), pop: c.population || 0,
+    const aliases = [c.name, c.full, c.name_ru, c.name_kk, c.name_en, ...(c.aliases || [])].filter(Boolean).join(" ");
+    entries.push({ kind: "city", city: c, name: c.name, n: norm(c.name), full: norm(aliases), pop: c.population || 0,
       sub: c.full || "", label: c.name });
   }
   (opts.states || []).forEach((s, index) => {
     if (!s) return;
-    entries.push({ kind: "state", index, name: s.name, n: norm(s.name), full: norm(s.abbr), abbr: (s.abbr || "").toLowerCase(),
+    const aliases = [s.name, s.name_ru, s.name_kk, s.name_en, s.abbr, ...(s.aliases || [])].filter(Boolean).join(" ");
+    entries.push({ kind: "state", index, name: s.name, n: norm(s.name), full: norm(aliases), abbr: norm(s.abbr),
       pop: s.population || 0, sub: t("state"), label: s.name });
   });
 

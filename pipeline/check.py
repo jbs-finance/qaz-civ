@@ -341,10 +341,11 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> 
         if r.count("FAIL") - fails_before > 20:
             r.fail("cities.json: too many errors, stopping")
             return
-    _check_city_ranks(r, cities, CITY_RANK_BASE + list(yield_keys))
+    _check_city_ranks(r, cities, CITY_RANK_BASE + list(yield_keys), scoped_population=is_kz)
     if r.count("FAIL") == fails_before:
+        rank_note = "population ranks are per-year permutations" if is_kz else "ranks are 1..N permutations"
         r.ok(f"cities.json: {len(cities)} cities, footprints {sum(len(c.get('footprint') or []) for c in cities)} hexes, "
-             f"ranks are 1..N permutations")
+             f"{rank_note}")
 
 
 def _check_city_view(r: Report, what: str, c: dict, ctx: dict | None, ids: set) -> None:
@@ -371,7 +372,7 @@ def _check_city_view(r: Report, what: str, c: dict, ctx: dict | None, ids: set) 
         r.fail(f"{what}: peers must be {n_peers} distinct other city ids, got {peers!r}"[:200])
 
 
-def _check_city_ranks(r: Report, cities: list, keys: list) -> None:
+def _check_city_ranks(r: Report, cities: list, keys: list, scoped_population=False) -> None:
     """ranks: exactly `keys`; per key the non-null ranks are a permutation of 1..N, null exactly where the value is."""
     def value(c, k):
         if k == "gdp_per_capita":
@@ -384,6 +385,22 @@ def _check_city_ranks(r: Report, cities: list, keys: list) -> None:
         r.fail(f"cities.json ranks: must have exactly {keys} ({_sample(bad)})")
         return
     for k in keys:
+        if k == "population" and scoped_population:
+            groups = defaultdict(list)
+            for c in rows:
+                scope = c.get("population_rank_scope")
+                year = c.get("population_year")
+                if not isinstance(year, int) or scope != {"year": year, "count": sum(x.get("population_year") == year for x in rows)}:
+                    r.fail(f"cities.json {c.get('id')}: invalid population_rank_scope for year {year!r}")
+                    continue
+                groups[year].append(c)
+            for year, group in groups.items():
+                have = sorted((c["ranks"][k], c["population"]) for c in group)
+                if [rk for rk, _ in have] != list(range(1, len(have) + 1)):
+                    r.fail(f"cities.json ranks.population {year}: not a permutation of 1..{len(have)}")
+                elif any(have[i][1] < have[i + 1][1] for i in range(len(have) - 1)):
+                    r.fail(f"cities.json ranks.population {year}: rank order does not follow the value")
+            continue
         ranked = [(c["ranks"][k], value(c, k), c.get("id")) for c in rows]
         mismatch = [i for rk, v, i in ranked if (rk is None) != (v is None)]
         have = sorted((rk, v) for rk, v, _ in ranked if is_int(rk) and is_num(v))

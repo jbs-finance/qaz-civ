@@ -26,10 +26,24 @@ const TILE_KM = 300;
 const DIR_COS = [0, 1, 2, 3, 4, 5].map((d) => Math.cos((d * Math.PI) / 3));
 const DIR_SIN = [0, 1, 2, 3, 4, 5].map((d) => Math.sin((d * Math.PI) / 3));
 
-export const ROAD_MIN_RPX = 10; // Interstates and main-line rail from the region view ("mid") in
-export const MAJOR_MIN_RPX = 18; // major highways and secondary rail once hexes are big enough to read them
+// The original art was tuned on the 25 km US grid.  Keep the same geographic
+// zoom on denser grids (Kazakhstan uses 12.5 km hexes), rather than requiring a
+// hex to occupy the same number of pixels before its network appears.
+const REFERENCE_RADIUS_KM = 25;
+export const ROAD_MIN_RPX = 10;
+export const MAJOR_MIN_RPX = 18;
 export const RAIL2_MIN_RPX = 18;
-const DETAIL_RPX = 30; // cobbles, centre dashes, sleepers
+const DETAIL_RPX = 30;
+
+export function networkLod(radiusKm) {
+  const k = Number.isFinite(radiusKm) && radiusKm > 0 ? radiusKm / REFERENCE_RADIUS_KM : 1;
+  return {
+    road: ROAD_MIN_RPX * k,
+    major: MAJOR_MIN_RPX * k,
+    rail2: RAIL2_MIN_RPX * k,
+    detail: DETAIL_RPX * k,
+  };
+}
 
 // --- network geometry ----------------------------------------------------------------------------------------------
 
@@ -99,6 +113,8 @@ function buildPieces(w, links, classes, offsetOf = null) {
 export function prepareNetwork(w, infra) {
   const roads = Array.isArray(infra?.roads) ? infra.roads : [];
   const rail = Array.isArray(infra?.rail) ? infra.rail : [];
+  const roadClasses = Array.isArray(infra?.road_classes) ? infra.road_classes : [];
+  const railTiers = Array.isArray(infra?.rail_tiers) ? infra.rail_tiers : [];
   const roadLinks = new Map(); // "a,b" → class
   for (const [a, b, cls] of roads) roadLinks.set(a < b ? `${a},${b}` : `${b},${a}`, cls);
   const R = w.grid.R;
@@ -108,7 +124,10 @@ export function prepareNetwork(w, infra) {
     roads: buildPieces(w, roads, [1, 0]),
     rail: buildPieces(w, rail, [1, 0], railOff),
     roadLinks,
+    roadClasses,
+    railTiers,
     counts: { roads: roads.length, rail: rail.length },
+    lod: networkLod(R),
   };
 }
 
@@ -134,25 +153,26 @@ export function roadWidths(Rpx) {
 
 /** Paved Interstates (stone kerbs, pale paving, cobble joints when close) and dirt-track major highways. */
 export function drawRoads(ctx, net, vp, o) {
-  if (!net || o.Rpx < ROAD_MIN_RPX) return;
+  const lod = net?.lod || networkLod(REFERENCE_RADIUS_KM);
+  if (!net || o.Rpx < lod.road) return;
   const s = vp.s, Rpx = o.Rpx;
   const tiles = visibleTiles(net.roads, vp, 2 * (o.Rpx / s));
   if (!tiles.length) return;
   const { inter, major } = roadWidths(Rpx);
-  const fade = clamp((Rpx - ROAD_MIN_RPX) / 4, 0.55, 1); // softer while just switched on
+  const fade = clamp((Rpx - lod.road) / Math.max(2, 4 * lod.road / ROAD_MIN_RPX), 0.55, 1); // softer while just switched on
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   const a0 = ctx.globalAlpha;
   ctx.globalAlpha = a0 * fade;
   // Major highways: a packed-earth track with a darker rut edge.
-  if (Rpx >= MAJOR_MIN_RPX) {
+  if (Rpx >= lod.major) {
     ctx.strokeStyle = "rgba(74,56,34,.55)";
     ctx.lineWidth = (major + 1.4) / s;
     strokeAll(ctx, tiles, 1);
     ctx.strokeStyle = "#c9ab78";
     ctx.lineWidth = major / s;
     strokeAll(ctx, tiles, 1);
-    if (Rpx >= DETAIL_RPX) {
+    if (Rpx >= lod.detail) {
       ctx.strokeStyle = "rgba(120,92,56,.45)";
       ctx.lineWidth = Math.max(0.6, major * 0.18) / s;
       ctx.setLineDash([major * 0.9 / s, major * 1.6 / s]);
@@ -170,7 +190,7 @@ export function drawRoads(ctx, net, vp, o) {
   ctx.strokeStyle = "#e6d6ad";
   ctx.lineWidth = inter / s;
   strokeAll(ctx, tiles, 0);
-  if (Rpx >= DETAIL_RPX) {
+  if (Rpx >= lod.detail) {
     ctx.lineCap = "butt";
     ctx.strokeStyle = "rgba(138,112,72,.5)";
     ctx.lineWidth = inter * 0.92 / s;
@@ -187,15 +207,16 @@ export function drawRoads(ctx, net, vp, o) {
 
 /** Railroads: a ballast bed, sleepers (near), a steel line with a bright edge. Secondary lines thinner, nearer. */
 export function drawRail(ctx, net, vp, o) {
-  if (!net || o.Rpx < ROAD_MIN_RPX) return;
+  const lod = net?.lod || networkLod(REFERENCE_RADIUS_KM);
+  if (!net || o.Rpx < lod.road) return;
   const s = vp.s, Rpx = o.Rpx;
   const tiles = visibleTiles(net.rail, vp, 2 * (Rpx / s));
   if (!tiles.length) return;
-  const fade = clamp((Rpx - ROAD_MIN_RPX) / 4, 0.55, 1);
+  const fade = clamp((Rpx - lod.road) / Math.max(2, 4 * lod.road / ROAD_MIN_RPX), 0.55, 1);
   const a0 = ctx.globalAlpha;
   ctx.globalAlpha = a0 * fade;
   ctx.lineJoin = "round";
-  const tiers = Rpx >= RAIL2_MIN_RPX ? [1, 0] : [0];
+  const tiers = Rpx >= lod.rail2 ? [1, 0] : [0];
   for (const tier of tiers) {
     const k = tier === 0 ? 1 : 0.72;
     const tie = clamp(Rpx * 0.11, 2.6, 9) * k; // sleeper length (css px)
@@ -219,7 +240,7 @@ export function drawRail(ctx, net, vp, o) {
     ctx.strokeStyle = "#2a2522";
     ctx.lineWidth = (steel + (Rpx >= 16 ? 0 : 0.5)) / s;
     strokeAll(ctx, tiles, tier);
-    if (Rpx >= DETAIL_RPX) {
+    if (Rpx >= lod.detail) {
       ctx.strokeStyle = "rgba(210,214,222,.7)";
       ctx.lineWidth = Math.max(0.5, steel * 0.35) / s;
       strokeAll(ctx, tiles, tier);

@@ -17,6 +17,7 @@ import { drawTerrainGlyphs, GLYPHS_MIN_RPX } from "./art/terrain.js";
 import { drawCityTile, cityTileVisible, cityIsDot, metroSpill } from "./art/city.js";
 import { drawWater, drawLakeVectors, drawRivers, strokeSegs } from "./art/water.js";
 import { lodFor } from "./art/lod.js";
+import { t } from "../i18n/ru.js";
 
 export const OCEAN_BG = OCEAN_DEEP_CSS;
 export { cityIsDot } from "./art/city.js";
@@ -214,6 +215,7 @@ export function drawStatic(ctx, vp, w, opts) {
   ctx.clip();
   drawLakeVectors(ctx, vp, w, { s, Rpx, lod, lens: !!opts.lens });
   drawRivers(ctx, w, { s, Rpx, lod, lens: !!opts.lens });
+  drawNeighbourBoundaries(ctx, w, s, !!opts.lens);
   drawBorders(ctx, w, s, Rpx, !!opts.lens);
   ctx.restore();
 
@@ -236,7 +238,10 @@ export function drawStatic(ctx, vp, w, opts) {
   lap("resources");
   upTo(Z.LABELS);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (opts.labels !== false) drawStateLabels(ctx, vp, w, Rpx);
+  if (opts.labels !== false) {
+    drawNeighbourLabels(ctx, vp, w, Rpx);
+    drawStateLabels(ctx, vp, w, Rpx);
+  }
   lap("labels");
   upTo(Infinity);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -358,6 +363,33 @@ function drawBorders(ctx, w, s, Rpx, lens) {
   if (Rpx < 4) strokeSegs(ctx, w.coastLines, "rgba(240,226,180,.5)", 1.1 / s);
   strokeSegs(ctx, w.stateLines, "rgba(15,10,5,.55)", Math.max(0.8, Math.min(2, Rpx * 0.08)) / s);
   strokeSegs(ctx, w.nationLines, "rgba(255,232,160,.85)", Math.max(1.2, Math.min(3, Rpx * 0.12)) / s);
+}
+
+function drawNeighbourBoundaries(ctx, w, s, lens) {
+  const neighbours = w.raw.neighbours || [];
+  if (!neighbours.length) return;
+  ctx.save();
+  ctx.beginPath();
+  for (const country of neighbours) {
+    for (const flat of country.rings || []) {
+      if (flat.length < 4) continue;
+      ctx.moveTo(flat[0], flat[1]);
+      for (let k = 2; k < flat.length; k += 2) ctx.lineTo(flat[k], flat[k + 1]);
+      ctx.closePath();
+    }
+  }
+  // A dark under-stroke and a restrained pale edge keep the real 1:50m
+  // coastline readable through the foreign-land mist without competing with
+  // Kazakhstan's gold national border.
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = `rgba(9,18,24,${lens ? 0.38 : 0.58})`;
+  ctx.lineWidth = 2.2 / s;
+  ctx.stroke();
+  ctx.strokeStyle = `rgba(188,202,194,${lens ? 0.18 : 0.32})`;
+  ctx.lineWidth = 0.85 / s;
+  ctx.stroke();
+  ctx.restore();
 }
 
 
@@ -576,6 +608,105 @@ function drawBandEdge(ctx, w, r0, r1, c0, c1, s) {
 }
 
 // --- state names (screen space) ------------------------------------------------------------------------------------
+
+const NEIGHBOUR_KEYS = Object.freeze({
+  russia: "countryRussia", china: "countryChina", kyrgyzstan: "countryKyrgyzstan",
+  uzbekistan: "countryUzbekistan", turkmenistan: "countryTurkmenistan",
+  azerbaijan: "countryAzerbaijan", iran: "countryIran",
+});
+
+// The biggest visible connected component of each neighbour. Using the rasterised
+// country membership keeps the label inside the visible part of a huge polygon
+// (Russia and China), while PCA follows that part's long axis.
+function neighbourLabelGeometry(w) {
+  if (w._neighbourLabels) return w._neighbourLabels;
+  const country = w.raw.foreign_country;
+  const neighbours = w.raw.neighbours || [];
+  if (!Array.isArray(country) || !neighbours.length) return (w._neighbourLabels = []);
+  const { grid } = w;
+  const seen = new Uint8Array(grid.size), out = [];
+  for (let index = 0; index < neighbours.length; index++) {
+    let best = [];
+    for (let start = 0; start < grid.size; start++) {
+      if (seen[start] || country[start] !== index) continue;
+      const cells = [], queue = [start];
+      seen[start] = 1;
+      for (let at = 0; at < queue.length; at++) {
+        const i = queue[at]; cells.push(i);
+        for (let d = 0; d < 6; d++) {
+          const j = grid.neighbour(i, d);
+          if (j >= 0 && !seen[j] && country[j] === index) { seen[j] = 1; queue.push(j); }
+        }
+      }
+      if (cells.length > best.length) best = cells;
+    }
+    if (best.length < 2) continue;
+    let mx = 0, my = 0;
+    for (const i of best) { mx += grid.cx(i); my += grid.cy(i); }
+    mx /= best.length; my /= best.length;
+    let xx = 0, xy = 0, yy = 0;
+    for (const i of best) {
+      const x = grid.cx(i) - mx, y = grid.cy(i) - my;
+      xx += x * x; xy += x * y; yy += y * y;
+    }
+    let angle = Math.atan2(2 * xy, xx - yy) / 2;
+    if (Math.cos(angle) < 0) angle += Math.PI;
+    angle = Math.max(-Math.PI / 6, Math.min(Math.PI / 6, angle));
+    const ux = Math.cos(angle), uy = Math.sin(angle);
+    let span = 0;
+    for (const i of best) span = Math.max(span, Math.abs((grid.cx(i) - mx) * ux + (grid.cy(i) - my) * uy));
+    const anchor = best.reduce((a, i) => ((grid.cx(i) - mx) ** 2 + (grid.cy(i) - my) ** 2 <
+      (grid.cx(a) - mx) ** 2 + (grid.cy(a) - my) ** 2 ? i : a), best[0]);
+    out.push({ index, id: neighbours[index].id, x: grid.cx(anchor), y: grid.cy(anchor), angle,
+      span: Math.max(grid.R * 2, span * 2), cells: best.length });
+  }
+  return (w._neighbourLabels = out);
+}
+
+function drawNeighbourLabels(ctx, vp, w, Rpx) {
+  const alpha = 0.72 * (1 - smoothstep(0.58, 0.95, vp.s));
+  if (alpha < 0.02) return;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  for (const label of neighbourLabelGeometry(w)) {
+    const key = NEIGHBOUR_KEYS[label.id];
+    if (!key) continue;
+    const text = t(key).toLocaleUpperCase();
+    const sx = (label.x - vp.x0) * vp.s, sy = (label.y - vp.y0) * vp.s;
+    if (sx < -300 || sy < -100 || sx > vp.cssW + 300 || sy > vp.cssH + 100) continue;
+    const available = label.span * vp.s * 0.76;
+    const px = Math.max(10, Math.min(23, available / Math.max(4.5, text.length * 0.72),
+      8 + Math.sqrt(label.cells) * Rpx * 0.065));
+    if (px < 10.5) continue;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(label.angle);
+    ctx.font = `600 ${px.toFixed(1)}px ${MAP_LABEL_FONT}`;
+    const widths = [...text].map((ch) => ctx.measureText(ch).width);
+    const gap = px * 0.2;
+    const total = widths.reduce((a, b) => a + b, 0) + gap * (widths.length - 1);
+    let x = -total / 2;
+    const bend = Math.min(px * 0.42, total * 0.025) * (label.index % 2 ? -1 : 1);
+    for (let k = 0; k < widths.length; k++) {
+      const cx = x + widths[k] / 2;
+      const u = total ? cx / (total / 2) : 0;
+      const y = bend * (u * u - 0.45);
+      const tangent = total ? 4 * bend * u / total : 0;
+      ctx.save();
+      ctx.translate(cx, y);
+      ctx.rotate(Math.atan(tangent));
+      ctx.lineWidth = Math.max(2, px * 0.1);
+      ctx.strokeStyle = `rgba(12,20,24,${alpha * 0.75})`;
+      ctx.fillStyle = `rgba(218,224,210,${alpha})`;
+      ctx.strokeText(text[k], 0, 0);
+      ctx.fillText(text[k], 0, 0);
+      ctx.restore();
+      x += widths[k] + gap;
+    }
+    ctx.restore();
+  }
+}
 
 export function stateLabelAlpha(lbl, Rpx, s) {
   const px = lbl.size * s;
