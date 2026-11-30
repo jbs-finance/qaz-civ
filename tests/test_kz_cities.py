@@ -1,0 +1,34 @@
+import unittest
+from unittest.mock import patch
+
+from pipeline.build.kz_scaffold import _point, cities_from_wikidata, regional_wikidata_population
+
+
+class KazakhstanCitiesTest(unittest.TestCase):
+    def test_point_requires_wikidata_wkt(self):
+        self.assertEqual(_point("Point(71.43 51.13)"), (71.43, 51.13))
+        self.assertIsNone(_point("51.13,71.43"))
+
+    def test_keeps_newest_dated_statement_and_source(self):
+        world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
+                 "owner": [0] * 9, "states": ["71"]}
+        rows = [
+            {"id": "Q1", "name": "Старое", "coord": "Point(1 1)", "population": "10000", "date": "2020-01-01T00:00:00Z", "kato": "710000000", "parent": None},
+            {"id": "Q1", "name": "Новое", "coord": "Point(1 1)", "population": "11000", "date": "2024-01-01T00:00:00Z", "kato": "710000000", "parent": None, "stated_in": "Qx", "reference_url": "https://example.test"},
+            {"id": "Q2", "name": "Без связи", "coord": "Point(1 1)", "population": "20000", "date": "2024-01-01T00:00:00Z", "kato": None, "parent": None},
+        ]
+        with patch("pipeline.build.kz_scaffold.MapProjection", return_value=lambda lon, lat: (25, 25)):
+            cities = cities_from_wikidata(world, rows)
+        self.assertEqual(len(cities), 1)
+        self.assertEqual(cities[0]["population"], 11000)
+        self.assertEqual(cities[0]["year"], 2024)
+        self.assertEqual(cities[0]["source"]["id"], "kz_wikidata_cities")
+        self.assertEqual(cities[0]["states"], ["KZ-71"])
+
+    def test_region_fallback_requires_the_region_label(self):
+        rows = [
+            {"name": "Атырауская область", "kato": "230000000", "population": "700000", "date": "2024-01-01"},
+            {"name": "Атырау", "kato": "231010000", "population": "4000000", "date": "2025-01-01"},
+        ]
+        year, population, row = regional_wikidata_population(rows, "23", "Атырауская область")
+        self.assertEqual((year, population, row["name"]), (2024, 700000, "Атырауская область"))
