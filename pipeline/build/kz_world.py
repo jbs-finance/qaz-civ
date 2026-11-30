@@ -51,12 +51,26 @@ PCT_CLASSES = {"forest": (10,), "crop": (40,), "pasture": (), "grass": (30, 100)
                "wetland": (90, 95), "developed": (50,)}
 BARE_VISIBILITY_PCT = 20
 URBAN_VISIBILITY_PCT = 5
+FIELD_CROP_THRESHOLD_PCT = 10
 LAKE_WATER_SHARE = 0.35
 LAKE_WATER_SHARE_BY_NAME = {}
 LAKE_SIMPLIFY_KM = 0.5
 NEIGHBOUR_SIMPLIFY_KM = 2.0
 NEIGHBOUR_MARGIN_KM = 450.0
 LAND_MIN_ALT_M = -50
+RELIEF_THRESHOLDS = {
+    "hills_std_m": 32,
+    "mountains_std_m": 110,
+    "mountains_mean_m": 1800,
+    "mountains_high_m": 2700,
+    "peaks_mean_m": 2600,
+    "peaks_high_m": 3800,
+    "peaks_high_min_mean_m": 1700,
+    "valley_min_samples": 12,
+    "valley_lower_share": 0.60,
+    "valley_max_m": 500,
+    "valley_range_m": 70,
+}
 NEIGHBOUR_IDS = {
     "Russia": "russia", "China": "china", "Kyrgyzstan": "kyrgyzstan",
     "Uzbekistan": "uzbekistan", "Turkmenistan": "turkmenistan",
@@ -78,19 +92,21 @@ def relief_class(mean, std, high=None):
     classes, as in usaciv.
     """
     high = mean if high is None else high
-    if mean >= 2600 or (high >= 3800 and mean >= 1700): return PEAKS
-    if std >= 110 or mean >= 1800 or high >= 2700: return MOUNTAINS
-    if std >= 32: return HILLS
+    t = RELIEF_THRESHOLDS
+    if mean >= t["peaks_mean_m"] or (high >= t["peaks_high_m"] and mean >= t["peaks_high_min_mean_m"]): return PEAKS
+    if std >= t["mountains_std_m"] or mean >= t["mountains_mean_m"] or high >= t["mountains_high_m"]: return MOUNTAINS
+    if std >= t["hills_std_m"]: return HILLS
     return FLAT
 
 
 def is_valley_floor(samples):
     """Ease low, flat valley floors whose edge happens to touch a range."""
-    if len(samples) < 12:
+    t = RELIEF_THRESHOLDS
+    if len(samples) < t["valley_min_samples"]:
         return False
     values = sorted(samples)
-    low = values[:max(6, int(len(values) * 0.6))]
-    return low[-1] < 500 and low[-1] - low[0] < 70
+    low = values[:max(6, int(len(values) * t["valley_lower_share"]))]
+    return low[-1] < t["valley_max_m"] and low[-1] - low[0] < t["valley_range_m"]
 
 
 def hex_lattice(radius, step=1.0):
@@ -376,6 +392,15 @@ def build():
                 rings.append([round(value, 1) for point in projected_ring for value in point])
         neighbours.append({"id": NEIGHBOUR_IDS[source["name"]], "source_name": source["name"], "rings": rings})
 
+    thresholds = {
+        "relief": RELIEF_THRESHOLDS,
+        "lake": {"water_share": LAKE_WATER_SHARE, "sample_spacing_km": 1.0,
+                 "simplify_km": LAKE_SIMPLIFY_KM},
+        "cover": {"urban_min_pct": URBAN_VISIBILITY_PCT,
+                  "barren_min_pct": BARE_VISIBILITY_PCT},
+        "field_texture": {"crop_min_pct": FIELD_CROP_THRESHOLD_PCT,
+                          "share_step_pct": 10},
+    }
     tables = {"water": WATER_TABLE, "relief": RELIEF_TABLE, "cover": COVER,
               "lakes": [{"name": meta["name_ru"], "source_name": meta["source_name"],
                          "source_id": f"osm-{meta['osm_id']}", "hexes": len(lake_cells[meta["source_name"]])}
@@ -383,7 +408,8 @@ def build():
               "notes": {"water": "Каспий считается морем. Озёра и водохранилища взяты из OSM, части Арала показаны раздельно.",
                         "relief": "ETOPO1, выборка около 3,7 км; высотный ряд и дисперсия внутри гекса.",
                         "cover": ("ESA WorldCover 2021 v200, RGB WMS около 1 км, CC BY 4.0. "
-                                  "Застройка показывается от 5%, класс 60 от 20% площади гекса, остальные классы по преобладанию.")}}
+                                  "Застройка показывается от 5%, класс 60 от 20% площади гекса, остальные классы по преобладанию."),
+                        "thresholds": thresholds}}
     public_states = [{"fips": s["fips"], "abbr": s["abbr"], "name": short_region_name(s["name"])} for s in states]
     public_counties = [{"geoid": c["geoid"], "name": c["name"]} for c in counties]
     out = {"version": 2, "grid": grid.to_dict(), "projection": proj.to_dict(),
@@ -402,7 +428,7 @@ def build():
 
 def check(web_dir):
     import json
-    from ..core.geo_validation import validate_geography
+    from ..core.geo_validation import validate_geography, validate_world_geography_contract
     p = web_dir / "world.json"
     if not p.exists(): return [("NOTE", "world.json отсутствует")]
     w = json.loads(p.read_text()); land = sum(o >= 0 for o in w.get("owner", [])); foreign = sum(o == -2 for o in w.get("owner", []))
@@ -450,4 +476,7 @@ def check(web_dir):
     actual_neighbours = {row.get("id") for row in w.get("neighbours", [])}
     rows.append(("PASS" if actual_neighbours == expected_neighbours else "FAIL",
                  f"соседи Natural Earth: {len(actual_neighbours)} из {len(expected_neighbours)}"))
+    contract_errors = validate_world_geography_contract(w)
+    rows.append(("FAIL" if contract_errors else "PASS", "контракт воды, рельефа и покрова согласован"
+                 if not contract_errors else f"ошибки контракта мира: {'; '.join(contract_errors[:4])}"))
     return rows

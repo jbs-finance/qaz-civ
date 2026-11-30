@@ -42,31 +42,38 @@ const LAKE_CSS = `rgb(${LAKE_RGB.join(",")})`;
 
 let vectorLakeCache = null;
 
-/** Exact Natural Earth lake polygons, painted above the hex terrain at every zoom. The raster lake cells remain
+/** Compile public lake rings once. Invalid or empty rings are ignored rather than poisoning the canvas path. */
+export function lakeVectorShapes(rows, Path = globalThis.Path2D) {
+  if (!Array.isArray(rows) || typeof Path !== "function") return [];
+  const lakes = [];
+  for (const lake of rows) {
+    const path = new Path();
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, rings = 0;
+    for (const ring of lake.rings || []) {
+      if (!Array.isArray(ring) || ring.length < 8 || ring.length % 2 || !ring.every(Number.isFinite)) continue;
+      path.moveTo(ring[0], ring[1]);
+      x0 = Math.min(x0, ring[0]); y0 = Math.min(y0, ring[1]);
+      x1 = Math.max(x1, ring[0]); y1 = Math.max(y1, ring[1]);
+      for (let i = 2; i + 1 < ring.length; i += 2) {
+        path.lineTo(ring[i], ring[i + 1]);
+        x0 = Math.min(x0, ring[i]); y0 = Math.min(y0, ring[i]);
+        x1 = Math.max(x1, ring[i]); y1 = Math.max(y1, ring[i + 1]);
+      }
+      path.closePath();
+      rings++;
+    }
+    if (rings) lakes.push({ path, bbox: [x0, y0, x1, y1], rings });
+  }
+  return lakes;
+}
+
+/** Exact OpenStreetMap lake polygons, painted above the hex terrain at every zoom. The raster lake cells remain
  *  useful for gameplay and hit logic, while this pass preserves long narrow outlines that a hex grid cannot. */
 export function drawLakeVectors(ctx, vp, w, opts = {}) {
   const rows = w.raw?.lakes;
   if (!Array.isArray(rows) || !rows.length || typeof Path2D === "undefined") return;
   if (!vectorLakeCache || vectorLakeCache.rows !== rows) {
-    const lakes = [];
-    for (const lake of rows) {
-      const path = new Path2D();
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const ring of lake.rings || []) {
-        if (!Array.isArray(ring) || ring.length < 8) continue;
-        path.moveTo(ring[0], ring[1]);
-        x0 = Math.min(x0, ring[0]); y0 = Math.min(y0, ring[1]);
-        x1 = Math.max(x1, ring[0]); y1 = Math.max(y1, ring[1]);
-        for (let i = 2; i + 1 < ring.length; i += 2) {
-          path.lineTo(ring[i], ring[i + 1]);
-          x0 = Math.min(x0, ring[i]); y0 = Math.min(y0, ring[i + 1]);
-          x1 = Math.max(x1, ring[i]); y1 = Math.max(y1, ring[i + 1]);
-        }
-        path.closePath();
-      }
-      if (Number.isFinite(x0)) lakes.push({ path, bbox: [x0, y0, x1, y1] });
-    }
-    vectorLakeCache = { rows, lakes };
+    vectorLakeCache = { rows, lakes: lakeVectorShapes(rows) };
   }
   const visible = vectorLakeCache.lakes.filter(({ bbox: b }) =>
     b[2] >= vp.x0 && b[0] <= vp.x1 && b[3] >= vp.y0 && b[1] <= vp.y1);

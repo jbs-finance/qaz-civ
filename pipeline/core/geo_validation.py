@@ -44,6 +44,69 @@ RIVER_CONTROLS = {
 }
 
 
+def validate_world_geography_contract(world: dict) -> list[str]:
+    """Validate the public water, relief and cover arrays and vector-lake schema."""
+    errors = []
+    grid = world.get("grid", {})
+    size = grid.get("cols", 0) * grid.get("rows", 0)
+    for key in ("owner", "county", "elev", "elev_max", "water", "relief", "cover"):
+        if len(world.get(key, [])) != size:
+            errors.append(f"{key}: ожидалось {size} значений")
+    for key, values in world.get("pct", {}).items():
+        if len(values) != size:
+            errors.append(f"pct.{key}: ожидалось {size} значений")
+        elif any(not isinstance(value, int) or value < 0 or value > 100 for value in values):
+            errors.append(f"pct.{key}: доля вне диапазона 0..100")
+    if any(value not in range(4) for value in world.get("water", [])):
+        errors.append("water: неизвестный класс")
+    if any(value not in range(4) for value in world.get("relief", [])):
+        errors.append("relief: неизвестный класс")
+    if any(value not in range(12) for value in world.get("cover", [])):
+        errors.append("cover: неизвестный класс")
+
+    tables = world.get("tables", {})
+    thresholds = tables.get("notes", {}).get("thresholds", {})
+    required_thresholds = {
+        "relief": ("hills_std_m", "mountains_std_m", "mountains_mean_m", "mountains_high_m",
+                   "peaks_mean_m", "peaks_high_m", "peaks_high_min_mean_m"),
+        "lake": ("water_share", "sample_spacing_km", "simplify_km"),
+        "cover": ("urban_min_pct", "barren_min_pct"),
+        "field_texture": ("crop_min_pct", "share_step_pct"),
+    }
+    for group, keys in required_thresholds.items():
+        values = thresholds.get(group, {})
+        missing = [key for key in keys if not isinstance(values.get(key), (int, float))]
+        if missing:
+            errors.append(f"tables.notes.thresholds.{group}: нет {', '.join(missing)}")
+
+    table_lakes = {row.get("source_name") for row in tables.get("lakes", [])}
+    vector_lakes = world.get("lakes", [])
+    if {row.get("source_name") for row in vector_lakes} != table_lakes:
+        errors.append("lakes: векторный и табличный перечни различаются")
+    for lake in vector_lakes:
+        name = lake.get("source_name", "?")
+        share = lake.get("water_share")
+        if not isinstance(share, (int, float)) or not 0 < share <= 1:
+            errors.append(f"{name}: неверный water_share")
+        if not isinstance(lake.get("sample_points"), int) or lake["sample_points"] <= 0:
+            errors.append(f"{name}: неверное число точек выборки")
+        valid_rings = 0
+        for ring in lake.get("rings", []):
+            if not isinstance(ring, list) or len(ring) < 8 or len(ring) % 2:
+                errors.append(f"{name}: неверное векторное кольцо")
+                continue
+            if not all(isinstance(value, (int, float)) and math.isfinite(value) for value in ring):
+                errors.append(f"{name}: нечисловая координата")
+                continue
+            if ring[:2] != ring[-2:]:
+                errors.append(f"{name}: кольцо не замкнуто")
+                continue
+            valid_rings += 1
+        if not valid_rings:
+            errors.append(f"{name}: нет пригодных колец")
+    return errors
+
+
 def _segment_distance(point, a, b):
     x, y = point; x0, y0 = a; x1, y1 = b
     dx, dy = x1 - x0, y1 - y0
