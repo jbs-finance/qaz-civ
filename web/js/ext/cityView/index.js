@@ -14,7 +14,8 @@ import { buildModel, placeDistricts } from "./model.js";
 import { badgeOf } from "./districts.js";
 import { createMapLayer } from "./mapLayer.js";
 import { createBannerFocus } from "./bannerFocus.js";
-import { render, goToSection } from "./screen.js";
+import { render, renderKazakhstan, goToSection } from "./screen.js";
+import { t, tf } from "../../i18n/ru.js";
 import { icon } from "../../ui/icon.js";
 import { esc } from "../../format.js";
 
@@ -56,8 +57,8 @@ export async function install(app) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "cv-open";
-    b.innerHTML = `<span class="cv-open-ic" aria-hidden="true">${icon("layers", "▦", { size: 15 })}</span><span>Open City View</span><span class="cv-open-go" aria-hidden="true">›</span>`;
-    b.title = `Open ${city.name} in the City View: its metro on the map, citizens, economy, workforce, resources and peers`;
+    b.innerHTML = `<span class="cv-open-ic" aria-hidden="true">${icon("layers", "▦", { size: 15 })}</span><span>${esc(t("cityViewOpen"))}</span><span class="cv-open-go" aria-hidden="true">›</span>`;
+    b.title = tf("cityViewTitle", { name: city.name });
     b.onclick = () => openCityView(city);
     head.appendChild(b);
     addDistrictsLink(panel, city);
@@ -123,7 +124,8 @@ export async function install(app) {
 
     cv.dock = app.ui.dock("right", { width: dockWidth(), label: `City View: ${city.name}` });
     if (!same) {
-      render(cv.dock, m, {
+      const kazakhstan = String(city.states?.[0] || "").startsWith("KZ-");
+      (kazakhstan ? renderKazakhstan : render)(cv.dock, m, {
         onClose: () => leave(true),
         onState: (idx) => { leave(false); app.selectState(idx, { fly: true }); },
         onPeer: (id) => openCityView(app.cityById.get(id)),

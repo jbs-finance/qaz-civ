@@ -11,6 +11,7 @@ import { sparkline, meter, bar } from "./charts.js";
 import { popSeries, rankCount, resourceValue, LAND } from "./model.js";
 import { citizensHtml, mountCitizens } from "./citizens.js";
 import { badgeHtml, cityDistricts, districtsHtml } from "./districts.js";
+import { t, tf } from "../../i18n/ru.js";
 
 const TABS = [
   ["citizens", "Citizens", "pop"],
@@ -20,6 +21,22 @@ const TABS = [
   ["resources", "Resources", "resources"],
   ["compare", "Compare", "layers"],
 ];
+
+// Казахстан не подменяет перепись ACS американскими категориями.  Это
+// компактный City View с реально опубликованным населением и явными пустыми
+// состояниями для не принятых таблиц БНС.
+export function renderKazakhstan(el, m, handlers = {}) {
+  const c = m.city, state = m.states.find((s) => s.index >= 0);
+  el.innerHTML = `<div class="sheet-grip cv-grip" aria-hidden="true"></div><header class="cv-head">
+    <button class="icon-btn cv-close" data-close aria-label="${esc(t("cityViewClose"))}" title="${esc(t("cityViewClose"))}">${icon("close", "✕", { size: 13 })}</button>
+    <div class="cv-kind">${esc(t("city"))}</div><div class="cv-title"><div class="cv-tt"><h2 class="cv-name" tabindex="-1">${esc(c.name)}</h2><div class="cv-full">${esc(c.full || c.name)}</div></div></div>
+    <div class="cv-headline"><div class="cv-big"><span class="lbl">${esc(t("cityViewPopulation"))}</span><b>${int(c.population)}</b><span class="cv-sub">${esc(tf("cityViewAsOf", { year: c.year || t("noData") }))}</span></div></div></header>
+    <section class="cv-sec"><h3>${esc(t("cityViewRegion"))}</h3><p>${esc(tf("cityViewRegion", { name: state?.name || t("noData") }))}</p><p class="cv-note">${esc(t("cityViewSource"))}</p></section>
+    <section class="cv-sec"><h3>${esc(t("advisorRolePeople"))}</h3><p class="muted cv-note">${esc(t("cityViewCensusEmpty"))}</p></section>
+    <section class="cv-sec"><h3>${esc(t("advisorRoleEconomy"))}</h3><p class="muted cv-note">${esc(t("cityViewMetricsEmpty"))}</p></section>
+    <section class="cv-sec"><h3>${esc(t("stateIndustries"))}</h3><p class="muted cv-note">${esc(t("cityViewSpecializationEmpty"))}</p></section>`;
+  el.querySelector("[data-close]")?.addEventListener("click", handlers.onClose);
+}
 
 const signed = (g, d = 1) => (g == null ? "–" : `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(d)}%`);
 const rankCache = new WeakMap();

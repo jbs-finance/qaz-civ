@@ -447,6 +447,8 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         return [("FAIL", f"districts.json: invalid JSON ({exc})")]
     if not isinstance(doc, dict):
         return [("FAIL", "districts.json: top level is not an object")]
+    if doc.get("country") == "kz":
+        return [("NOTE", "districts.json: казахстанский контракт проверяется kz_districts")]
     for k in ("version", "vintage", "year", "sources", "rule", "catalog", "industries", "national", "cities", "counties"):
         if k not in doc:
             bad(f"missing key {k!r}")
