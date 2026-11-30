@@ -42,6 +42,31 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
   // While a lens colours the map, roads and rail fade so the data stays readable.
   const lensAlpha = (o) => (o.lens ? 0.55 : 1);
 
+  const powerGrid = {
+    id: "power_grid", z: 54, minRpx: 4,
+    visible: () => !!on.power && (m.powerLines.length > 0 || m.substations.length > 0),
+    sig: ver,
+    draw(ctx, vp, w, o) {
+      const alpha = o.lens ? 0.42 : 0.72;
+      ctx.lineCap = "round";
+      for (const line of m.powerLines) {
+        const pts = line.pts;
+        ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+        for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+        ctx.strokeStyle = line.voltage_kv >= 500 ? `rgba(128,55,145,${alpha})` : `rgba(166,82,150,${alpha})`;
+        ctx.lineWidth = (line.voltage_kv >= 500 ? 2.1 : 1.25) / vp.s;
+        ctx.stroke();
+      }
+      const size = Math.max(5, Math.min(10, o.Rpx * 0.3)) / vp.s;
+      ctx.fillStyle = `rgba(238,206,89,${Math.min(1, alpha + 0.2)})`;
+      ctx.strokeStyle = "rgba(70,45,25,.9)"; ctx.lineWidth = 1 / vp.s;
+      for (const sub of m.substations) {
+        if (!inVp(sub, vp, size)) continue;
+        ctx.beginPath(); ctx.rect(sub.x - size / 2, sub.y - size / 2, size, size); ctx.fill(); ctx.stroke();
+      }
+    },
+  };
+
   const roads = {
     id: "roads", z: 55, minRpx: networkMinRpx,
     visible: () => !!on.roads && !!m.net,
@@ -222,5 +247,5 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
     o.world();
   }
 
-  return [roads, rail, protectedLand, restricted, hubs, forts, wonders, plates, trade];
+  return [powerGrid, roads, rail, protectedLand, restricted, hubs, forts, wonders, plates, trade];
 }

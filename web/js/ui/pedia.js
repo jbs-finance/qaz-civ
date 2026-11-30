@@ -20,14 +20,18 @@ export function initPedia(data) {
     const url = safeHttpUrl(f.url), label = `<code>${esc(f.file || f.url)}</code>`;
     return `<tr><td>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${label}</a>` : label}</td><td>${esc(f.retrieved || S.noData)}</td><td><code>${esc(f.sha256 || S.noData)}</code></td><td>${esc(bytes(f.bytes))}</td></tr>`;
   }).join("")}</tbody></table>` : `<p class="muted">${esc(S.noData)}</p>`;
+  const sourceIds = new Set((data.sources || []).map((s) => s.id));
   const unavailable = () => `<h3>${esc(S.pediaUnavailable)}</h3><table>${[
-    [S.pediaTrade, S.pediaTradeReason], [S.pediaMilitary, S.pediaMilitaryReason],
-    [S.pediaDisasters, S.pediaDisastersReason], [S.pediaResources, S.pediaResourcesReason],
+    [S.pediaTrade, S.pediaTradeReason],
+    ...(!sourceIds.has("kz_osm_landuse") ? [[S.pediaMilitary, S.pediaMilitaryReason]] : []),
+    [S.pediaDisasters, S.pediaDisastersReason],
+    ...(!(data.resources?.items || []).length ? [[S.pediaResources, S.pediaResourcesReason]] : []),
   ].map(([name, reason]) => `<tr><td><b>${esc(name)}</b></td><td>${esc(reason)}</td></tr>`).join("")}</table>`;
   const rules = () => {
     const entries = [
       ...(data.infrastructure?.rules ? Object.entries(data.infrastructure.rules) : []),
       ...((data.wonders?.rules || []).map((r) => [r.id, r.text])),
+      ...((data.resources?.types || []).map((r) => [r.name, r.description])),
     ];
     const resourceNote = data.resources?.summary?.note;
     return `<h3>${esc(S.pediaRules)}</h3>${entries.length ? `<table>${entries.map(([name, text]) => `<tr><td><b>${esc(name)}</b></td><td>${esc(text)}</td></tr>`).join("")}</table>` : ""}${resourceNote ? `<p class="muted">${esc(resourceNote)}</p>` : ""}`;
@@ -42,7 +46,7 @@ export function initPedia(data) {
     [S.pediaStates]: () => `${h(S.pediaStates)}<p>${esc(S.stateRanks.replace("{count}", String(data.states?.length || 0)))}</p><p>${esc(S.pediaKzMetrics)}</p>`,
     [S.pediaTerrainTab]: terrain,
     [S.pediaLenses]: () => `${h(S.pediaLenses)}<p>${esc(S.pediaKzLenses)}</p>${(data.lenses?.lenses || []).map((l) => `<h4>${esc(l.name)}</h4><p>${esc(l.description || "")}<br><span class="muted">${esc(l.unit || "")} · ${esc(l.source || "")}</span></p>`).join("") || `<p class="muted">${esc(S.noData)}</p>`}`,
-    [S.pediaResources]: () => `${h(S.pediaResources)}<p>${esc(S.pediaKzResources)}</p>${rules()}${unavailable()}`,
+    [S.pediaResources]: () => `${h(S.pediaResources)}<p>${esc(S.pediaResCoverage)}</p>${rules()}${unavailable()}`,
     [S.pediaSourcesTab]: () => `${h(S.pediaSourcesTab)}<p>${esc(S.pediaSourcesIntro)}</p>${(data.sources || []).map((s) => `${source(s)}${fileRows(s.files)}`).join("")}${rules()}${unavailable()}`,
   };
   const show = (name) => { if (!pages[name]) name = S.pediaMap; body.innerHTML = pages[name](); body.scrollTop = 0; nav.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.page === name)); };

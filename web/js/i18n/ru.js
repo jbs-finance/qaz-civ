@@ -308,6 +308,15 @@ export const RU = Object.freeze({
   cityRegionalContextNote: "Показатели ниже относятся ко всему региону, а не к городу.",
   cityPopulationSourceLink: "ссылка на источник населения",
   cityPopulationSourceMissing: "ссылка на источник населения отсутствует",
+  // Поток res: ресурсы, энергосеть, публичные территории OSM и пустое состояние МЧС.
+  mapPowerGrid: "Энергосеть",
+  mapPowerGridTitle: "Линии и подстанции OpenStreetMap от 220 кВ",
+  mapResourcesTitle: "Электростанции от 100 МВт, добыча от 1 км² и шахтные стволы OpenStreetMap",
+  osmUnnamedArea: "Территория без названия",
+  osmMilitaryArea: "Публичный контур OSM: {value} км²",
+  osmMilitaryCaveat: "Только открытая геометрия OSM. Без назначения, персонала и оценки важности.",
+  mapMilitaryOsmTitle: "Публичные контуры OSM площадью от 1 км²",
+  pediaResCoverage: "Электростанции, энергосеть и добыча показываются по опубликованным тегам OpenStreetMap с порогами ниже. Это картографическое покрытие, а не полный отраслевой баланс. Порты и аэропорты остаются без данных трафика.",
 });
 
 const STORAGE_KEY = "qaz-civ.lang";

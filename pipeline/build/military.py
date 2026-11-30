@@ -601,6 +601,7 @@ def check(web_dir) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     bad = []
     d = json.loads(path.read_text())
+    kz_variant = "kz_osm_landuse" in (d.get("sources") or [])
     world = _load(web_dir, "world.json") or {}
     cities = _load(web_dir, "cities.json") or []
     g = world.get("grid") or {}
@@ -630,7 +631,7 @@ def check(web_dir) -> list[tuple[str, str]]:
         ids.add(i.get("id"))
         if i.get("component") not in comp_ids:
             bad.append(f"{tag}: unknown component {i.get('component')!r}")
-        if i.get("status") not in STATUSES or i.get("tier") not in TIERS or not isinstance(i.get("joint"), bool):
+        if (i.get("status") not in STATUSES and not (kz_variant and i.get("status") is None)) or i.get("tier") not in TIERS or not isinstance(i.get("joint"), bool):
             bad.append(f"{tag}: bad status/tier/joint")
         if i.get("area_km2") is not None and not (_is_num(i["area_km2"]) and i["area_km2"] > 0):
             bad.append(f"{tag}: area_km2 must be > 0 or null")

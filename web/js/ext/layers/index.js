@@ -14,13 +14,12 @@ import { t } from "../../i18n/ru.js";
 const TOGGLES = [
   { id: "roads", label: t("mapRoads"), icon: "t-road", def: true, title: t("mapRoadsTitle"), layers: ["roads"] },
   { id: "rail", label: t("mapRail"), icon: "t-rail", def: true, title: t("mapRailTitle"), layers: ["rail"] },
+  { id: "power", label: t("mapPowerGrid"), icon: "r-hydro", def: true, title: t("mapPowerGridTitle"), layers: ["power_grid"] },
   { id: "hubs", label: t("mapHubs"), icon: "d-harbor", def: true, title: t("mapHubsTitle"), layers: ["hubs"] },
   { id: "wonders", label: t("mapWonders"), icon: "w-landmark", def: true, title: t("mapWondersTitle"), layers: ["wonders", "protected", "plates"] },
-  // These subjects remain visible so their absence is explicit. They have no publishable
-  // Kazakhstan dataset and therefore cannot be enabled or written into the URL state.
-  { id: "resources", label: t("mapResources"), icon: "r-mine", def: false, title: t("phase4NoResources"), disabled: true },
+  { id: "resources", label: t("mapResources"), icon: "r-mine", def: true, title: t("mapResourcesTitle") },
   { id: "trade", label: t("mapTrade"), icon: "t-trade", def: false, title: t("mapTradeTitle"), disabled: true },
-  { id: "military", label: t("mapMilitary"), icon: "d-fort", def: false, title: t("mapMilitaryTitle"), disabled: true },
+  { id: "military", label: t("mapMilitary"), icon: "d-fort", def: false, title: t("mapMilitaryOsmTitle"), layers: ["restricted", "forts", "plates"] },
   { id: "disasters", label: t("mapDisasters"), icon: "l-hazards", def: false, title: t("mapDisastersTitle"), disabled: true },
 ];
 
@@ -37,6 +36,7 @@ export function install(app) {
       get: () => on[t.id],
       set: (v) => {
         on[t.id] = !!v;
+        if (t.id === "resources") app.setShowResources(on[t.id]);
         app.requestDraw();
       },
     });
@@ -55,8 +55,7 @@ export function install(app) {
     model.setData(name, data);
     app.requestDraw();
   };
-  // military and trade are not carried over to Kazakhstan (DECISIONS.md).
-  for (const name of ["infrastructure", "wonders"]) {
+  for (const name of ["infrastructure", "wonders", "power_grid", "military", "disasters"]) {
     if (app.data[name] !== undefined) apply(name, app.data[name]);
     else app.loadData(name).then((d) => apply(name, d), (err) => console.warn(`map layers: ${name} failed to load`, err));
   }

@@ -304,6 +304,15 @@ export const EN = Object.freeze({
   cityRegionalContextNote: "The indicators below describe the whole region, not the city.",
   cityPopulationSourceLink: "population source link",
   cityPopulationSourceMissing: "population source link unavailable",
+  // res stream: resources, grid, public OSM areas and the emergency empty state.
+  mapPowerGrid: "Power grid",
+  mapPowerGridTitle: "OpenStreetMap lines and substations at 220 kV and above",
+  mapResourcesTitle: "OpenStreetMap plants from 100 MW, extraction from 1 km² and mineshafts",
+  osmUnnamedArea: "Unnamed area",
+  osmMilitaryArea: "Public OSM polygon: {value} km²",
+  osmMilitaryCaveat: "Open OSM geometry only. No purpose, personnel or importance assessment.",
+  mapMilitaryOsmTitle: "Public OSM polygons from 1 km²",
+  pediaResCoverage: "Power plants, the grid and extraction are shown from published OpenStreetMap tags under the thresholds below. This is map coverage, not a complete industry balance. Ports and airports still lack traffic data.",
 });
 
 export const HELP_EN = Object.freeze({

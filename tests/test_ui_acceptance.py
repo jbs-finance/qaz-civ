@@ -24,8 +24,10 @@ class UiAcceptanceTests(unittest.TestCase):
         layers = (ROOT / "web/js/ext/layers/index.js").read_text()
         for field in ("f.url", "f.retrieved", "f.sha256", "f.bytes"):
             self.assertIn(field, pedia)
-        for subject in ("trade", "military", "disasters", "resources"):
+        for subject in ("trade", "disasters"):
             self.assertRegex(layers, rf'id: "{subject}".*disabled: true')
+        for subject in ("military", "resources", "power"):
+            self.assertRegex(layers, rf'id: "{subject}"(?![^\n]*disabled: true)')
 
     def test_negative_share_zoom_is_rejected(self):
         script = r"""

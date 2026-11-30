@@ -4,6 +4,7 @@
 import { esc, compact, int, pct } from "../../format.js";
 import { FORT_KINDS, fortKind, WONDER_KINDS } from "../../render/art/sites.js";
 import { MODE_STYLE } from "../../render/art/improvements.js";
+import { t, tf } from "../../i18n/ru.js";
 
 const muted = (s) => `<span class="muted">${s}</span>`;
 const num = (n, d = 1) => (n == null || !Number.isFinite(n) ? "–" : compact(n));
@@ -49,6 +50,10 @@ export const tips = {
     return lines.join("<br>");
   },
   fort(f, m) {
+    if (m.data.military?.sources?.includes("kz_osm_landuse")) {
+      return [`<b>${esc(f.name || t("osmUnnamedArea"))}</b> ${muted(esc(f.state || ""))}`,
+        tf("osmMilitaryArea", { value: num(f.area_km2) }), muted(t("osmMilitaryCaveat"))].join("<br>");
+    }
     const comp = m.data.military?.components?.find((c) => c.id === f.component);
     const name = comp?.name || FORT_KINDS[fortKind(f.component)]?.name || "Defense site";
     const tier = { major: "Major installation", base: "Base", site: "Site" }[f.tier] || "";
@@ -62,6 +67,10 @@ export const tips = {
     return lines.join("<br>");
   },
   range(r, m) {
+    if (m.data.military?.sources?.includes("kz_osm_landuse")) {
+      return [`<b>${esc(r.name || t("osmUnnamedArea"))}</b> ${muted(esc(r.state || ""))}`,
+        tf("osmMilitaryArea", { value: num(r.area_km2) }), muted(t("osmMilitaryCaveat"))].join("<br>");
+    }
     const comp = m.data.military?.components?.find((c) => c.id === r.component);
     return [
       `<b>${esc(r.name)}</b> ${muted(esc(r.state || ""))}`,
