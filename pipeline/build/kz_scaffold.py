@@ -2,6 +2,7 @@
 
 from ..core.store import load_interim, save_interim, write_web
 from .states import label_anchor, land_shares
+from .kz_phase4 import build_phase4
 from ..core.hexgrid import HexGrid
 
 REQUIRES = ["_kz_world", "kz_boundaries"]
@@ -41,4 +42,5 @@ def build():
                "unit": "", "higher_is": "neutral", "source": "kz_boundaries", "description": "Фаза 1"} for c in columns]
     rows = [[c["geoid"], c["name"], None, *([None] * (len(columns) - 3))] for c in bounds["counties"]]
     write_web("counties.json", {"vintage": "Фаза 1", "fields": fields, "columns": columns, "rows": rows})
+    build_phase4()
     save_interim("_kz_scaffold", {"version": 1})
