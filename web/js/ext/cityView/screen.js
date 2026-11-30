@@ -35,28 +35,6 @@ const KZ_TABS = [
 const kzMissing = () => esc(t("noDataLower"));
 const kzValue = (value, format) => Number.isFinite(value) ? esc(format(value)) : kzMissing();
 
-function kzAge(data, fips) {
-  const age = data?.states?.[fips]?.age;
-  if (!age?.counts || !age?.shares) return `<p class="muted cv-note">${esc(data?.reason || t("cityViewAgeEmpty"))}</p>`;
-  const labels = { child: t("cityViewAgeChild"), young: t("cityViewAgeYoung"), midlife: t("cityViewAgeMidlife"), elder: t("cityViewAgeElder") };
-  const keys = ["child", "young", "midlife", "elder"];
-  return `<div class="cv-kz-age">${keys.map((key) => `<div class="cv-kz-age-row">
-    <span>${esc(labels[key])}</span><b>${pct(age.shares[key], 1)}</b><small>${int(age.counts[key])}</small>
-    <i><em style="width:${Math.max(0, Math.min(100, age.shares[key] * 100))}%"></em></i>
-  </div>`).join("")}</div><p class="cv-note">${esc(data.note || t("cityRegionalContextNote"))}</p>`;
-}
-
-function kzDistricts(data, fips) {
-  const row = data?.states?.[fips];
-  if (!row?.groups) return `<p class="muted cv-note">${esc(data?.reason || t("cityViewSpecializationEmpty"))}</p>`;
-  const names = { food: t("yieldFood"), production: t("yieldProduction"), science: t("yieldScience"), culture: t("yieldCulture") };
-  const groups = Object.entries(row.groups).filter(([, value]) => value?.lq != null)
-    .sort((a, b) => b[1].lq - a[1].lq);
-  return `<p class="cv-lead">${esc(t("cityViewRegionalDistrictLead"))}</p><div class="cv-kz-lq">${groups.map(([key, value]) => `<div>
-    <span>${esc(names[key] || key)}</span><b>×${value.lq.toFixed(2)}</b><small>${value.employed == null ? kzMissing() : int(value.employed)}</small>
-  </div>`).join("")}</div><p class="cv-note">${esc(data.rule || "")}</p>`;
-}
-
 function kzPeerRows(m) {
   const peers = m.peers || [];
   if (!peers.length) return `<p class="muted cv-note">${esc(t("cityViewPeersEmpty"))}</p>`;
@@ -95,8 +73,7 @@ function wireKzTabs(el) {
 // employment data are never copied into a city row.
 export function renderKazakhstan(el, m, handlers = {}) {
   const c = m.city, state = m.states.find((s) => s.index >= 0);
-  const region = m.region || {};
-  const fips = region.fips || String(state?.abbr || "").replace(/^KZ-/, "");
+  const region = m.regionalContext?.data || {};
   const first = (keys) => keys.map((key) => region[key]).find((value) => value != null) ?? null;
   const value = (v, format) => v == null || !Number.isFinite(v) ? t("noDataLower") : format(v);
   const kzt = (v) => value(v, (x) => `${int(x)} ${t("tenge")}`);
@@ -112,6 +89,8 @@ export function renderKazakhstan(el, m, handlers = {}) {
   ];
   const gdp = region.gdp ?? region.yields?.gold ?? null;
   const jobs = region.employed ?? region.jobs?.total ?? null;
+  el.classList?.add("cv-dock");
+  el.style?.setProperty("--sc", css(m.stateRGB));
   el.innerHTML = `<div class="sheet-grip cv-grip" aria-hidden="true"></div><header class="cv-head">
     <button class="icon-btn cv-close" data-close aria-label="${esc(t("cityViewClose"))}" title="${esc(t("cityViewClose"))}">${icon("close", "✕", { size: 13 })}</button>
     <div class="cv-kind">${esc(t("city"))}</div><div class="cv-title"><div class="cv-tt"><h2 class="cv-name" tabindex="-1">${esc(c.name)}</h2><div class="cv-full">${esc(c.full || c.name)}</div></div></div>
@@ -119,18 +98,18 @@ export function renderKazakhstan(el, m, handlers = {}) {
     <p class="cv-note">${source}</p></header>
     <nav class="cv-tabs" aria-label="${esc(t("cityViewSections"))}">${KZ_TABS.map(([id, key, ic]) => `<button type="button" data-tab="${id}">${icon(ic, "•", { size: 14 })}<span>${esc(t(key))}</span></button>`).join("")}</nav>
     <section class="cv-sec" id="cv-citizens" data-sec="citizens"><h3>${esc(t("cityViewResidents"))}</h3>
-      <h4 class="cv-h4">${esc(t("cityViewPopulationStrata"))}</h4><div data-kz-age><p class="muted cv-note">${esc(t("loading"))}</p></div>
+      <h4 class="cv-h4">${esc(t("cityViewPopulationStrata"))}</h4><div class="cv-citizens" data-citizens><p class="muted cv-note">${esc(t("loading"))}</p></div>
       <h4 class="cv-h4">${esc(t("cityViewLifecycle"))}</h4><p class="muted cv-note">${esc(t("cityViewLifecycleRegional"))}</p>
       <h4 class="cv-h4">${esc(t("cityViewEducationWorkforce"))}</h4><p class="muted cv-note">${esc(t("cityViewEducationEmpty"))}</p>
       <h4 class="cv-h4">${esc(t("cityViewAgentInspection"))}</h4><p class="muted cv-note">${esc(t("cityViewAgentEmpty"))}</p>
     </section>
-    <section class="cv-sec" id="cv-districts" data-sec="districts"><h3>${esc(t("cityViewTabDistricts"))}</h3><div data-kz-districts><p class="muted cv-note">${esc(t("loading"))}</p></div></section>
+    <section class="cv-sec" id="cv-districts" data-sec="districts"><h3>${esc(t("cityViewTabDistricts"))}</h3><div data-districts><p class="muted cv-note">${esc(t("loading"))}</p></div></section>
     <section class="cv-sec" id="cv-economy" data-sec="economy"><h3>${esc(t("cityViewTabEconomy"))}</h3>
       <p class="cv-context">${esc(tf("cityViewRegion", { name: state?.name || t("noData") }))}. ${esc(t("cityRegionalContextNote"))}</p>
       <div class="cv-stats"><div class="cv-stat"><div class="cv-stat-top"><span class="sl">${icon("y-gold", "💰", { size: 14 })}${esc(t("regionalProductShort"))}</span><span class="sv"><b>${kzValue(gdp, (x) => unitValue("million_kzt", x))}</b></span></div></div>${metrics.map(([ic, fb, label, v]) => `<div class="cv-stat"><div class="cv-stat-top"><span class="sl">${icon(ic, fb, { size: 14 })}${esc(label)}</span><span class="sv"><b>${esc(v)}</b></span></div></div>`).join("")}</div>
     </section>
     <section class="cv-sec" id="cv-workforce" data-sec="workforce"><h3>${esc(t("cityViewTabWorkforce"))}</h3><p class="cv-context">${esc(t("cityRegionalContextNote"))}</p><div class="cv-big"><span class="lbl">${esc(t("employed"))}</span><b>${jobs == null ? kzMissing() : int(jobs)}</b></div><p class="cv-note">${esc(t("cityViewWorkforceNote"))}</p></section>
-    <section class="cv-sec" id="cv-resources" data-sec="resources"><h3>${esc(t("cityViewTabResources"))}</h3><p class="muted cv-note">${esc(m.sites?.length ? t("cityViewResourceThresholdNote") : t("phase4NoResources"))}</p></section>
+    <section class="cv-sec" id="cv-resources" data-sec="resources"><h3>${esc(t("cityViewTabResources"))}</h3><p class="muted cv-note">${esc(m.sites?.length ? t("cityViewResourceThresholdNote") : `${t("noData")}. ${t("cityViewResourceThresholdNote")}`)}</p></section>
     <section class="cv-sec" id="cv-peers" data-sec="peers"><h3>${esc(t("cityViewTabPeers"))}</h3><p class="cv-note">${esc(t("cityViewPeersNote"))}</p>${kzPeerRows(m)}</section>
     <section class="cv-sec" id="cv-compare" data-sec="compare"><h3>${esc(t("cityViewTabCompare"))}</h3>${kzCompare(m)}</section>
     <div class="cv-foot">${esc(t("cityViewRegionalFooter"))}</div>`;
@@ -139,18 +118,22 @@ export function renderKazakhstan(el, m, handlers = {}) {
   wireKzTabs(el);
   const citizensPromise = handlers.loadData?.("citizens");
   if (citizensPromise) citizensPromise.then((data) => {
-      const host = el.querySelector("[data-kz-age]");
-      if (host) host.innerHTML = kzAge(data, fips);
+      const host = el.querySelector("[data-citizens]");
+      if (!host || host.isConnected === false) return;
+      host.innerHTML = citizensHtml(m, data ?? null);
+      if (typeof host.querySelectorAll === "function") mountCitizens(host, m, data);
     }).catch(() => {
-      const host = el.querySelector("[data-kz-age]");
+      const host = el.querySelector("[data-citizens]");
       if (host) host.innerHTML = `<p class="muted cv-note">${esc(t("cityViewAgeEmpty"))}</p>`;
     });
   const districtsPromise = handlers.loadData?.("districts");
   if (districtsPromise) districtsPromise.then((data) => {
-      const host = el.querySelector("[data-kz-districts]");
-      if (host) host.innerHTML = kzDistricts(data, fips);
+      const host = el.querySelector("[data-districts]");
+      if (!host || host.isConnected === false) return;
+      host.innerHTML = districtsHtml(m, data ?? null, null);
+      handlers.onDistricts?.([]);
     }).catch(() => {
-      const host = el.querySelector("[data-kz-districts]");
+      const host = el.querySelector("[data-districts]");
       if (host) host.innerHTML = `<p class="muted cv-note">${esc(t("cityViewSpecializationEmpty"))}</p>`;
     });
 }

@@ -10,7 +10,7 @@
 //   * Banners: zoomed in, the banners that show their yield row also carry the city-type badge (districts.json),
 //     handed to render/banners.js as app.state.cityBadges; districts.json loads the first time the map is zoomed in
 //     that far (or a City View opens).
-import { buildModel, placeDistricts } from "./model.js";
+import { buildModel, countryOf, placeDistricts } from "./model.js";
 import { badgeOf } from "./districts.js";
 import { createMapLayer } from "./mapLayer.js";
 import { createBannerFocus } from "./bannerFocus.js";
@@ -49,6 +49,7 @@ export async function install(app) {
   };
   const origCityPanel = app.panels.city;
   let lastCtx = null;
+  let countryLoad = null;
 
   // --- the quick panel: keep it, add a City View button --------------------------------------------------------
   function addOpenButton(city) {
@@ -68,7 +69,7 @@ export async function install(app) {
   // The quick panel's industry list (ACS C24030: where residents work) is not the City View's Districts (BLS QCEW:
   // industries concentrated in the metro's own jobs). A line under it says so and opens the Districts tab.
   function addDistrictsLink(panel, city) {
-    if (String(city.states?.[0] || "").startsWith("KZ-")) return;
+    if (countryOf(app.data) !== "us") return;
     const sec = [...panel.querySelectorAll(".cp-section")].find((s) => /where (people|residents) work/i.test(s.querySelector("h3")?.textContent || ""));
     if (!sec || sec.querySelector(".cv-plink")) return;
     const p = document.createElement("p");
@@ -113,6 +114,20 @@ export async function install(app) {
 
   function show(city, { fit = true } = {}) {
     if (!city) return;
+    // Country selection is contract-driven. citizens.json is lazy, so the
+    // first City View opening may need one short loading state before its
+    // explicit `country` field is known. Legacy upstream citizen files have
+    // no country field and are resolved as the US contract by countryOf().
+    if (!countryOf(app.data)) {
+      cv.dock = app.ui.dock("right", { width: dockWidth(), label: tf("cityViewTitle", { name: city.name }) });
+      cv.dock.innerHTML = `<p class="muted cv-note">${esc(t("loading"))}</p>`;
+      const waitingFor = city;
+      countryLoad ||= Promise.resolve(app.loadData("citizens")).catch(() => null).finally(() => { countryLoad = null; });
+      countryLoad.then(() => {
+        if (app.mode === MODE && app.state.selectedCity === waitingFor) show(waitingFor, { fit });
+      });
+      return;
+    }
     const same = cv.city === city && cv.dock && !cv.dock.hidden;
     cv.city = city;
     const m = buildModel(app, city);
@@ -124,7 +139,7 @@ export async function install(app) {
     cv.pinned = -1;
     layer.focus(-1);
 
-    const kazakhstan = String(city.states?.[0] || "").startsWith("KZ-");
+    const kazakhstan = m.country === "kz";
     cv.dock = app.ui.dock("right", { width: dockWidth(), label: tf("cityViewTitle", { name: city.name }) });
     if (!same) {
       (kazakhstan ? renderKazakhstan : render)(cv.dock, m, {
@@ -446,7 +461,7 @@ export async function install(app) {
   addEventListener("resize", () => {
     clearTimeout(rz);
     rz = setTimeout(() => {
-      if (app.mode === MODE && cv.dock && !app.isMobile()) app.ui.dock("right", { width: dockWidth(), label: `City View: ${cv.city?.name || ""}` });
+      if (app.mode === MODE && cv.dock && !app.isMobile()) app.ui.dock("right", { width: dockWidth(), label: tf("cityViewTitle", { name: cv.city?.name || "" }) });
     }, 150);
   });
 

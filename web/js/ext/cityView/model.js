@@ -39,6 +39,22 @@ export const LAND = [
 const sum = (o) => Object.values(o || {}).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0);
 const HEX_AREA = (R) => (3 * Math.sqrt(3) / 2) * R * R; // km² of one hex
 
+/**
+ * Resolve the country only from a published data contract.  Kazakhstan's
+ * adapters carry ``country: "kz"``; the unchanged upstream files predate that
+ * field and are therefore the legacy US contract.  Do not infer geography
+ * from a currency, a state prefix or the presence of a metric.
+ */
+export function countryOf(data) {
+  const explicit = data?.capabilities?.country
+    || data?.citizens?.country
+    || data?.districts?.country
+    || data?.specialization?.country;
+  if (explicit) return explicit;
+  if (data?.citizens !== undefined) return "us";
+  return null;
+}
+
 /** Industries by jobs (ACS C24030, where residents work) with location quotients vs the nation. */
 export function jobIndustries(city, nation) {
   const n = nation.nation;
@@ -183,9 +199,19 @@ export function buildModel(app, city) {
     return { abbr, index: i, name: i >= 0 ? (app.data.states?.[i]?.name || w.raw.states[i].name) : abbr };
   });
   const residentsSum = tiles.reduce((a, t) => a + (t.residents || 0), 0);
+  const region = app.data.states?.[stateIdx] || null;
+  const regionalContext = region ? {
+    scope: "regional",
+    id: region.fips || null,
+    name: region.name || null,
+    data: region,
+    inheritedByCity: false,
+  } : null;
 
   return {
-    city, N, nation, stateIdx, region: app.data.states?.[stateIdx] || null, hexArea: area, stateRGB, states, footprint, mask, tiles, residentsSum,
+    country: countryOf(app.data),
+    city, cityFacts: { scope: "city", data: city }, N, nation, stateIdx, region,
+    regionalContext, hexArea: area, stateRGB, states, footprint, mask, tiles, residentsSum,
     sites, siteCells, inds, gdpInds, free, districts: [], placed: [], inCity: [],
     bbox: Number.isFinite(x0) ? { x0, y0, x1, y1 } : null,
     peers,
