@@ -9,6 +9,7 @@ from ..core.country import get
 from ..core.geo import MapProjection, Shape, ShapeIndex
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, save_interim, write_web
+from ..core.kz_regions import short_region_name
 
 REQUIRES = ["kz_boundaries", "kz_natural_earth", "kz_etopo", "kz_worldcover"]
 PRODUCES = ["_kz_world"]
@@ -219,7 +220,7 @@ def build():
                         "relief": "ETOPO1, выборка около 9 км.",
                         "cover": ("ESA WorldCover 2021 v200, RGB WMS около 1 км, CC BY 4.0. "
                                   "Класс 60 показывается от 20% площади гекса, остальные классы по преобладанию.")}}
-    public_states = [{k: s[k] for k in ("fips", "abbr", "name")} for s in states]
+    public_states = [{"fips": s["fips"], "abbr": s["abbr"], "name": short_region_name(s["name"])} for s in states]
     public_counties = [{"geoid": c["geoid"], "name": c["name"]} for c in counties]
     out = {"version": 2, "grid": grid.to_dict(), "width": round(width, 1), "height": round(height, 1),
            "margin": country.margin_km, "owner": owner, "county": county, "elev": elev, "elev_max": elev_max,

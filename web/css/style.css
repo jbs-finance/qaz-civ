@@ -199,6 +199,9 @@ kbd {
   position: fixed; top: var(--topbar-h); bottom: 0; width: var(--dock-w, 380px); max-width: calc(100vw - 120px); z-index: 12;
   overflow-y: auto; overscroll-behavior: contain; border-radius: 0; border-top: none;
 }
+/* Extension hosts are created before their contents. An empty host must never become a blank sheet over the map. */
+.app-dock:empty { display: none !important; }
+#city-panel:empty { display: none !important; }
 .app-dock-left { left: 0; border-left: none; }
 .app-dock-right { right: 0; border-right: none; }
 .btn-ext.active, .btn-ext[aria-pressed="true"] { background: linear-gradient(180deg, #5a4a24, #3a2f15); border-color: var(--gold-bright); }
@@ -621,6 +624,6 @@ kbd { color: #ffe39a; background: rgba(214,168,63,.1); border-color: rgba(214,16
 
 @media (min-width: 701px) {
   #city-panel { top: 60px; right: calc(16px + var(--dock-right, 0px)); }
-  #lens-area { left: calc(16px + var(--dock-left, 0px)); }
-  #minimap-wrap { right: calc(16px + var(--dock-right, 0px)); bottom: 16px; }
+  #lens-area { left: calc(16px + var(--dock-left, 0px)); right: calc(276px + var(--dock-right, 0px)); }
+  #minimap-wrap { left: auto; right: calc(16px + var(--dock-right, 0px)); bottom: 16px; }
 }

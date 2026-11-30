@@ -9,14 +9,13 @@
 import { createModel } from "./model.js";
 import { makeLayers } from "./layers.js";
 import { tips } from "./tips.js";
+import { t } from "../../i18n/ru.js";
 
 const TOGGLES = [
-  { id: "roads", label: "Roads", icon: "t-road", def: true, title: "Interstates and major highways (Natural Earth, as map art)", layers: ["roads"] },
-  { id: "rail", label: "Railroads", icon: "t-rail", def: true, title: "Main and secondary rail lines (Natural Earth, as map art)", layers: ["rail"] },
-  { id: "hubs", label: "Ports & airports", icon: "d-harbor", def: true, title: "USACE principal ports by tonnage, FAA primary and cargo airports", layers: ["hubs"] },
-  { id: "military", label: "Military", icon: "m-army", def: true, title: "DoD installations as forts, the largest ranges as restricted ground", layers: ["forts", "restricted", "plates"] },
-  { id: "wonders", label: "Wonders", icon: "w-landmark", def: true, title: "Most-visited parks, top research universities and curated landmarks", layers: ["wonders", "protected", "plates"] },
-  { id: "trade", label: "Trade routes", icon: "t-trade", def: false, title: "The 40 largest freight flows between states (FAF5 estimates)", layers: ["trade"] },
+  { id: "roads", label: t("mapRoads"), icon: "t-road", def: true, title: t("mapRoadsTitle"), layers: ["roads"] },
+  { id: "rail", label: t("mapRail"), icon: "t-rail", def: true, title: t("mapRailTitle"), layers: ["rail"] },
+  { id: "hubs", label: t("mapHubs"), icon: "d-harbor", def: true, title: t("mapHubsTitle"), layers: ["hubs"] },
+  { id: "wonders", label: t("mapWonders"), icon: "w-landmark", def: true, title: t("mapWondersTitle"), layers: ["wonders", "protected", "plates"] },
 ];
 
 export function install(app) {
@@ -40,7 +39,8 @@ export function install(app) {
     model.setData(name, data);
     app.requestDraw();
   };
-  for (const name of ["infrastructure", "military", "wonders", "trade"]) {
+  // military and trade are not carried over to Kazakhstan (DECISIONS.md).
+  for (const name of ["infrastructure", "wonders"]) {
     if (app.data[name] !== undefined) apply(name, app.data[name]);
     else app.loadData(name).then((d) => apply(name, d), (err) => console.warn(`map layers: ${name} failed to load`, err));
   }

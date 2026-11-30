@@ -116,6 +116,7 @@ def _place(world: dict, lon: float, lat: float) -> dict | None:
 def build_phase4() -> None:
     world = load_interim("_kz_world")
     source = load_interim("kz_natural_earth")
+    unesco = load_interim("kz_unesco")
     vintage = load_interim_payload("kz_natural_earth").get("vintage") or "Natural Earth v5.1.2"
     grid = HexGrid(**world["grid"])
     proj = MapProjection(**world["projection"])
@@ -160,18 +161,35 @@ def build_phase4() -> None:
             "metrics": {"natural_earth_type": site.get("type"), "wikidata": site.get("wikidata")},
             "cells": None, "curated": True, "listed_as": site.get("name_en"), **at,
         })
+    # The DataHub supplies a representative coordinate for each listed property.
+    # A serial or transboundary property's components are not expanded: that
+    # would create duplicate "wonders" without a published selection rule.
+    for rank, site in enumerate(sorted(unesco.get("records") or [], key=lambda r: (r.get("year") or 0, r["id"])), 1):
+        at = _place(world, site["lon"], site["lat"])
+        if at is None:
+            continue
+        wonders.append({
+            "id": f"unesco-{site['id']}", "name": site["name"], "short": site["name"], "kind": "landmark",
+            "rule": "unesco_world_heritage", "rank": rank,
+            "metrics": {"year": site.get("year"), "category": site.get("category"), "criteria": site.get("criteria"),
+                        "area_hectares": site.get("area_hectares")}, "cells": None, "curated": False,
+            "listed_as": site.get("name_en"), **at,
+        })
     write_web("wonders.json", {
         "version": 1,
-        "vintage": {"baikonur": vintage, "unesco": "Нет подтверждённой прямой выгрузки в этой фазе"},
-        "sources": ["kz_natural_earth"],
+        "vintage": {"baikonur": vintage, "unesco": "UNESCO DataHub whc001"},
+        "sources": ["kz_natural_earth", "kz_unesco"],
         "rules": [{
             "id": "baikonur", "kind": "landmark", "kinds": ["landmark"], "curated": True,
             "text": "Байконур включён как отдельное чудо по правилу проекта. Координата и тип spaceport взяты из Natural Earth v5.1.2.",
+        }, {
+            "id": "unesco_world_heritage", "kind": "landmark", "kinds": ["landmark"], "curated": False,
+            "text": "Все записи Всемирного наследия ЮНЕСКО, где в наборе UNESCO DataHub whc001 указан ISO KZ и есть координата. Атрибуция: UNESCO, CC BY-SA 4.0. Для серийных и трансграничных объектов показана опубликованная координата записи, без добавления компонентов.",
         }],
-        "national": {"unesco_sites": None, "national_park_visits": None},
+        "national": {"unesco_sites": len(unesco.get("records") or []), "national_park_visits": None},
         "wonders": wonders,
         "coverage": {
-            "unesco": "нет данных: синдикация сайта ЮНЕСКО требует разрешения, прямой экспорт DataHub не подтверждён",
+            "unesco": "UNESCO DataHub whc001, CC BY-SA 4.0, атрибуция UNESCO",
             "national_parks": "нет данных: сопоставимая открытая посещаемость не найдена",
         },
     })

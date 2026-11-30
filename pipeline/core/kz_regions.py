@@ -40,3 +40,9 @@ ALIASES = {r[1]: r[0] for r in REGIONS} | {
 def kato(value: str | None) -> str | None:
     """Return KATO prefix for a canonical or historical public-catalog id."""
     return ALIASES.get((value or "").strip().lower())
+
+
+def short_region_name(name: str) -> str:
+    """Map label without the word «область» (owner's decision 30.11.2026)."""
+    words = [w for w in name.split() if w.lower() != "область"]
+    return " ".join(words) or name

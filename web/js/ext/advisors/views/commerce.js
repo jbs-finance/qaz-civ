@@ -6,6 +6,7 @@ import { barList, shareBar, stackedBars, swatchLegend, sizeLegend } from "../cor
 import { createTable } from "../core/table.js";
 import { section, tiles, segmented, sourcesHtml } from "../core/view.js";
 import { frameBox, focusPoint } from "../core/frame.js";
+import { t } from "../../../i18n/ru.js";
 
 // Route colours by FAF mode (original palette: ochre road, iron rail, blue water, lilac air, sea-green mixed,
 // dark copper pipeline drawn dashed).
@@ -311,7 +312,7 @@ export async function mount(ctx) {
     let show = "both";
     segmented(mBody, {
       label: "Show", value: show,
-      options: [{ value: "both", label: "Ports & airports" }, { value: "ports", label: "Ports" }, { value: "air", label: "Airports" }, { value: "none", label: "Routes only" }],
+      options: [{ value: "both", label: t("mapHubs") }, { value: "ports", label: t("ports") }, { value: "air", label: t("airports") }, { value: "none", label: t("routesOnly") }],
       onChange: (x) => { show = x; drawSites(); },
     });
     const sizeBox = mk("div");
