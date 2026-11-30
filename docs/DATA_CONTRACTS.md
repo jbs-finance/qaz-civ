@@ -930,7 +930,7 @@ places.json is eager close zoom support only: version, vintage, source ids and O
 
 specialization.json has version, country kz, vintage, period, sources, available, catalog, rule, national, states and cities. Regional LQ uses regional and national OKED employment shares. City rows are null because the available export is regional.
 
-citizens.json and districts.json are lazy. They always contain version, country, sources, available, reason, maps keyed by city id, and their other documented metadata. With available false, every city value is null. This is a deliberate visible empty state, not a failed load. counties.json is lazy and absent fields are null.
+citizens.json and districts.json are lazy. They always contain version, country, sources, available, reason, maps keyed by city id, and their other documented metadata. Kazakhstan files use `available: true` and `scope: "regional"` when a verified regional BNS table exists. `citizens.states` then contains four published age groups and `districts.states` contains regional OKED location quotients. Every `cities` value remains null: regional values are displayed only with a regional context label and are never assigned to a city. With no verified regional table, `available` is false and every city value is null. This is a deliberate visible empty state, not a failed load. counties.json is lazy and absent fields are null.
 
 Kazakhstan has no trade.json. Its `military.json` is a narrow public OSM variant: `sources`, `rule`, `rules`,
 `caveats`, `components`, `installations` and `ranges` are present, while `states`, `national` and `cities` are empty.

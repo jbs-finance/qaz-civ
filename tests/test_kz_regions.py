@@ -4,6 +4,7 @@ from pipeline.core.kz_regions import ALIASES, BY_KATO, kato
 from pathlib import Path
 
 from pipeline.sources.kz_census2021 import (
+    age_groups_workbook,
     district_population_csv,
     population_workbook,
     xlsx_sheet_names,
@@ -47,6 +48,16 @@ class KazakhstanRegionDirectoryTest(unittest.TestCase):
         self.assertEqual(set(data["regions"]), set(BY_KATO))
         self.assertEqual(sum(data["regions"].values()), data["national"])
         self.assertEqual(len(data["districts"]), 227)
+
+    def test_bns_age_groups_cover_twenty_regions_and_sum_to_totals(self):
+        path = Path("data/raw/kz_census2021/population_by_age_groups.xlsx")
+        if not path.exists(): self.skipTest("BNS age workbook is not cached")
+        data = age_groups_workbook(path)
+        self.assertEqual(set(data["regions"]), set(BY_KATO))
+        self.assertGreaterEqual(data["year"], 2025)
+        for row in [data["national"], *data["regions"].values()]:
+            self.assertEqual(sum(row["counts"].values()), row["total"])
+            self.assertAlmostEqual(sum(row["shares"].values()), 1, places=4)
 
     def test_bns_employment_activity_groups_match_national_controls(self):
         path = Path("data/raw/kz_employment/employment_by_activity.xlsx")
