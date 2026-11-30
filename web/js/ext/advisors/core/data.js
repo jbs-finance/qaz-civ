@@ -34,6 +34,7 @@ export { LAND_KEYS };
 
 export function buildData(app) {
   const { cities = [], states = [], nation = {}, counties, resources, sources = [] } = app.data;
+  if (nation.yields?.some((y) => y.unit === "million_kzt")) return buildKazakhstanData(app);
   const w = app.w;
   const grid = w.grid;
   const owner = w.raw.owner;
@@ -285,6 +286,135 @@ export function buildData(app) {
   };
 }
 
+// Kazakhstan uses settlements rather than CBSAs and has a deliberately smaller set of comparable
+// indicators. Keep that meaning explicit instead of running the US county roll-up model over it.
+function buildKazakhstanData(app) {
+  const { cities = [], states = [], nation = {}, counties, resources, sources = [], specialization } = app.data;
+  const w = app.w, grid = w.grid, owner = w.raw.owner, countyOf = w.raw.county || [];
+  const stateCells = new Map(), countyCells = new Map(), cellCity = new Map();
+  for (let cell = 0; cell < grid.size; cell++) {
+    const state = owner[cell], county = countyOf[cell];
+    if (state >= 0) {
+      if (!stateCells.has(state)) stateCells.set(state, []);
+      stateCells.get(state).push(cell);
+    }
+    if (county >= 0) {
+      if (!countyCells.has(county)) countyCells.set(county, []);
+      countyCells.get(county).push(cell);
+    }
+  }
+  for (const city of cities) if (Number.isInteger(city.cell)) cellCity.set(city.cell, city);
+
+  const F = (key, label, format, o = {}) => ({
+    key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral",
+    source: o.source || "", description: o.description || "", lens: o.lens || null,
+    group: o.group || t("advisorGroupEconomy"), derived: !!o.derived,
+  });
+  const sourceById = new Map(sources.map((s) => [s.id, s]));
+  const fields = {
+    name: F("name", t("name"), "text", { group: t("advisorGroupName") }),
+    population: F("population", t("population"), "int", { unit: t("peopleUnit"), source: "kz_census2021", group: t("advisorGroupPeople"), lens: "population" }),
+    population_year: F("population_year", t("observationYear"), "int", { unit: t("yearUnit"), source: "kz_wikidata_cities", group: t("advisorGroupPeople") }),
+    employed: F("employed", t("employed"), "int", { unit: t("peopleUnit"), source: "kz_employment", group: t("advisorGroupEconomy") }),
+    gdp: F("gdp", t("regionalProductShort"), "million_kzt", { unit: t("millionTengeUnit"), source: "kz_employment", group: t("advisorGroupEconomy") }),
+    gdp_pc: F("gdp_pc", t("regionalProductPerPerson"), "kzt", { unit: t("tengePerPersonUnit"), source: "kz_employment", group: t("advisorGroupEconomy"), derived: true }),
+    support_coverage: F("support_coverage", t("supportMeasuresCount"), "int", { source: "kz_support_map", group: t("advisorGroupProsperity") }),
+  };
+  const yieldFields = (nation.yields || []).filter((y) => y.unit === "workers").map((y) =>
+    F(`y_${y.key}`, localizedYieldLabel(y.key, y.label), "int", { unit: t("peopleUnit"), source: "kz_employment", group: t("advisorGroupSpecialization"), description: y.description }));
+  const lqFields = (specialization?.catalog || []).map((item) =>
+    F(`lq_${item.id}`, tf("locationQuotientField", { name: item.name }), "lq", { unit: t("locationQuotientUnit"), source: "kz_employment", group: t("advisorGroupSpecialization") }));
+  const landFields = LAND_KEYS.map((key) => F(`land_${key}`, t(`advisorLand_${key}`), "pct", {
+    unit: t("landShareUnit"), source: "kz_worldcover", group: t("advisorGroupLand"),
+    lens: key === "forest" ? "forest" : key === "developed" ? "developed" : null,
+  }));
+
+  const stateRows = states.map((s, index) => {
+    const spec = specialization?.states?.[s.fips] || null;
+    const population = s.population ?? null, gdp = s.gdp ?? s.yields?.gold ?? null;
+    return {
+      key: s.abbr, name: s.name_ru || s.name, sub: s.abbr, level: "states", ref: index,
+      v: {
+        name: s.name_ru || s.name, population, employed: s.employed ?? null, gdp,
+        gdp_pc: fin(gdp) && fin(population) && population > 0 ? gdp * 1_000_000 / population : null,
+        support_coverage: s.support_coverage ?? null,
+        ...Object.fromEntries((nation.yields || []).filter((y) => y.unit === "workers").map((y) => [`y_${y.key}`, s.yields?.[y.key] ?? null])),
+        ...Object.fromEntries((specialization?.catalog || []).map((item) => [`lq_${item.id}`, spec?.groups?.[item.id]?.lq ?? null])),
+        ...Object.fromEntries(LAND_KEYS.map((key) => [`land_${key}`, s.land?.[key] ?? null])),
+      },
+    };
+  });
+  const stateByAbbr = new Map(stateRows.map((r) => [r.key, r]));
+  const statesLevel = makeLevel({
+    id: "states", label: t("advisorRegions"), noun: t("regionLower"), rows: stateRows,
+    fields: [fields.name, fields.population, fields.employed, fields.gdp, fields.gdp_pc, fields.support_coverage, ...yieldFields, ...lqFields, ...landFields],
+    highlight: (rows) => ({ states: new Set(rows.map((r) => r.ref)) }),
+    rowAtCell: (cell) => owner[cell] >= 0 ? stateRows[owner[cell]] || null : null,
+    focus: (row) => app.selectState(row.ref, { fly: true }), cellsOf: (row) => stateCells.get(row.ref) || [],
+  });
+
+  const cityRows = cities.map((city) => ({
+    key: city.id, name: city.name, sub: (city.states || []).join(", "), level: "metros", ref: city,
+    v: { name: city.name, state: (city.states || [])[0] || null, population: city.population ?? null, population_year: city.population_year ?? city.year ?? null },
+  }));
+  const cityByObject = new Map(cityRows.map((r) => [r.ref, r]));
+  const citiesLevel = makeLevel({
+    id: "metros", label: t("advisorCities"), noun: t("cityLower"), rows: cityRows,
+    fields: [fields.name, F("state", t("region"), "text", { group: t("advisorGroupName") }), fields.population, fields.population_year],
+    highlight: (rows, o = {}) => ({ cells: new Set(rows.flatMap((r) => r.ref.footprint || [r.ref.cell]).filter(Number.isInteger)), cities: rows.length <= (o.ringMax ?? 30) ? new Set(rows.map((r) => r.key)) : undefined }),
+    rowAtCell: (cell) => cityByObject.get(cellCity.get(cell)) || null,
+    focus: (row) => app.selectCity(row.ref, { fly: true }), cellsOf: (row) => row.ref.footprint || [row.ref.cell],
+  });
+
+  let countiesLevel = null;
+  if (counties?.columns && counties?.rows) {
+    const cols = counties.columns;
+    const worldByGeoid = new Map((w.raw.counties || []).map((c, i) => [c.geoid, i]));
+    const countyRows = counties.rows.map((raw, sourceIndex) => {
+      const v = Object.fromEntries(cols.map((key, i) => [key, raw[i]]));
+      const ref = worldByGeoid.get(v.geoid) ?? sourceIndex;
+      return { key: v.geoid, name: v.name, full: v.name, sub: v.state, level: "counties", ref, v };
+    });
+    const rowByWorld = new Map(countyRows.map((r) => [r.ref, r]));
+    const cellsOf = (row) => countyCells.get(row.ref) || (Number.isInteger(row.v.cell) ? [row.v.cell] : []);
+    countiesLevel = makeLevel({
+      id: "counties", label: t("advisorDistricts"), noun: t("districtLower"), rows: countyRows,
+      fields: counties.fields.filter((f) => !["geoid", "cell", "cell_reason", "cbsa"].includes(f.key)).map((f) => ({ ...F(f.key, f.label, f.format, { unit: f.unit, higher_is: f.higher_is, source: f.source, description: f.description, lens: COUNTY_LENS[f.key], group: groupOfKz(f.key) }) })),
+      highlight: (rows) => ({ cells: new Set(rows.flatMap(cellsOf)) }),
+      rowAtCell: (cell) => countyOf[cell] >= 0 ? rowByWorld.get(countyOf[cell]) || null : null,
+      focus: (row) => {
+        const cells = cellsOf(row);
+        if (!cells.length) return stateByAbbr.get(row.v.state) && app.selectState(stateByAbbr.get(row.v.state).ref, { fly: true });
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const cell of cells) { const x = grid.cx(cell), y = grid.cy(cell); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        const pad = grid.R * 4; frameBox(app, { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad }, { pad: 24, maxScale: 2.4 });
+      },
+      cellsOf,
+    });
+  }
+  return {
+    app, nation, nat: nation.nation || {}, vintage: nation.vintage || "", countyVintage: counties?.vintage || "",
+    countiesOffMap: countiesLevel ? countiesLevel.rows.filter((r) => !countiesLevel.cellsOf(r).length).length : 0,
+    levels: { states: statesLevel, metros: citiesLevel, counties: countiesLevel }, stateCells, countyCells,
+    cellMetro: cellCity, metroByCity: cityByObject, items: resources?.items || [],
+    typeById: new Map((resources?.types || []).map((type) => [type.id, type])), source: (id) => sourceById.get(id) || null,
+  };
+}
+
+function localizedYieldLabel(key, fallback) {
+  const labels = { food: "yieldFood", production: "yieldProduction", science: "yieldScience", culture: "yieldCulture" };
+  return labels[key] ? t(labels[key]) : fallback;
+}
+
+function groupOfKz(key) {
+  if (["name", "state", "population_as_of"].includes(key)) return t("advisorGroupName");
+  if (["population", "density", "median_age", "foreign_born"].includes(key)) return t("advisorGroupPeople");
+  if (["forest", "crop", "pasture", "developed", "land_km2"].includes(key)) return t("advisorGroupLand");
+  if (["income", "home_value", "poverty", "homeownership", "uninsured"].includes(key)) return t("advisorGroupProsperity");
+  if (["bachelors", "broadband"].includes(key)) return t("advisorGroupKnowledge");
+  return t("advisorGroupOther");
+}
+
 /** "Los Angeles County" → "Los Angeles Co.", "Orleans Parish" → "Orleans Par." (tables and chart labels). */
 export function shortCounty(name) {
   return String(name || "").replace(/ County$/, " Co.").replace(/ Parish$/, " Par.");
@@ -334,7 +464,7 @@ export async function extendData(data, names) {
   const files = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await app.loadData(n).catch(() => null)])));
   data.extended ??= new Set();
   for (const n of names) {
-    if (data.extended.has(n) || !files[n]) continue;
+    if (data.extended.has(n) || !files[n] || files[n].available === false) continue;
     data.extended.add(n);
     try {
       if (n === "military") extendMilitary(data, files[n]);
