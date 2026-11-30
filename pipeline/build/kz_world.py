@@ -1,0 +1,256 @@
+"""Kazakhstan world grid: ownership, water, relief, WorldCover and major rivers."""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+
+from ..core.country import get
+from ..core.geo import MapProjection, Shape, ShapeIndex
+from ..core.hexgrid import HexGrid
+from ..core.store import load_interim, save_interim, write_web
+
+REQUIRES = ["kz_boundaries", "kz_natural_earth", "kz_etopo", "kz_worldcover"]
+PRODUCES = ["_kz_world"]
+
+WATER, FOREIGN = -1, -2
+LAND, OCEAN, COAST, LAKE = range(4)
+FLAT, HILLS, MOUNTAINS, PEAKS = range(4)
+
+WATER_TABLE = [
+    {"id": LAND, "name": "Суша", "rule": "Большинство из семи точек гекса находится в границах региона или соседней страны."},
+    {"id": OCEAN, "name": "Море", "color": "#1b4266", "rule": "Каспийское море глубже 200 м и не у берега."},
+    {"id": COAST, "name": "Побережье", "color": "#2d6d97", "rule": "Каспийское море рядом с сушей или глубиной до 200 м."},
+    {"id": LAKE, "name": "Озеро", "color": "#3a80b0", "rule": "Большинство точек находится в контуре озера Natural Earth."},
+]
+RELIEF_TABLE = [
+    {"id": FLAT, "name": "Равнина", "rule": "Стандартное отклонение высоты менее 85 м."},
+    {"id": HILLS, "name": "Холмы", "rule": "Стандартное отклонение высоты от 85 м."},
+    {"id": MOUNTAINS, "name": "Горы", "rule": "Отклонение от 260 м или средняя высота от 2300 м."},
+    {"id": PEAKS, "name": "Высокогорье", "rule": "Средняя высота от 2700 м."},
+]
+
+# Contract ids stay identical to usaciv. WorldCover has one tree class and no separate pasture class.
+COVER = [
+    {"id": 0, "key": "none", "name": "Нет класса", "rule": "Вода, соседняя страна или нет данных WorldCover."},
+    {"id": 1, "key": "forest_deciduous", "name": "Лиственный лес", "color": "#4f7a35", "nlcd": [], "worldcover": [], "rule": "WorldCover не разделяет типы леса, поэтому класс не назначается."},
+    {"id": 2, "key": "forest_evergreen", "name": "Хвойный лес", "color": "#2f5a3a", "nlcd": [], "worldcover": [], "rule": "WorldCover не разделяет типы леса, поэтому класс не назначается."},
+    {"id": 3, "key": "forest_mixed", "name": "Лес", "color": "#43703f", "nlcd": [10], "worldcover": [10], "rule": "WorldCover 10, древесный покров. Тип леса не определён."},
+    {"id": 4, "key": "scrub", "name": "Кустарник", "color": "#c9b07a", "nlcd": [20], "worldcover": [20], "rule": "WorldCover 20, кустарник."},
+    {"id": 5, "key": "grassland", "name": "Травяной покров", "color": "#a9b35a", "nlcd": [30, 100], "worldcover": [30, 100], "rule": "WorldCover 30 или 100, травяной либо мохово-лишайниковый покров."},
+    {"id": 6, "key": "pasture", "name": "Пастбище", "color": "#8fb04e", "nlcd": [], "worldcover": [], "rule": "WorldCover не выделяет пастбища отдельно, поэтому класс не назначается."},
+    {"id": 7, "key": "cropland", "name": "Пашня", "color": "#c2b84e", "nlcd": [40], "worldcover": [40], "rule": "WorldCover 40, пашня."},
+    {"id": 8, "key": "wetland", "name": "Водно-болотные земли", "color": "#4f8a6e", "nlcd": [90, 95], "worldcover": [90, 95], "rule": "WorldCover 90 или 95."},
+    {"id": 9, "key": "urban", "name": "Застройка", "color": "#8a8378", "nlcd": [50], "worldcover": [50], "rule": "Застройка занимает не менее 30% наземных точек гекса."},
+    {"id": 10, "key": "barren", "name": "Открытый грунт", "color": "#bfae95", "nlcd": [60], "worldcover": [60], "rule": "WorldCover 60, редкая растительность или открытый грунт. На сетке 25 км класс показывается от 20% наземных точек гекса."},
+    {"id": 11, "key": "ice", "name": "Снег и лёд", "color": "#e8eef2", "nlcd": [70], "worldcover": [70], "rule": "WorldCover 70, снег или лёд."},
+]
+CLASS_TO_COVER = {10: 3, 20: 4, 30: 5, 100: 5, 40: 7, 90: 8, 95: 8, 50: 9, 60: 10, 70: 11}
+PCT_CLASSES = {"forest": (10,), "crop": (40,), "pasture": (), "grass": (30, 100), "shrub": (20,),
+               "wetland": (90, 95), "developed": (50,)}
+BARE_VISIBILITY_PCT = 20
+
+
+def majority(values, centre=None):
+    if not values: return None
+    counts = Counter(values); best = max(counts.values()); tied = {v for v, n in counts.items() if n == best}
+    return centre if centre in tied else next(v for v in values if v in tied)
+
+
+def relief_class(mean, std):
+    if mean >= 2700: return PEAKS
+    if std >= 260 or mean >= 2300: return MOUNTAINS
+    if std >= 85: return HILLS
+    return FLAT
+
+
+def clip_segment(p, q, w, h):
+    (x0, y0), (x1, y1) = p, q; dx, dy = x1 - x0, y1 - y0; a, b = 0.0, 1.0
+    for pk, qk in ((-dx, x0), (dx, w - x0), (-dy, y0), (dy, h - y0)):
+        if pk == 0:
+            if qk < 0: return None
+            continue
+        t = qk / pk
+        if pk < 0: a = max(a, t)
+        else: b = min(b, t)
+        if a > b: return None
+    return (x0 + a * dx, y0 + a * dy), (x0 + b * dx, y0 + b * dy)
+
+
+def build():
+    country = get("kz"); bounds = load_interim("kz_boundaries"); ne = load_interim("kz_natural_earth")
+    etopo = load_interim("kz_etopo"); wc = load_interim("kz_worldcover")
+    states, counties = bounds["states"], bounds["counties"]
+    probe = MapProjection(0, 0, 0, **country.projection)
+    projected = [probe._albers(lon, lat) for s in states for ring in s["rings"] for lon, lat in ring]
+    xs, ys = zip(*projected); proj = MapProjection(min(xs), max(ys), country.margin_km, **country.projection)
+    width = max(xs) - min(xs) + 2 * country.margin_km; height = max(ys) - min(ys) + 2 * country.margin_km
+    grid = HexGrid.covering(width, height, country.hex_radius_km)
+    print(f"    grid {grid.cols}×{grid.rows} = {grid.size} hexes of {grid.radius:g} km")
+
+    def shape(rings): return Shape([[proj(lon, lat) for lon, lat in r] for r in rings])
+    state_idx = ShapeIndex([shape(s["rings"]) for s in states])
+    county_idx = ShapeIndex([shape(c["rings"]) for c in counties], cell_km=60)
+    foreign_idx = ShapeIndex([shape(c["rings"]) for c in ne["countries"]], cell_km=200)
+    lake_shapes = [(l, shape(l["rings"])) for l in ne["lakes"]]
+    lake_idx = ShapeIndex([s for _, s in lake_shapes])
+
+    offsets = [(0.0, 0.0)] + [(0.6 * grid.radius * math.cos(math.radians(60 * k - 30)),
+                                0.6 * grid.radius * math.sin(math.radians(60 * k - 30))) for k in range(6)]
+    owner, water = [WATER] * grid.size, [OCEAN] * grid.size
+    county, county_samples = [-1] * grid.size, [[] for _ in range(grid.size)]
+    for i in range(grid.size):
+        cx, cy = grid.center(*grid.col_row(i)); kinds = []
+        for dx, dy in offsets:
+            x, y = cx + dx, cy + dy
+            if lake_idx.locate(x, y) >= 0: kinds.append("lake")
+            elif (s := state_idx.locate(x, y)) >= 0: kinds.append(s)
+            elif foreign_idx.locate(x, y) >= 0: kinds.append(FOREIGN)
+            else: kinds.append("sea")
+        land = [v for v in kinds if isinstance(v, int)]
+        if len(land) >= 4:
+            kz = [v for v in land if v >= 0]; owner[i] = majority(kz, kinds[0]) if len(kz) >= len(land) / 2 else FOREIGN
+            water[i] = LAND
+        elif kinds.count("lake") > kinds.count("sea"): water[i] = LAKE
+        if owner[i] >= 0:
+            smp = [county_idx.locate(cx + dx, cy + dy) for dx, dy in offsets]; county_samples[i] = smp
+            valid = [v for v in smp if v >= 0]; county[i] = majority(valid, smp[0]) if valid else -1
+
+    # Cities of republican significance are smaller than a 25 km hex. Guarantee one cell at the
+    # nearest point to the published polygon centre so all 20 first-level units remain selectable.
+    claimed = set(owner)
+    for s, meta in enumerate(states):
+        if s in claimed: continue
+        pts = [proj(lon, lat) for ring in meta["rings"] for lon, lat in ring]
+        tx = (min(x for x, _ in pts) + max(x for x, _ in pts)) / 2
+        ty = (min(y for _, y in pts) + max(y for _, y in pts)) / 2
+        cell = min(range(grid.size), key=lambda i: math.dist(grid.center(*grid.col_row(i)), (tx, ty)))
+        owner[cell], water[cell] = s, LAND
+        cx, cy = grid.center(*grid.col_row(cell)); smp = [county_idx.locate(cx + dx, cy + dy) for dx, dy in offsets]
+        county_samples[cell] = smp; valid = [v for v in smp if v >= 0]; county[cell] = majority(valid, smp[0]) if valid else -1
+        claimed.add(s)
+
+    # Rasterise the detailed 1:10m lake contours by the hex centre. This preserves Balkhash's long, narrow shape
+    # instead of reducing it to a point marker. Kapchagay is narrower than the spacing between 25 km hex centres,
+    # so its two cells are selected from real polygon overlap (at least 20% of 2 km sample points), not a fake oval.
+    lake_lattice = [(x, y) for y in range(-24, 25, 2) for x in range(-24, 25, 2)
+                    if abs(x) <= math.sqrt(3) * grid.radius / 2
+                    and abs(y) + abs(x) / math.sqrt(3) <= grid.radius]
+    lake_cells = {}
+    for meta, lake_shape in lake_shapes:
+        selected = []
+        for i in range(grid.size):
+            cx, cy = grid.center(*grid.col_row(i))
+            centre = lake_shape.contains(cx, cy)
+            overlap = 0
+            if meta["name"] == "Kapchagay Reservoir":
+                overlap = sum(lake_shape.contains(cx + dx, cy + dy) for dx, dy in lake_lattice)
+            if centre or overlap >= math.ceil(0.20 * len(lake_lattice)):
+                owner[i], county[i], county_samples[i], water[i] = WATER, -1, [], LAKE
+                selected.append(i)
+        lake_cells[meta["name"]] = selected
+    print("    lake hexes: " + ", ".join(f"{name} {len(cells)}" for name, cells in lake_cells.items()))
+
+    stats = [[0, 0.0, 0.0, -10000] for _ in range(grid.size)]; below = [[0, 0.0] for _ in range(grid.size)]
+    for lat, lon, alt in zip(etopo["lat"], etopo["lon"], etopo["alt"]):
+        i = grid.cell_at(*proj(lon, lat))
+        if i < 0: continue
+        n, s, ss, hi = stats[i]; stats[i] = [n + 1, s + alt, ss + alt * alt, max(hi, alt)]
+        if alt < 0: below[i][0] += 1; below[i][1] += alt
+    elev, elev_max, relief = [0] * grid.size, [0] * grid.size, [0] * grid.size
+    for i, (n, s, ss, hi) in enumerate(stats):
+        if not n:
+            if water[i] != LAND: elev[i] = -4000
+            continue
+        mean = s / n; std = math.sqrt(max(0, ss / n - mean * mean))
+        if water[i] == LAND:
+            elev[i] = round(max(0, mean)); elev_max[i] = max(0, round(hi)); relief[i] = relief_class(elev[i], std)
+        else:
+            elev[i] = round(below[i][1] / below[i][0]) if below[i][0] else min(0, round(mean))
+    for i in range(grid.size):
+        if water[i] == OCEAN and (elev[i] > -200 or any(water[j] == LAND for j in grid.neighbours(i))): water[i] = COAST
+
+    cover, pct = [0] * grid.size, {k: [0] * grid.size for k in PCT_CLASSES}
+    west, south, east, north = wc["bbox"]; rows = wc["rows"]; wh, ww = wc["height"], wc["width"]
+    # One-kilometre sampling over the actual pointy-top hex, matching the WMS resolution. The old 2 km
+    # circumscribed-circle lattice both sampled outside the hex and hid mixed sparse-ground cells.
+    lattice = [(x, y) for y in range(-25, 26) for x in range(-25, 26)
+               if abs(x) <= math.sqrt(3) * grid.radius / 2
+               and abs(y) + abs(x) / math.sqrt(3) <= grid.radius]
+    for i in range(grid.size):
+        if owner[i] < 0: continue
+        cx, cy = grid.center(*grid.col_row(i)); counts = Counter()
+        for ox, oy in lattice:
+            lon, lat = proj.inverse(cx + ox, cy + oy)
+            col = int((lon - west) / (east - west) * ww); row = int((north - lat) / (north - south) * wh)
+            if 0 <= col < ww and 0 <= row < wh and rows[row][col] not in (0, 80): counts[rows[row][col]] += 1
+        total = sum(counts.values())
+        if not total: continue
+        developed = round(100 * counts[50] / total)
+        dominant = max(counts, key=counts.get)
+        # A 25 km hex can contain extensive bare or sparse ground without class 60 being the plurality. Keep that
+        # official class visible when it covers at least a fifth of the cell; pct values still retain exact shares.
+        cover[i] = (9 if developed >= 30 else 10 if 100 * counts[60] / total >= BARE_VISIBILITY_PCT
+                    else CLASS_TO_COVER.get(dominant, 0))
+        for key, classes in PCT_CLASSES.items(): pct[key][i] = round(100 * sum(counts[c] for c in classes) / total)
+    print(f"    {len(lattice)} WorldCover points per Kazakhstan land hex")
+
+    river_names = {
+        "Ertis": "Иртыш", "Ertix": "Иртыш", "Irtysh": "Иртыш",
+        "Syr Darya": "Сырдарья", "Syr  Darya": "Сырдарья",
+        "Ile": "Или", "Ili": "Или", "Ural": "Урал",
+        "Esil": "Ишим", "Ishim": "Ишим", "Tobol": "Тобол",
+    }
+    rivers = []
+    for rv in ne["rivers"]:
+        if rv.get("name") not in river_names: continue
+        flat = []
+        for a, b in zip(rv["line"], rv["line"][1:]):
+            seg = clip_segment(proj(*a), proj(*b), width, height)
+            if seg:
+                if not flat: flat.extend(seg[0])
+                flat.extend(seg[1])
+        if len(flat) >= 4: rivers.append({"name": river_names[rv["name"]], "rank": int(rv.get("rank", 10)), "pts": [round(v, 1) for v in flat]})
+
+    tables = {"water": WATER_TABLE, "relief": RELIEF_TABLE, "cover": COVER,
+              "lakes": [{"name": meta.get("name_ru") or meta["name"], "source_name": meta["name"],
+                         "hexes": len(lake_cells[meta["name"]])} for meta, _ in lake_shapes],
+              "notes": {"water": "Каспий считается морем. Балхаш, Арал, Зайсан и Алаколь считаются озёрами.",
+                        "relief": "ETOPO1, выборка около 9 км.",
+                        "cover": ("ESA WorldCover 2021 v200, RGB WMS около 1 км, CC BY 4.0. "
+                                  "Класс 60 показывается от 20% площади гекса, остальные классы по преобладанию.")}}
+    public_states = [{k: s[k] for k in ("fips", "abbr", "name")} for s in states]
+    public_counties = [{"geoid": c["geoid"], "name": c["name"]} for c in counties]
+    out = {"version": 2, "grid": grid.to_dict(), "width": round(width, 1), "height": round(height, 1),
+           "margin": country.margin_km, "owner": owner, "county": county, "elev": elev, "elev_max": elev_max,
+           "water": water, "relief": relief, "cover": cover, "pct": pct, "tables": tables,
+           "states": public_states, "counties": public_counties, "rivers": rivers}
+    write_web("world.json", out)
+    interim = {"grid": grid.to_dict(), "projection": proj.to_dict(), "owner": owner, "county": county,
+               "county_samples": county_samples, "states": [s["fips"] for s in states],
+               "counties": [c["geoid"] for c in counties], "water": water, "cover": cover, "pct": pct}
+    save_interim("_kz_world", interim)
+    save_interim("_world", interim)
+
+
+def check(web_dir):
+    import json
+    p = web_dir / "world.json"
+    if not p.exists(): return [("NOTE", "world.json отсутствует")]
+    w = json.loads(p.read_text()); land = sum(o >= 0 for o in w.get("owner", [])); foreign = sum(o == -2 for o in w.get("owner", []))
+    if not w.get("states") or not all(str(s.get("abbr", "")).startswith("KZ-") for s in w["states"]):
+        return [("NOTE", "kz_world: набор не относится к Казахстану")]
+    rows = [("PASS" if len(w.get("states", [])) == 20 else "FAIL", f"регионы: {len(w.get('states', []))} из 20"),
+            ("PASS" if land else "FAIL", f"гексы Казахстана: {land}; соседние страны: {foreign}")]
+    bad_names = [s.get("name") for s in w.get("states", [])
+                 if not s.get("name") or str(s.get("name")).startswith("KZ-")]
+    rows.append(("FAIL" if bad_names else "PASS", "все 20 подписей регионов на русском" if not bad_names
+                 else f"нерусские подписи: {', '.join(map(str, bad_names))}"))
+    lake_counts = {lake.get("source_name"): lake.get("hexes", 0) for lake in w.get("tables", {}).get("lakes", [])}
+    balkhash = lake_counts.get("Lake Balkhash", 0)
+    aral = lake_counts.get("South Aral Sea", 0) + lake_counts.get("North Aral Sea", 0)
+    rows.append(("PASS" if balkhash > 9 and aral > 3 else "FAIL",
+                 f"водные гексы по контурам: Балхаш {balkhash}; Арал {aral}"))
+    missing = [s["name"] for i, s in enumerate(w.get("states", [])) if i not in set(w.get("owner", []))]
+    rows.append(("FAIL" if missing else "PASS", "все регионы владеют гексами" if not missing else f"нет гексов: {', '.join(missing)}"))
+    return rows
