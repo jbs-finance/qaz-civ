@@ -16,6 +16,12 @@ const TOGGLES = [
   { id: "rail", label: t("mapRail"), icon: "t-rail", def: true, title: t("mapRailTitle"), layers: ["rail"] },
   { id: "hubs", label: t("mapHubs"), icon: "d-harbor", def: true, title: t("mapHubsTitle"), layers: ["hubs"] },
   { id: "wonders", label: t("mapWonders"), icon: "w-landmark", def: true, title: t("mapWondersTitle"), layers: ["wonders", "protected", "plates"] },
+  // These subjects remain visible so their absence is explicit. They have no publishable
+  // Kazakhstan dataset and therefore cannot be enabled or written into the URL state.
+  { id: "resources", label: t("mapResources"), icon: "r-mine", def: false, title: t("phase4NoResources"), disabled: true },
+  { id: "trade", label: t("mapTrade"), icon: "t-trade", def: false, title: t("mapTradeTitle"), disabled: true },
+  { id: "military", label: t("mapMilitary"), icon: "d-fort", def: false, title: t("mapMilitaryTitle"), disabled: true },
+  { id: "disasters", label: t("mapDisasters"), icon: "l-hazards", def: false, title: t("mapDisastersTitle"), disabled: true },
 ];
 
 export function install(app) {
@@ -27,6 +33,7 @@ export function install(app) {
   for (const t of TOGGLES) {
     app.ui.addMapToggle({
       id: t.id, label: t.label, icon: t.icon, title: t.title, default: t.def,
+      disabled: t.disabled,
       get: () => on[t.id],
       set: (v) => {
         on[t.id] = !!v;
