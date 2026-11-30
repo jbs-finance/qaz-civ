@@ -168,7 +168,7 @@ function drawTextures(ctx, cells, w, s, dpr, lod, Rpx) {
   const owner = w.raw.owner;
   const groups = new Map(); // family key → cells
   for (const i of cells) {
-    if (w.water[i] || isFieldCell(w, i, Rpx)) continue; // fields are opaque: no texture under them
+    if (w.water[i] || fieldTextureFraction(w, i, Rpx) >= 0.95) continue; // keep base texture visible around partial fields
     const key = texFamily(w, i) + (owner[i] === FOREIGN ? "|f" : "");
     let list = groups.get(key);
     if (!list) groups.set(key, (list = []));
@@ -442,11 +442,20 @@ const FIELD_T = 256; // km per pattern tile (about six hexes across, so the repe
 const FIELD_TILE_MAX_PX = 2048;
 const FIELD_ALPHA = { far: 0.6, mid: 0.9, near: 1, close: 1 };
 
-/** Cells that get the field patchwork: cropland on flat or hilly ground, not under a full city tile. */
-function isFieldCell(w, i, Rpx) {
-  if (w.cover[i] !== COVER.CROP || w.relief[i] > 1 || w.water[i]) return false;
+export const FIELD_CROP_THRESHOLD = 10;
+
+/** Fraction of a hex covered by field texture, from world.json pct.crop. */
+export function fieldTextureFraction(w, i, Rpx) {
+  if (w.relief[i] > 1 || w.water[i]) return 0;
   const city = w.cityByCell.get(i);
-  return !city || cityIsDot(city, Rpx);
+  if (city && !cityIsDot(city, Rpx)) return 0;
+  const crop = w.pct?.crop?.[i];
+  if (Number.isFinite(crop)) return crop >= FIELD_CROP_THRESHOLD ? Math.min(1, crop / 100) : 0;
+  return w.cover[i] === COVER.CROP ? 1 : 0;
+}
+
+function isFieldCell(w, i, Rpx) {
+  return fieldTextureFraction(w, i, Rpx) > 0;
 }
 
 /** Field orientation region of a cell: {key, ang (rad), ox, oy (km pattern offset)}. */
@@ -470,10 +479,11 @@ function drawFields(ctx, cells, w, s, dpr, lod, Rpx) {
   const groups = new Map();
   for (const i of cells) {
     if (!isFieldCell(w, i, Rpx)) continue;
+    const share = Math.max(1, Math.min(10, Math.round(fieldTextureFraction(w, i, Rpx) * 10)));
     const reg = fieldRegion(w, i);
-    const key = reg.key + (w.raw.owner[i] === FOREIGN ? "|f" : "");
+    const key = `${reg.key}|${share}` + (w.raw.owner[i] === FOREIGN ? "|f" : "");
     let gr = groups.get(key);
-    if (!gr) groups.set(key, (gr = { reg, foreign: key.endsWith("|f"), cells: [] }));
+    if (!gr) groups.set(key, (gr = { reg, share, foreign: key.endsWith("|f"), cells: [] }));
     gr.cells.push(i);
   }
   if (!groups.size) return;
@@ -486,13 +496,66 @@ function drawFields(ctx, cells, w, s, dpr, lod, Rpx) {
     g.scale(size / FIELD_T, size / FIELD_T);
     paintFieldTile(g, dpx);
   }));
-  for (const { reg, foreign, cells: list } of groups.values()) {
+  for (const { reg, share, foreign, cells: list } of groups.values()) {
     pat.setTransform(new DOMMatrix().translateSelf(reg.ox, reg.oy).rotateSelf(reg.ang / RAD).scaleSelf(1 / dpx));
     ctx.globalAlpha = foreign ? FOREIGN_ALPHA : 1;
     ctx.fillStyle = pat;
-    ctx.fill(hexRunsPath(w.grid, list));
+    ctx.fill(fieldSharePath(w.grid, list, share));
   }
   ctx.globalAlpha = 1;
+}
+
+const FIELD_SHARE_SHAPES = new Map();
+
+function polygonArea(points) {
+  return Math.abs(points.reduce((sum, p, i) => {
+    const q = points[(i + 1) % points.length];
+    return sum + p[0] * q[1] - q[0] * p[1];
+  }, 0)) / 2;
+}
+
+function clipLeft(points, limit) {
+  const out = [];
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    const ai = a[0] <= limit, bi = b[0] <= limit;
+    if (ai) out.push(a);
+    if (ai !== bi) {
+      const t = (limit - a[0]) / (b[0] - a[0]);
+      out.push([limit, a[1] + (b[1] - a[1]) * t]);
+    }
+  }
+  return out;
+}
+
+/** A deterministic patch whose polygon area is the requested tenth of a pointy hex. */
+function fieldShareShape(grid, share) {
+  if (share >= 10) return grid.corners;
+  const key = `${grid.R}|${share}`;
+  let shape = FIELD_SHARE_SHAPES.get(key);
+  if (shape) return shape;
+  const corners = grid.corners, target = polygonArea(corners) * share / 10;
+  let lo = -grid.W / 2, hi = grid.W / 2;
+  for (let k = 0; k < 24; k++) {
+    const mid = (lo + hi) / 2;
+    if (polygonArea(clipLeft(corners, mid)) < target) lo = mid; else hi = mid;
+  }
+  shape = clipLeft(corners, (lo + hi) / 2);
+  FIELD_SHARE_SHAPES.set(key, shape);
+  return shape;
+}
+
+function fieldSharePath(grid, list, share) {
+  if (share >= 10) return hexRunsPath(grid, list);
+  const shape = fieldShareShape(grid, share), path = new Path2D();
+  for (const i of list) {
+    const flip = hash01(i, 901) < .5 ? 1 : -1;
+    const x = grid.cx(i), y = grid.cy(i);
+    path.moveTo(x + shape[0][0] * flip, y + shape[0][1]);
+    for (let k = 1; k < shape.length; k++) path.lineTo(x + shape[k][0] * flip, y + shape[k][1]);
+    path.closePath();
+  }
+  return path;
 }
 
 // Crop colours (corn, soy, wheat, stubble, ploughed earth, hay) and their weights.

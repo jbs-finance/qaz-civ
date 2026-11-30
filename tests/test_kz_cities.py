@@ -1,7 +1,9 @@
 import unittest
 from unittest.mock import patch
 
-from pipeline.build.kz_scaffold import _deduplicate_cities, _point, cities_from_wikidata, regional_wikidata_population
+from pipeline.build.kz_scaffold import (
+    _deduplicate_cities, _point, bns_city_populations, cities_from_wikidata, regional_wikidata_population,
+)
 
 
 class KazakhstanCitiesTest(unittest.TestCase):
@@ -95,6 +97,46 @@ class KazakhstanCitiesTest(unittest.TestCase):
         self.assertTrue(all(city["population_rank_scope"]["count"] == 1 for city in cities))
         self.assertEqual(next(c for c in cities if c["id"] == "Qold")["source"]["url"],
                          "https://www.wikidata.org/wiki/Qsrc")
+
+    def test_bns_crosscheck_replaces_only_discrepancies_over_twenty_percent(self):
+        world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
+                 "owner": [0] * 9, "states": ["35"]}
+        names = [
+            ("Q1001104", "Темиртау", 296523, 176738),
+            ("Q484706", "Караганда", 515632, 526282),
+            ("Q805515", "Балхаш", 73785, 77232),
+            ("Q486282", "Павлодар", 367256, 370405),
+            ("Q61944", "Семей", 299264, 313603),
+            ("Q488990", "Костанай", 258990, 272746),
+        ]
+        rows = [{"id": qid, "name": name, "name_ru": name, "name_kk": name,
+                 "coord": "Point(1 1)", "population": str(wikidata), "date": "2024-01-01",
+                 "kato": "351010000", "stated_in": "Qsrc"}
+                for qid, name, wikidata, _bns in names]
+        district = {"as_of": "2025-01-01", "districts": [
+            {"name": f"{name.upper()} Г.А.", "population": bns} for _qid, name, _wikidata, bns in names
+        ]}
+        with patch("pipeline.build.kz_scaffold.MapProjection", return_value=lambda lon, lat: (25, 25)):
+            cities = cities_from_wikidata(world, rows, bns_city_populations(district))
+        by_id = {city["id"]: city for city in cities}
+        self.assertEqual(by_id["Q1001104"]["population"], 176738)
+        self.assertEqual(by_id["Q1001104"]["source"]["id"], "kz_census2021")
+        self.assertTrue(by_id["Q1001104"]["population_crosscheck"]["used"])
+        for qid, _name, wikidata, bns in names[1:]:
+            self.assertEqual(by_id[qid]["population"], wikidata)
+            self.assertEqual(by_id[qid]["population_crosscheck"]["population"], bns)
+            self.assertFalse(by_id[qid]["population_crosscheck"]["used"])
+
+    def test_multilingual_city_names_are_published(self):
+        world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
+                 "owner": [0] * 9, "states": ["35"]}
+        row = {"id": "Q1001104", "name": "Темиртау", "name_ru": "Темиртау",
+               "name_kk": "Теміртау", "name_en": "Temirtau", "coord": "Point(1 1)",
+               "population": "180000", "date": "2024-01-01", "kato": "351010000", "stated_in": "Qsrc"}
+        with patch("pipeline.build.kz_scaffold.MapProjection", return_value=lambda lon, lat: (25, 25)):
+            (city,) = cities_from_wikidata(world, [row])
+        self.assertEqual((city["name"], city["name_ru"], city["name_kk"], city["name_en"]),
+                         ("Теміртау", "Темиртау", "Теміртау", "Temirtau"))
 
 
 class ShortRegionNameTest(unittest.TestCase):

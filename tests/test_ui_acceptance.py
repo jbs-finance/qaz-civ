@@ -81,9 +81,50 @@ class UiAcceptanceTests(unittest.TestCase):
           const cases = [['Алматы', 'алматы'], ['АҚМӨЛА', 'ақмөла'], ['Семёновка', 'семеновка'], ['Жетісу', 'жетісу']];
           for (const [input, expected] of cases) if (normalizeSearch(input) !== expected) throw new Error(`${input}: ${normalizeSearch(input)}`);
           if (millionKzt(2626326.7).includes('$')) throw new Error('million_kzt rendered as dollars');
-          if (!millionKzt(2626326.7).includes('трлн ₸')) throw new Error('million_kzt scale missing');
+          if (!millionKzt(2626326.7).startsWith('₸') || !millionKzt(2626326.7).includes('трлн')) throw new Error('million_kzt scale missing');
           if (!unitPerPerson('million_kzt', 2, 4).includes('₸')) throw new Error('per-person tenge missing');
           if (yieldValue({unit: 'million_kzt'}, 2).includes('$')) throw new Error('yield rendered as dollars');
+        """
+        subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
+
+    def test_field_texture_uses_crop_share_and_banner_callouts_are_short(self):
+        script = r"""
+          import fs from 'node:fs';
+          import { fieldTextureFraction } from './web/js/render/art/terrain.js';
+          import { bannerCalloutOffsets, bannerLeaderDistance, cityBannerTier, MAX_CALLOUT_HEX_RADII } from './web/js/render/banners.js';
+          const world = JSON.parse(fs.readFileSync('./web/data/world.json', 'utf8'));
+          const w = {raw: world, pct: world.pct, cover: world.cover, relief: world.relief, water: world.water,
+                     cityByCell: new Map()};
+          for (const region of ['Түркістан', 'Жамбыл']) {
+            const state = world.states.findIndex(row => row.name === region);
+            const expected = world.owner.reduce((n, owner, i) => n + (owner === state && world.pct.crop[i] >= 30), 0);
+            const drawn = world.owner.reduce((n, owner, i) => n + (owner === state && fieldTextureFraction(w, i, 10) > 0), 0);
+            if (drawn < expected) throw new Error(`${region}: ${drawn} < ${expected}`);
+          }
+          for (const [x, y] of bannerCalloutOffsets(20)) {
+            if (Math.hypot(x, y) > 20 * MAX_CALLOUT_HEX_RADII + 1e-9) throw new Error('long banner callout');
+          }
+          if (bannerLeaderDistance(20, 15, false) > 20 * MAX_CALLOUT_HEX_RADII) throw new Error('leader exceeds limit');
+          const large = {x: 0, y: 0, population: 500000}, junior = {x: 30, y: 0, population: 180000};
+          if (cityBannerTier(junior, [large, junior], .8) !== 'hidden') throw new Error('junior visible too early');
+          if (cityBannerTier(junior, [large, junior], 1.2) !== 'compact') throw new Error('junior is not compact');
+        """
+        subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
+
+    def test_city_search_indexes_all_three_languages(self):
+        script = r"""
+          import fs from 'node:fs';
+          import { cityMatchesQuery } from './web/js/app/search.js';
+          const cities = JSON.parse(fs.readFileSync('./web/data/cities.json', 'utf8'));
+          const wanted = ['Q162548', 'Q484706', 'Q1001104', 'Q488990', 'Q486282',
+                          'Q61944', 'Q477232', 'Q487439', 'Q486913', 'Q198989'];
+          for (const id of wanted) {
+            const city = cities.find(row => row.id === id);
+            if (!city) throw new Error(`missing ${id}`);
+            for (const field of ['name_ru', 'name_kk', 'name_en']) {
+              if (!city[field] || !cityMatchesQuery(city, city[field])) throw new Error(`${id}: ${field}`);
+            }
+          }
         """
         subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
 
@@ -219,6 +260,27 @@ class UiAcceptanceTests(unittest.TestCase):
             ["node", "--no-warnings", "--input-type=module", "-e", script],
             cwd=ROOT, check=True, capture_output=True, text=True,
         )
+
+    def test_region_and_city_cards_follow_kazakhstan_contract(self):
+        info = (ROOT / "web/js/ui/infoPanel.js").read_text()
+        state = (ROOT / "web/js/ui/statePanel.js").read_text()
+        city = (ROOT / "web/js/ui/cityPanel.js").read_text()
+        css = (ROOT / "web/css/style.css").read_text()
+        self.assertIn('grid-template-columns: repeat(5, 1fr)', css)
+        self.assertIn('t("countryShort")', info)
+        self.assertIn('amenities(st, n)', state)
+        self.assertIn('amenities(region, n)', city)
+        self.assertIn('industryGroupBF', info)
+        self.assertIn('font-variant-caps: all-small-caps', css)
+
+        script = r"""
+          import { setLanguage } from './web/js/i18n/ru.js';
+          import { millionKzt, tengePerSquareMeter } from './web/js/format.js';
+          setLanguage('en');
+          if (millionKzt(5322132) !== '₸5.3T') throw new Error(`EN trillion format: ${millionKzt(5322132)}`);
+          if (tengePerSquareMeter(475000) !== '₸475K/m²') throw new Error(`EN square metre format: ${tengePerSquareMeter(475000)}`);
+        """
+        subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
 
 
 if __name__ == "__main__":

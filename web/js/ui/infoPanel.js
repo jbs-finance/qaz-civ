@@ -1,5 +1,5 @@
 // Shared building blocks for the city and state panels (both render into #city-panel).
-import { compact, dollars, esc, int, pct, unitPerPerson, unitValue, yieldValue } from "../format.js";
+import { compact, dollars, esc, int, pct, tenge, tengePerSquareMeter, unitPerPerson, unitValue, yieldValue } from "../format.js";
 import { icon, glyph } from "./icon.js";
 import { t, tf, localizedYieldName } from "../i18n/ru.js";
 
@@ -9,7 +9,19 @@ export const DISTRICT_ICON = {
   transportation: "🚢", utilities: "⚡", information: "📡", finance: "🏦", real_estate: "🏘️", professional: "🔬",
   management: "🏢", admin: "🗂️", education: "🎓", health: "🏥", arts: "🎭", accommodation: "🍽️", other: "🔧",
   public_admin: "🏛️",
+  A: "🌾", "B-F": "🏭", "M,P": "🎓", R: "🎭",
 };
+
+const INDUSTRY_LABEL = Object.freeze({
+  agriculture: "industryAgriculture", mining: "industryMining", construction: "industryConstruction",
+  manufacturing: "industryManufacturing", wholesale: "industryWholesale", retail: "industryRetail",
+  transportation: "industryTransportation", utilities: "industryUtilities", information: "industryInformation",
+  finance: "industryFinance", real_estate: "industryRealEstate", professional: "industryProfessional",
+  management: "industryManagement", admin: "industryAdmin", education: "industryEducation",
+  health: "industryHealth", arts: "industryArts", accommodation: "industryAccommodation",
+  public_admin: "industryPublicAdmin", other: "industryOther",
+  A: "industryGroupA", "B-F": "industryGroupBF", "M,P": "industryGroupMP", R: "industryGroupR",
+});
 
 const panelEl = () => document.getElementById("city-panel");
 
@@ -30,34 +42,35 @@ export function yieldGrid(nation, yields, ranks = null, rankOf = 0) {
     .join("");
 }
 
-// One "value ▲ US value" row. higherIsGood: true / false / null (neutral).
+// One "value ▲ РК value" row. higherIsGood: true / false / null (neutral).
 export function statRow(ic, fallback, label, v, nv, fmt, higherIsGood) {
   let cmp = "";
   if (v != null && nv != null && nv !== 0) {
     const ratio = v / nv;
     const cls = Math.abs(ratio - 1) < 0.03 || higherIsGood == null ? "" : (higherIsGood ? ratio >= 1 : ratio <= 1) ? "good" : "bad";
-    // Within 3% of the U.S. value reads as level: no arrow, no colour (the colour uses the same band).
+    // Within 3% of the national value reads as level: no arrow, no colour.
     const arrow = Math.abs(ratio - 1) < 0.03 ? "≈" : ratio > 1 ? "▲" : "▼";
-    cmp = `<span class="cmp ${cls}">${arrow} US ${fmt(nv)}</span>`;
+    cmp = `<span class="cmp ${cls}">${arrow} ${t("countryShort")} ${fmt(nv)}</span>`;
   }
   return `<div class="stat-row"><span class="sl">${icon(ic, fallback, { size: 14 })}${esc(label)}</span><span><b>${fmt(v)}</b>${cmp}</span></div>`;
 }
 
 const firstValue = (o, keys) => keys.map((key) => o?.[key]).find((value) => value != null) ?? null;
-const kzt = (value) => value == null || !Number.isFinite(value) ? t("noDataLower") : `${int(value)} ${t("tenge")}`;
+const kzt = (value) => value == null || !Number.isFinite(value) ? t("noDataLower") : tenge(value);
+const kztSquareMeter = (value) => value == null || !Number.isFinite(value) ? t("noDataLower") : tengePerSquareMeter(value);
 
 // Kazakhstan regional indicators. City cards pass their owning region because
 // MacroRadar publishes these values by region, not by city.
-export function amenities(o) {
+export function amenities(o, n = {}) {
   const unemployment = firstValue(o, ["unemployment"]);
   const salary = firstValue(o, ["average_salary", "salary", "avg_salary", "median_income"]);
   const housing = firstValue(o, ["housing_price_sqm", "housing_price", "home_price_sqm", "home_value"]);
   const rent = firstValue(o, ["rent_price_sqm", "average_rent", "rent", "median_rent"]);
   return `
-    ${statRow("unemployment", "😐", t("unemployment"), unemployment, null, (x) => x == null ? t("noDataLower") : pct(x), false)}
-    ${statRow("l-income", "💵", t("averageSalary"), salary, null, kzt, true)}
-    ${statRow("l-home", "🏠", t("housingPriceSqm"), housing, null, kzt, null)}
-    ${statRow("l-homeownership", "🔑", t("rent"), rent, null, kzt, false)}`;
+    ${statRow("unemployment", "😐", t("unemployment"), unemployment, firstValue(n, ["unemployment"]), (x) => x == null ? t("noDataLower") : pct(x), false)}
+    ${statRow("l-income", "💵", t("averageSalary"), salary, firstValue(n, ["average_salary", "salary", "avg_salary", "median_income"]), kzt, true)}
+    ${statRow("l-home", "🏠", t("housingPriceSqm"), housing, firstValue(n, ["housing_price_sqm", "housing_price", "home_price_sqm", "home_value"]), kztSquareMeter, false)}
+    ${statRow("l-homeownership", "🔑", t("rent"), rent, firstValue(n, ["rent_price_sqm", "average_rent", "rent", "median_rent"]), kzt, false)}`;
 }
 
 // Workforce by industry with location quotients vs. the nation ("specialisation"). limit = max rows (0 = all).
@@ -76,11 +89,12 @@ export function industries(o, nation, limit = 0) {
       const share = v / total;
       const nShare = (n.jobs?.[k] || 0) / nTotal;
       const lq = nShare > 0 ? share / nShare : 1;
-      const tip = `Share of jobs is ${lq.toFixed(1)}× the national share`;
-      const badge = lq >= 1.3 ? `<span class="lq hi" title="${tip}">×${lq.toFixed(1)}</span>`
-        : lq <= 0.6 ? `<span class="lq lo" title="${tip}">×${lq.toFixed(1)}</span>` : "";
-      return `<div class="ind"><span aria-hidden="true">${icon(`i-${k}`, DISTRICT_ICON[k] || "•")}</span>
-        <span>${esc(nation.industries?.[k] || k)}${badge}</span><span class="n">${compact(v)} · ${pct(share, 0)}</span>
+      const tip = tf("industryLqHint", { value: lq.toFixed(1) });
+      const badgeClass = lq >= 1.3 ? "hi" : lq <= 0.6 ? "lo" : "mid";
+      const badge = `<span class="lq ${badgeClass}" title="${esc(tip)}">×${lq.toFixed(1)}</span>`;
+      const label = INDUSTRY_LABEL[k] ? t(INDUSTRY_LABEL[k]) : nation.industries?.[k] || k;
+      return `<div class="ind"><span aria-hidden="true">${icon(`i-${k}`, DISTRICT_ICON[k] || "🏢")}</span>
+        <span>${esc(label)}${badge}</span><span class="n">${compact(v)} · ${pct(share, 0)}</span>
         <div class="bar"><i style="width:${(share / maxShare) * 100}%;background:${lq >= 1.3 ? "#9fd76a" : "#c9a45c"}"></i></div></div>`;
     })
     .join("");
@@ -99,12 +113,12 @@ export const gdpRow = (o, nation) => {
 export function growthSpan(o, n = null) {
   if (!Number.isFinite(o?.growth)) return "";
   const yrs = Array.isArray(o.growth_years) && o.growth_years.length === 2 ? o.growth_years : null;
-  const p = (g) => `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(1)}%`;
+  const p = (g) => `${g >= 0 ? "+" : "−"}${pct(Math.abs(g))}`;
   const period = yrs ? `${yrs[0]}–${yrs[1]}` : t("lastFewYears");
   const us = Number.isFinite(n?.growth) ? tf("countryGrowthComparison", { value: p(n.growth) }) : "";
   const tip = tf("populationChangeTooltip", { period, source: t("populationEstimateSource"), value: p(o.growth), country: us });
   const cls = o.growth >= 0 ? "good" : "bad";
-  return ` · <span class="growth ${cls}" title="${esc(tip)}">${o.growth >= 0 ? "▲" : "▼"} ${Math.abs(o.growth * 100).toFixed(1)}%${
+  return ` · <span class="growth ${cls}" title="${esc(tip)}">${o.growth >= 0 ? "▲" : "▼"} ${pct(Math.abs(o.growth))}${
     yrs ? ` <span class="since">${tf("sinceYearLabel", { year: yrs[0] })}</span>` : ""}</span>`;
 }
 

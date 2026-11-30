@@ -53,7 +53,7 @@ class Phase5ChecksTest(unittest.TestCase):
           const read = name => JSON.parse(fs.readFileSync(`./web/data/${name}.json`, 'utf8'));
           const cities = read('cities'), states = read('states'), citizens = read('citizens'), districts = read('districts');
           for (const name of ['Алматы', 'Караганда', 'Приозёрск', 'Балхаш']) {
-            const city = cities.find(row => row.name === name);
+            const city = cities.find(row => row.name_ru === name || row.name === name);
             if (!city) throw new Error(`missing city: ${name}`);
             const region = states.find(row => row.abbr === city.states[0]);
             if (!region) throw new Error(`missing region: ${name}`);

@@ -72,7 +72,8 @@ class KazakhstanProjectionTest(unittest.TestCase):
 
     def test_karaganda_agglomeration_cities_have_distinct_hexes(self):
         root = Path(__file__).parents[1]
-        cities = {city["name"]: city for city in json.loads((root / "web/data/cities.json").read_text())}
+        rows = json.loads((root / "web/data/cities.json").read_text())
+        cities = {label: city for city in rows for label in {city["name"], city.get("name_ru"), city.get("name_kk")} if label}
         names = ("Караганда", "Темиртау", "Сарань", "Шахтинск", "Абай")
         cells = [cities[name]["cell"] for name in names]
         self.assertEqual(len(cells), len(set(cells)), dict(zip(names, cells)))
@@ -80,7 +81,8 @@ class KazakhstanProjectionTest(unittest.TestCase):
     def test_astana_and_almaty_span_multiple_urban_hexes(self):
         root = Path(__file__).parents[1]
         world = json.loads((root / "web/data/world.json").read_text())
-        cities = {city["name"]: city for city in json.loads((root / "web/data/cities.json").read_text())}
+        rows = json.loads((root / "web/data/cities.json").read_text())
+        cities = {label: city for city in rows for label in {city["name"], city.get("name_ru"), city.get("name_kk")} if label}
         from pipeline.core.hexgrid import HexGrid
         grid = HexGrid(**world["grid"])
         for name in ("Астана", "Алматы"):
@@ -117,7 +119,7 @@ class KazakhstanProjectionTest(unittest.TestCase):
         for flat in lake["rings"]:
             points = list(zip(flat[::2], flat[1::2]))
             segments.extend(zip(points, points[1:]))
-        cities = {city["name"]: city for city in json.loads((root / "web/data/cities.json").read_text())}
+        cities = {city.get("name_ru") or city["name"]: city for city in json.loads((root / "web/data/cities.json").read_text())}
         for name in ("Балхаш", "Приозёрск"):
             city = cities[name]
             self.assertEqual(world["water"][city["cell"]], 0, name)

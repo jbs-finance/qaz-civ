@@ -32,7 +32,8 @@ def build():
             continue
         places.append({
             "id": row["id"], "type": row["type"],
-            "name": row.get("name_ru") or row["name"], "name_osm": row["name"],
+            "name": row.get("name_kk") or row["name"], "name_osm": row["name"],
+            "name_ru": row.get("name_ru"), "name_kk": row.get("name_kk"), "name_en": row.get("name_en"),
             "x": round(x, 3), "y": round(y, 3), "cell": cell,
             "population": row.get("population"), "population_date": row.get("population_date"),
             "population_source": row.get("population_source"),
@@ -70,7 +71,8 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         ids.add(row["id"])
         if row.get("population") is not None and (not isinstance(row["population"], int) or row["population"] <= 0):
             problems.append(f"неверное население {row['id']}")
-    required = [{"балхаш"}, {"приозерск"}, {"саяк"}, {"коунрад", "конырат"}, {"восточный коунрад"}]
+    required = [{"балхаш", "балқаш"}, {"приозерск", "приозёрск"}, {"саяк", "саяқ"},
+                {"коунрад", "конырат", "қоңырат"}, {"восточный коунрад", "шығыс қоңырат"}]
     names = {p.get("name", "").casefold().replace("ё", "е") for p in rows}
     missing = sorted("/".join(options) for options in required if not options & names)
     if missing:

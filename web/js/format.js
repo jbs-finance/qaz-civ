@@ -1,3 +1,11 @@
+import { getLanguage, t } from "./i18n/ru.js";
+
+const locale = () => getLanguage() === "en" ? "en-US" : "ru-RU";
+const localizedDecimal = (value, maximumFractionDigits = 1) => Number(value).toLocaleString(locale(), {
+  minimumFractionDigits: 0,
+  maximumFractionDigits,
+});
+
 export function compact(n) {
   if (n == null || Number.isNaN(n)) return "–";
   const a = Math.abs(n);
@@ -10,20 +18,31 @@ export function compact(n) {
 
 export const money = (n) => (n == null ? "–" : "$" + compact(n));
 export const dollars = (n) => (n == null ? "–" : "$" + Math.round(n).toLocaleString("en-US"));
-export const int = (n) => (n == null ? "–" : Math.round(n).toLocaleString("en-US"));
-export const pct = (x, d = 1) => (x == null ? "–" : (x * 100).toFixed(d) + "%");
-export function tenge(n) {
+export const int = (n) => (n == null ? "–" : Math.round(n).toLocaleString(locale()));
+export const pct = (x, d = 1) => (x == null ? "–" : (x * 100).toLocaleString(locale(), {
+  minimumFractionDigits: d,
+  maximumFractionDigits: d,
+}) + "%");
+export function tenge(n, { full = false, perSquareMeter = false } = {}) {
   if (n == null) return "–";
+  const suffix = perSquareMeter ? t("currencyPerSquareMeter") : "";
+  if (full) return `₸${Math.round(n).toLocaleString(locale())}${suffix}`;
   const a = Math.abs(n);
-  const scaled = (divisor, suffix) => `${+(n / divisor).toFixed(a / divisor >= 100 ? 0 : a / divisor >= 10 ? 1 : 2)} ${suffix} ₸`;
-  if (a >= 1e12) return scaled(1e12, "трлн");
-  if (a >= 1e9) return scaled(1e9, "млрд");
-  if (a >= 1e6) return scaled(1e6, "млн");
-  if (a >= 1e3) return scaled(1e3, "тыс.");
-  return `${Math.round(n).toLocaleString("ru-RU")} ₸`;
+  const en = getLanguage() === "en";
+  const scaled = (divisor, suffixKey) => {
+    const scaledValue = n / divisor;
+    const digits = Math.abs(scaledValue) >= 100 ? 0 : 1;
+    return `₸${localizedDecimal(scaledValue, digits)}${en ? "" : " "}${t(suffixKey)}${suffix}`;
+  };
+  if (a >= 1e12) return scaled(1e12, "currencyTrillion");
+  if (a >= 1e9) return scaled(1e9, "currencyBillion");
+  if (a >= 1e6) return scaled(1e6, "currencyMillion");
+  if (a >= 1e3) return scaled(1e3, "currencyThousand");
+  return `₸${Math.round(n).toLocaleString(locale())}${suffix}`;
 }
 export const millionKzt = (n) => (n == null ? "–" : tenge(n * 1_000_000));
-export const millionKztFull = (n) => (n == null ? "–" : `${Number(n).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} млн ₸`);
+export const millionKztFull = (n) => (n == null ? "–" : tenge(n * 1_000_000, { full: true }));
+export const tengePerSquareMeter = (n) => tenge(n, { perSquareMeter: true });
 
 export function unitValue(unit, value, { full = false } = {}) {
   if (unit === "usd") return full ? dollars(value) : money(value);
@@ -35,7 +54,7 @@ export function unitPerPerson(unit, value, population, { full = false } = {}) {
   if (value == null || !population) return "–";
   if (unit === "million_kzt") {
     const perPerson = value * 1_000_000 / population;
-    return full ? `${Math.round(perPerson).toLocaleString("ru-RU")} ₸` : tenge(perPerson);
+    return tenge(perPerson, { full });
   }
   return unitValue(unit, value / population, { full });
 }
