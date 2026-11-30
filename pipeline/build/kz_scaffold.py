@@ -1,24 +1,22 @@
-"""Kazakhstan social, regional and lens files.
+"""Orchestrate Kazakhstan nation, district, lens and phase outputs.
 
-The files retain the upstream contracts.  MacroRadar is the only approved
-machine-readable regional source at this point; unavailable BNS, city and GRP
-data deliberately remain null instead of being estimated.
+City and region row construction lives in the upstream-shaped ``cities`` and
+``states`` modules.  This compatibility builder keeps the current KZ pipeline
+order until the country registry becomes the sole integration entry point.
 """
 
 import json
 import itertools
-import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from ..core.store import load_interim, load_interim_payload, save_interim, write_web
-from ..core.kz_regions import BY_KATO, short_region_name
-from .states import label_anchor, land_shares
+from ..core.kz_regions import BY_KATO
+from .states import KZ_OKED_INDUSTRIES, KZ_OKED_JOBS, KZ_YIELDS, build_kz_states
 from .kz_phase4 import build_phase4
 from ..core.hexgrid import HexGrid
 from ..core.geo import MapProjection
-from .cities import add_ranks, nearest_land
-from ..sources.kz_census2021 import DISTRICT_POPULATION_URL
+from .cities import build_kz_cities, kz_economy
 
 REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_osm_places", "kz_unesco",
             "kz_employment", "kz_census2021", "kz_bns_migration", "kz_bns_labor", "kz_bns_wages",
@@ -27,96 +25,8 @@ PRODUCES = ["_kz_scaffold", "cities.json", "states.json", "nation.json", "lenses
 
 
 
-YIELDS = [
-    {"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Еда", "color": "#7fbf3f", "unit": "workers", "description": "Занятые в секции A ОКЭД: сельское, лесное и рыбное хозяйство."},
-    {"key": "production", "icon": "y-production", "emoji": "⚙️", "label": "Производство", "color": "#c28b50", "unit": "workers", "description": "Занятые в секциях B, C, D, E и F ОКЭД: промышленность и строительство."},
-    {"key": "gold", "icon": "y-gold", "emoji": "●", "label": "ВРП", "color": "#d8bd4b", "unit": "million_kzt", "description": "Валовой региональный продукт в миллионах тенге."},
-    {"key": "science", "icon": "y-science", "emoji": "🔬", "label": "Наука", "color": "#58a7d8", "unit": "workers", "description": "Занятые в секциях M и P ОКЭД: профессиональная, научная и техническая деятельность, образование."},
-    {"key": "culture", "icon": "y-culture", "emoji": "🎭", "label": "Культура", "color": "#b276cc", "unit": "workers", "description": "Занятые в секции R ОКЭД: искусство, развлечения и отдых."},
-]
-
-# Direct P31 values returned by the source query.  P31 is optional only to
-# remain compatible with the cached response made before it was requested.
-SETTLEMENT_P31 = {"Q515", "Q2456318", "Q3957", "Q486972", "Q5084", "Q532"}
-REPUBLICAN_CITY_NAMES = {"Q1520": "Астана", "Q35493": "Алматы", "Q485324": "Шымкент"}
-_ADMIN_KATO = re.compile(r"^(?:\d{2}0{7}|\d{4}0{5})$")
-
-
 def _normal(value):
     return " ".join((value or "").casefold().replace("ё", "е").split())
-
-
-def _is_administrative_row(row, regional_names):
-    """Reject regions and districts without relying on a new Wikidata fetch."""
-    name = _normal(row.get("name"))
-    if name in regional_names or "область" in name or "район" in name or "администрац" in name:
-        return True
-    # A regional or district KATO with all subordinate positions zero is an
-    # administrative unit.  The three republican cities are real cities even
-    # though their top-level KATO can have that shape.
-    return row.get("id") not in REPUBLICAN_CITY_NAMES and bool(_ADMIN_KATO.fullmatch(str(row.get("kato") or "")))
-
-
-def _settlement_row(row):
-    """Use P31 when present; old cached rows have no P31 and use safeguards above."""
-    p31 = row.get("p31")
-    return not p31 or p31 in SETTLEMENT_P31
-
-
-def _display_name(row):
-    return row.get("name_kk") or REPUBLICAN_CITY_NAMES.get(row.get("id")) or row.get("official_name") or row.get("name")
-
-
-def _osm_names(row, projected_places, x, y):
-    """Nearest OSM settlement within 5 km, used only for missing language labels."""
-    nearest = min((((px - x) ** 2 + (py - y) ** 2, place)
-                   for px, py, place in projected_places), default=(float("inf"), None))
-    return nearest[1] if nearest[0] <= 25 else None
-
-
-def bns_city_populations(district_population):
-    """Official newest BNS city-administration totals keyed by their Russian base name."""
-    out = {}
-    for row in district_population.get("districts", []):
-        name = str(row.get("name") or "").strip()
-        if name.upper().endswith(" Г.А."):
-            out[_normal(name[:-5])] = row["population"]
-    return {"as_of": district_population.get("as_of"), "year": int(district_population["as_of"][:4]), "values": out}
-
-
-def _deduplicate_cities(cities, max_km=35.0):
-    """Remove same-name records at nearly the same point, after QID deduplication.
-
-    Wikidata currently has two items labelled Жезказган about 21 km apart. The
-    larger settlement record wins; exact QID duplicates were already collapsed
-    while selecting the newest dated statement.
-    """
-    kept = []
-    for city in sorted(cities, key=lambda c: (-c["population"], -c["year"], c["id"])):
-        name = _normal(city.get("name_ru") or city["name"])
-        duplicate = next((other for other in kept if _normal(other.get("name_ru") or other["name"]) == name
-                          and ((city["x"] - other["x"]) ** 2 + (city["y"] - other["y"]) ** 2) ** .5 <= max_km), None)
-        if duplicate is None:
-            kept.append(city)
-    return kept
-
-
-def econ():
-    return {"population": None, "employed": None, "yields": {y["key"]: None for y in YIELDS},
-            "yield_jobs": {y["key"]: None for y in YIELDS if y["unit"] == "workers"}, "jobs": {},
-            "median_income": None, "median_rent": None, "home_value": None, "unemployment": None,
-            "rent_burden": None, "gdp": None, "gdp_year": None, "growth": None, "growth_years": None}
-
-
-def latest(rows, code, words):
-    """Select a latest regional MacroRadar record by stable Russian title words."""
-    candidates = [r for r in rows if r["kato"] == code and all(w in (r.get("name") or "").lower() for w in words)]
-    return max(candidates, key=lambda r: str(r.get("as_of", "")), default=None)
-
-
-def metric(rows, code, *words):
-    r = latest(rows, code, tuple(w.lower() for w in words))
-    return (r["value"] if r else None), (r["series_id"] if r else None), (r.get("as_of") if r else None)
 
 
 def lens(values, lid, name, unit, fmt, scale, higher, description, source="kz_macroradar"):
@@ -189,137 +99,6 @@ def polygon_area_km2(rings, projection):
     return abs(signed)
 
 
-def _point(wkt):
-    """Read the simple Point(lon lat) representation emitted by Wikidata."""
-    try:
-        lon, lat = wkt.removeprefix("Point(").removesuffix(")").split()
-        return float(lon), float(lat)
-    except (AttributeError, TypeError, ValueError):
-        return None
-
-
-def regional_wikidata_population(rows, code, name):
-    """Newest same-method dated statement for the named first-level unit only.
-
-    A KATO prefix alone is not sufficient: it would also match every city in a
-    region.  Match the published regional label as well, and return null when
-    that unambiguous Wikidata statement does not exist.
-    """
-    candidates = []
-    for row in rows:
-        try:
-            population, year = int(float(row.get("population"))), int(str(row.get("date"))[:4])
-        except (TypeError, ValueError):
-            continue
-        kato = str(row.get("kato") or "")
-        if kato.startswith(code) and row.get("name") == name and population > 0:
-            candidates.append((year, population, row))
-    return max(candidates, default=(None, None, None))
-
-
-def cities_from_wikidata(world, rows, bns_cities=None, osm_places=()):
-    """One newest, dated statement per settlement; no reverse-geocoded estimates."""
-    # The SPARQL response also carries first-level units so their population can
-    # be a fallback for states.json.  Do not turn administrative units into city
-    # banners; the three republican cities are the exception.
-    regional_names = {_normal(meta[2]) for code, meta in BY_KATO.items() if code not in {"71", "75", "79"}}
-    newest = {}
-    for row in rows:
-        point = _point(row.get("coord"))
-        try:
-            population, year = int(float(row.get("population"))), int(str(row.get("date"))[:4])
-        except (TypeError, ValueError):
-            continue
-        # Q232 is Kazakhstan itself.  Requiring a published KATO or P131 keeps
-        # unrelated geographic entities out without inventing an affiliation.
-        if row.get("id") == "Q232" or _is_administrative_row(row, regional_names) or not _settlement_row(row) \
-                or not point or population < 10_000 or not (row.get("kato") or row.get("parent")) \
-                or not (row.get("stated_in") or row.get("reference_url")):  # SUPERPROMPT 5.2: Wikidata only with a cited source
-            continue
-        old = newest.get(row["id"])
-        if old is None or (year, population) > (old[0], old[1]):
-            newest[row["id"]] = (year, population, row, point)
-    proj, grid, owner = MapProjection(**world["projection"]), HexGrid(**world["grid"]), world["owner"]
-    projected_places = [(proj(p["lon"], p["lat"])[0], proj(p["lon"], p["lat"])[1], p)
-                        for p in osm_places if p.get("type") in {"city", "town"}]
-    out = []
-    for qid, (year, population, row, (lon, lat)) in newest.items():
-        x, y = proj(lon, lat); cell = grid.cell_at(x, y)
-        if cell < 0 or owner[cell] < 0:
-            cell = nearest_land(grid, owner, max(cell, 0), x, y, -1)
-        if cell < 0:
-            continue
-        state = owner[cell]
-        abbr = f"KZ-{world['states'][state]}"
-        osm = _osm_names(row, projected_places, x, y)
-        name_ru = row.get("name_ru") or row.get("official_name") or row.get("name")
-        name_kk = row.get("name_kk") or (osm or {}).get("name_kk") or (osm or {}).get("name")
-        name_en = row.get("name_en") or (osm or {}).get("name_en")
-        if name_kk and name_kk.endswith(" қаласы"):  # Wikidata kk label of a few cities carries the word «city»
-            name_kk = name_kk[: -len(" қаласы")]
-        name = name_kk or _display_name(row)
-        stated_in = row.get("stated_in")
-        reference_url = row.get("reference_url")
-        population_source = {"id": "kz_wikidata_cities", "item": qid, "as_of": str(year),
-                             "stated_in": stated_in,
-                             "stated_in_url": f"https://www.wikidata.org/wiki/{stated_in}" if stated_in else None,
-                             "reference_url": reference_url,
-                             "url": reference_url or (f"https://www.wikidata.org/wiki/{stated_in}" if stated_in else None)}
-        crosscheck = None
-        if bns_cities:
-            bns_population = bns_cities["values"].get(_normal(name_ru))
-            if bns_population is not None:
-                difference = abs(population - bns_population) / bns_population
-                use_bns = difference > .20
-                crosscheck = {"source": "kz_census2021", "as_of": bns_cities["as_of"],
-                              "population": bns_population, "difference": round(difference, 4), "used": use_bns}
-                if use_bns:
-                    population, year = bns_population, bns_cities["year"]
-                    population_source = {"id": "kz_census2021", "as_of": bns_cities["as_of"],
-                                         "url": DISTRICT_POPULATION_URL,
-                                         "reason": "Расхождение с датированным утверждением Wikidata больше 20 процентов."}
-        out.append({
-            "id": qid, "name": name, "full": name, "name_ru": name_ru, "name_kk": name_kk, "name_en": name_en,
-            "full_ru": name_ru, "full_kk": name_kk, "full_en": name_en,
-            "states": [abbr], "metro": False,
-            "capital": qid == "Q1520", "x": round(x, 1), "y": round(y, 1), "cell": cell,
-            **econ(), "population": population, "population_year": year, "year": year,
-            "counties": [], "footprint": [cell], "pop_series": None,
-            "source": population_source, "coordinate_source": {"id": "kz_wikidata_cities", "item": qid},
-            "population_crosscheck": crosscheck,
-        })
-    out = _deduplicate_cities(out)
-    out.sort(key=lambda city: (-city["population"], city["id"]))
-    add_ranks(out)
-    # Wikidata statements span many years. Population ranks are only meaningful
-    # within one dated slice, never across the entire mixed-vintage list. Other
-    # rank fields and the upstream peer-navigation shape remain unchanged.
-    by_year = defaultdict(list)
-    for city in out:
-        by_year[city["population_year"]].append(city)
-    for year, same_year in by_year.items():
-        ordered = sorted(same_year, key=lambda city: (-city["population"], city["id"]))
-        for rank, city in enumerate(ordered, 1):
-            city["ranks"]["population"] = rank
-            city["population_rank_scope"] = {"year": year, "count": len(ordered)}
-    return out
-
-
-OKED_JOBS = {
-    "A": "food",
-    "B-F": "production",
-    "M,P": "science",
-    "R": "culture",
-}
-
-OKED_INDUSTRIES = {
-    "A": "Секция A ОКЭД: сельское, лесное и рыбное хозяйство",
-    "B-F": "Секции B, C, D, E и F ОКЭД: промышленность и строительство",
-    "M,P": "Секции M и P ОКЭД: профессиональная, научная и техническая деятельность, образование",
-    "R": "Секция R ОКЭД: искусство, развлечения и отдых",
-}
-
-
 def county_land_shares(world, county_index):
     """WorldCover shares as 0..1 fractions, weighted by county sample hits."""
     samples, pct, cover = world.get("county_samples") or [], world.get("pct") or {}, world.get("cover") or []
@@ -343,7 +122,6 @@ def build():
     macro = load_interim("kz_macroradar")["rows"]
     bns_economy = load_interim_payload("kz_employment")
     economy = bns_economy.get("data", bns_economy)
-    grp = economy.get("grp", {})
     employment = economy.get("employment", {})
     census = load_interim("kz_census2021")
     migration = load_interim("kz_bns_migration")
@@ -355,89 +133,14 @@ def build():
     current_population = census["population"]
     wikidata_rows = load_interim("kz_wikidata_cities")["rows"]
     osm_places = load_interim("kz_osm_places")["places"]
-    # Titles in the current public catalog are intentionally matched by their
-    # semantic Russian words, not by volatile legacy geo ids.
-    states = []
-    for i, meta in enumerate(bounds["states"]):
-        code = meta["fips"]
-        population, pop_sid, pop_date = current_population["states"].get(code), "kz_census2021", current_population["as_of"]
-        wiki_year, wiki_population, wiki_row = regional_wikidata_population(wikidata_rows, code, meta["name"])
-        if population is None and wiki_population is not None:
-            population, pop_sid, pop_date = wiki_population, "kz_wikidata_cities", str(wiki_year)
-        employment_row = employment.get("regions", {}).get(code, {})
-        labor_row = labor["regions"][code]
-        employed, emp_sid, emp_date = labor_row["employed"], "kz_bns_labor", labor["as_of"]
-        unemployment, unemp_sid, unemp_date = labor_row["unemployment"], "kz_bns_labor", labor["as_of"]
-        salary, sal_sid, sal_date = wages["regions"][code]["average_monthly"], "kz_bns_wages", wages["as_of"]
-        doctors, doc_sid, doc_date = metric(macro, code, "врачей", "10")
-        support, sup_sid, sup_date = metric(macro, code, "support.region_coverage")
-        data = econ()
-        data.update({"population": round(population) if population is not None else None,
-                     "employed": round(employed) if employed is not None else None,
-                     "median_income": salary, "unemployment": unemployment,
-                     "support_coverage": round(support) if support is not None else None,
-                     "labor_force": labor_row["labor_force"], "unemployed": labor_row["unemployed"],
-                     "migration": {**migration["regions"][code], "as_of": migration["as_of"]},
-                     "higher_education_students": higher_education["regions"][code]["students"],
-                     "higher_education_as_of": higher_education["as_of"],
-                     "age": {**age["regions"][code], "as_of": age["as_of"]},
-                     "jobs": {}, "source_refs": {"population": [pop_sid, pop_date], "employed": [emp_sid, emp_date],
-                     "unemployment": [unemp_sid, unemp_date], "salary": [sal_sid, sal_date], "doctors": [doc_sid, doc_date],
-                     "support": [sup_sid, sup_date], "migration": ["kz_bns_migration", migration["as_of"]],
-                     "higher_education_students": ["kz_bns_higher_education", higher_education["as_of"]],
-                     "age": ["kz_bns_age", age["as_of"]]}})
-        data["population_as_of"] = pop_date
-        data["employment_as_of"] = emp_date
-        for yield_key in ("food", "production", "science", "culture"):
-            data["yields"][yield_key] = employment_row.get(yield_key)
-            data["yield_jobs"][yield_key] = employment_row.get(yield_key)
-        data["jobs"] = {oked: employment_row.get(yield_key) for oked, yield_key in OKED_JOBS.items()}
-        if code in grp:
-            data["gdp"] = grp[code]["value"]
-            data["gdp_year"] = int(grp[code]["period"][:4])
-            data["yields"]["gold"] = data["gdp"]
-        short = short_region_name(meta["name"])
-        canonical = BY_KATO[code]
-        states.append({"fips": code, "abbr": meta["abbr"], "name": short,
-                       "name_ru": canonical[2], "name_kk": canonical[3], "name_en": canonical[4], **data,
-                       "ranks": {y["key"]: None for y in YIELDS}, "label": label_anchor(grid, world["owner"], i, short),
-                       "land": land_shares(world, i), "energy": None})
-    cities = cities_from_wikidata(world, wikidata_rows,
-                                  bns_city_populations(census["district_population"]), osm_places)
-    housing_names = {
-        "Astana": "Астана", "Almaty": "Алматы", "Shymkent": "Шымкент", "Aktau": "Актау", "Aktobe": "Актобе",
-        "Atyrau": "Атырау", "Zhezkazgan": "Жезказган", "Kokshetau": "Кокшетау", "Karagandy": "Караганда",
-        "Konaev": "Конаев", "Kostanay": "Костанай", "Kyzylorda": "Кызылорда", "Uralsk": "Уральск",
-        "Ust-Kamenogorsk": "Усть-Каменогорск", "Pavlodar": "Павлодар", "Petropavlovsk": "Петропавловск",
-        "Semey": "Семей", "Taldykurgan": "Талдыкорган", "Taraz": "Тараз", "Turkistan": "Туркестан",
-    }
-    cities_by_name = {}
-    for city in cities:
-        for field in ("name", "name_ru", "name_kk", "name_en"):
-            if city.get(field):
-                cities_by_name[_normal(city[field])] = city
-    housing_by_state = {}
-    for source_name, row in housing["cities"].items():
-        city = cities_by_name.get(_normal(housing_names[source_name]))
-        if city is None:
-            raise ValueError(f"BNS housing city is absent from cities.json: {source_name}")
-        city.update({"home_value": row["new"], "housing_resale_m2": row["resale"], "median_rent": row["rent"],
-                     "housing_as_of": housing["as_of"], "housing_unit": housing["unit"]})
-        city.setdefault("source_refs", {})["housing"] = ["kz_bns_housing", housing["as_of"]]
-        owner = world["owner"][city["cell"]]
-        if owner < 0:
-            raise ValueError(f"BNS housing city is outside a Kazakhstan region: {city['name']}")
-        if owner in housing_by_state:
-            raise ValueError(f"BNS housing has more than one published city for region index {owner}")
-        housing_by_state[owner] = row["new"]
-        states[owner]["home_value"] = row["new"]
-        states[owner]["housing_level"] = "крупный город региона"
-        states[owner]["housing_as_of"] = housing["as_of"]
-        states[owner]["source_refs"]["housing"] = ["kz_bns_housing", housing["as_of"]]
-    for key in ("food", "production", "gold", "science", "culture"):
-        ordered = sorted((s for s in states if s["yields"][key] is not None), key=lambda s: -s["yields"][key])
-        for rank, state in enumerate(ordered, 1): state["ranks"][key] = rank
-    national = econ(); national["population"] = current_population["national"]
+    cities, housing_by_state = build_kz_cities(world, wikidata_rows, census, osm_places, housing)
+    states = build_kz_states(
+        world=world, bounds=bounds, macro=macro, economy=economy, census=census,
+        migration=migration, labor=labor, wages=wages, housing=housing,
+        higher_education=higher_education, age=age, wikidata_rows=wikidata_rows,
+        housing_by_state=housing_by_state,
+    )
+    national = kz_economy(); national["population"] = current_population["national"]
     national.update({**labor["national"], "median_income": wages["national"]["average_monthly"],
                      "home_value": housing["national"]["new"], "median_rent": housing["national"]["rent"],
                      "housing_resale_m2": housing["national"]["resale"], "housing_as_of": housing["as_of"],
@@ -451,17 +154,16 @@ def build():
     for yield_key in ("food", "production", "science", "culture"):
         national["yields"][yield_key] = national_employment.get(yield_key)
         national["yield_jobs"][yield_key] = national_employment.get(yield_key)
-    national["jobs"] = {oked: national_employment.get(yield_key) for oked, yield_key in OKED_JOBS.items()}
+    national["jobs"] = {oked: national_employment.get(yield_key) for oked, yield_key in KZ_OKED_JOBS.items()}
     national["gdp"] = sum(s["gdp"] or 0 for s in states) or None
     national["gdp_year"] = max((s["gdp_year"] for s in states if s["gdp_year"]), default=None)
     national["yields"]["gold"] = national["gdp"]
     # MacroRadar remains preferred for regional totals.  It currently has no
     # complete approved population series, so a city sum is not promoted to a
     # national estimate.
-    write_web("cities.json", cities); write_web("states.json", states)
     write_web("nation.json", {"vintage": "БНС: население на 1 октября 2026 года, занятость за III квартал 2026 года", "year": 2026,
-                               "gdp_vintage": economy.get("grp_vintage"), "nation": national, "yields": YIELDS,
-                               "industries": OKED_INDUSTRIES,
+                               "gdp_vintage": economy.get("grp_vintage"), "nation": national, "yields": KZ_YIELDS,
+                               "industries": KZ_OKED_INDUSTRIES,
                                "notes": ["Население регионов: БНС на 1 октября 2026 года. Занятость: БНС, III квартал 2026 года. ВРП опубликован только для регионов: Gold городов остаётся null."]})
 
     district_population = match_district_population(bounds["counties"], census["district_population"])

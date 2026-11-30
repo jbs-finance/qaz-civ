@@ -18,10 +18,12 @@ import math
 from collections import deque
 
 from ..core.hexgrid import HexGrid
+from ..core.kz_regions import BY_KATO, short_region_name
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
 from .growth import Growth
 from .yields import YIELDS, economy, gdp_profile
+from .cities import KZ_YIELD_KEYS, kz_economy, regional_wikidata_population
 
 REQUIRES = ["_world", "census_boundaries", "acs_1yr", "bea_gdp", "pep_population", "resources.json"]
 PRODUCES = ["states.json"]
@@ -149,6 +151,128 @@ def energy_by_state() -> dict[str, dict] | None:
         out[abbr] = {"unit": "MW", "total": sum(by_type.values()), "by_type": by_type,
                      "sites": sites.get(abbr, dict.fromkeys(mw_types, 0)), "note": ENERGY_NOTE}
     return out
+
+
+KZ_YIELDS = [
+    {"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Еда", "color": "#7fbf3f",
+     "unit": "workers", "description": "Занятые в секции A ОКЭД: сельское, лесное и рыбное хозяйство."},
+    {"key": "production", "icon": "y-production", "emoji": "⚙️", "label": "Производство",
+     "color": "#c28b50", "unit": "workers",
+     "description": "Занятые в секциях B, C, D, E и F ОКЭД: промышленность и строительство."},
+    {"key": "gold", "icon": "y-gold", "emoji": "●", "label": "ВРП", "color": "#d8bd4b",
+     "unit": "million_kzt", "description": "Валовой региональный продукт в миллионах тенге."},
+    {"key": "science", "icon": "y-science", "emoji": "🔬", "label": "Наука", "color": "#58a7d8",
+     "unit": "workers",
+     "description": "Занятые в секциях M и P ОКЭД: профессиональная, научная и техническая деятельность, образование."},
+    {"key": "culture", "icon": "y-culture", "emoji": "🎭", "label": "Культура", "color": "#b276cc",
+     "unit": "workers", "description": "Занятые в секции R ОКЭД: искусство, развлечения и отдых."},
+]
+
+KZ_OKED_JOBS = {"A": "food", "B-F": "production", "M,P": "science", "R": "culture"}
+KZ_OKED_INDUSTRIES = {
+    "A": "Секция A ОКЭД: сельское, лесное и рыбное хозяйство",
+    "B-F": "Секции B, C, D, E и F ОКЭД: промышленность и строительство",
+    "M,P": "Секции M и P ОКЭД: профессиональная, научная и техническая деятельность, образование",
+    "R": "Секция R ОКЭД: искусство, развлечения и отдых",
+}
+
+
+def _latest_kz(rows, code, words):
+    candidates = [
+        row for row in rows
+        if row["kato"] == code and all(word in (row.get("name") or "").lower() for word in words)
+    ]
+    return max(candidates, key=lambda row: str(row.get("as_of", "")), default=None)
+
+
+def _kz_metric(rows, code, *words):
+    row = _latest_kz(rows, code, tuple(word.lower() for word in words))
+    return (
+        row["value"] if row else None,
+        row["series_id"] if row else None,
+        row.get("as_of") if row else None,
+    )
+
+
+def build_kz_states(*, world, bounds, macro, economy, census, migration, labor, wages,
+                    housing, higher_education, age, wikidata_rows, housing_by_state):
+    """Write the 20 KZ region rows using region-granularity values only."""
+    grid = HexGrid(**world["grid"])
+    grp = economy.get("grp", {})
+    employment = economy.get("employment", {})
+    current_population = census["population"]
+    states = []
+    for index, meta in enumerate(bounds["states"]):
+        code = meta["fips"]
+        population = current_population["states"].get(code)
+        population_source, population_as_of = "kz_census2021", current_population["as_of"]
+        wiki_year, wiki_population, _ = regional_wikidata_population(wikidata_rows, code, meta["name"])
+        if population is None and wiki_population is not None:
+            population, population_source, population_as_of = wiki_population, "kz_wikidata_cities", str(wiki_year)
+        employment_row = employment.get("regions", {}).get(code, {})
+        labor_row = labor["regions"][code]
+        doctors, doctors_series, doctors_as_of = _kz_metric(macro, code, "врачей", "10")
+        support, support_series, support_as_of = _kz_metric(macro, code, "support.region_coverage")
+        data = kz_economy()
+        data.update({
+            "population": round(population) if population is not None else None,
+            "employed": round(labor_row["employed"]) if labor_row["employed"] is not None else None,
+            "median_income": wages["regions"][code]["average_monthly"],
+            "unemployment": labor_row["unemployment"],
+            "support_coverage": round(support) if support is not None else None,
+            "labor_force": labor_row["labor_force"],
+            "unemployed": labor_row["unemployed"],
+            "migration": {**migration["regions"][code], "as_of": migration["as_of"]},
+            "higher_education_students": higher_education["regions"][code]["students"],
+            "higher_education_as_of": higher_education["as_of"],
+            "age": {**age["regions"][code], "as_of": age["as_of"]},
+            "source_refs": {
+                "population": [population_source, population_as_of],
+                "employed": ["kz_bns_labor", labor["as_of"]],
+                "unemployment": ["kz_bns_labor", labor["as_of"]],
+                "salary": ["kz_bns_wages", wages["as_of"]],
+                "doctors": [doctors_series, doctors_as_of],
+                "support": [support_series, support_as_of],
+                "migration": ["kz_bns_migration", migration["as_of"]],
+                "higher_education_students": ["kz_bns_higher_education", higher_education["as_of"]],
+                "age": ["kz_bns_age", age["as_of"]],
+            },
+        })
+        data["population_as_of"] = population_as_of
+        data["employment_as_of"] = labor["as_of"]
+        for yield_key in ("food", "production", "science", "culture"):
+            data["yields"][yield_key] = employment_row.get(yield_key)
+            data["yield_jobs"][yield_key] = employment_row.get(yield_key)
+        data["jobs"] = {oked: employment_row.get(yield_key) for oked, yield_key in KZ_OKED_JOBS.items()}
+        if code in grp:
+            data["gdp"] = grp[code]["value"]
+            data["gdp_year"] = int(grp[code]["period"][:4])
+            data["yields"]["gold"] = data["gdp"]
+        short = short_region_name(meta["name"])
+        canonical = BY_KATO[code]
+        states.append({
+            "fips": code, "abbr": meta["abbr"], "name": short,
+            "name_ru": canonical[2], "name_kk": canonical[3], "name_en": canonical[4],
+            **data,
+            "ranks": {key: None for key in KZ_YIELD_KEYS},
+            "label": label_anchor(grid, world["owner"], index, short),
+            "land": land_shares(world, index), "energy": None,
+        })
+
+    for state_index, value in housing_by_state.items():
+        state = states[state_index]
+        state["home_value"] = value
+        state["housing_level"] = "крупный город региона"
+        state["housing_as_of"] = housing["as_of"]
+        state["source_refs"]["housing"] = ["kz_bns_housing", housing["as_of"]]
+
+    for key in KZ_YIELD_KEYS:
+        ordered = sorted((state for state in states if state["yields"][key] is not None),
+                         key=lambda state: -state["yields"][key])
+        for rank, state in enumerate(ordered, 1):
+            state["ranks"][key] = rank
+    write_web("states.json", states)
+    return states
 
 
 def build() -> None:
