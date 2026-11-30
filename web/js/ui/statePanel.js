@@ -41,7 +41,7 @@ export function openStatePanel(idx, ctx) {
     headExtra: hasEcon ? popLine(st, growthSpan(st, n)) : "",
     sections: [
       st.yields && { title: t("stateYields"), html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>` },
-      hasEcon && { title: t("stateLiving"), html: amenities(st) + gdpRow(st, nation) },
+      hasEcon && { title: t("stateLiving"), html: amenities(st, n) + gdpRow(st, nation) },
       st.support_coverage != null && { title: t("stateSupport"), html: `<p>${tf("stateSupportValue", { value: st.support_coverage })}</p>` },
       st.jobs && { title: t("stateIndustries"), html: industries(st, nation, 8) },
       { title: t("stateCities"), html: cityRows },

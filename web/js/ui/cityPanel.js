@@ -38,7 +38,7 @@ export function openCityPanel(city, ctx) {
     headExtra: popLine(city, growth),
     sections: [
       { title: t("cityYields"), html: `<div class="yield-grid">${yieldGrid(nation, city.yields)}</div>` },
-      region && { title: t("cityRegionalContext"), html: `<p class="muted">${t("cityRegionalContextNote")}</p>${amenities(region)}${gdpRow(region, nation)}` },
+      region && { title: t("cityRegionalContext"), html: `<p class="muted">${t("cityRegionalContextNote")}</p>${amenities(region, n)}${gdpRow(region, nation)}` },
       { title: t("cityIndustries"), html: industries(city, nation) },
     ],
     foot: `${t("stateSource")}: ${source}.`,

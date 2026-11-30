@@ -77,13 +77,36 @@ class UiAcceptanceTests(unittest.TestCase):
     def test_unicode_search_and_tenge_formatters(self):
         script = r"""
           import { normalizeSearch } from './web/js/app/search.js';
-          import { millionKzt, unitPerPerson, yieldValue } from './web/js/format.js';
+          import { millionKzt, tenge, tengePerSquareMeter, unitPerPerson, yieldValue } from './web/js/format.js';
           const cases = [['Алматы', 'алматы'], ['АҚМӨЛА', 'ақмөла'], ['Семёновка', 'семеновка'], ['Жетісу', 'жетісу']];
           for (const [input, expected] of cases) if (normalizeSearch(input) !== expected) throw new Error(`${input}: ${normalizeSearch(input)}`);
           if (millionKzt(2626326.7).includes('$')) throw new Error('million_kzt rendered as dollars');
-          if (!millionKzt(2626326.7).includes('трлн ₸')) throw new Error('million_kzt scale missing');
+          if (millionKzt(5322132) !== '₸5,3 трлн') throw new Error(`RU trillion format: ${millionKzt(5322132)}`);
+          if (tenge(401000) !== '₸401 тыс.') throw new Error(`RU thousand format: ${tenge(401000)}`);
+          if (tengePerSquareMeter(475000) !== '₸475 тыс. за м²') throw new Error(`RU square metre format: ${tengePerSquareMeter(475000)}`);
           if (!unitPerPerson('million_kzt', 2, 4).includes('₸')) throw new Error('per-person tenge missing');
           if (yieldValue({unit: 'million_kzt'}, 2).includes('$')) throw new Error('yield rendered as dollars');
+        """
+        subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
+
+    def test_region_and_city_cards_follow_kazakhstan_contract(self):
+        info = (ROOT / "web/js/ui/infoPanel.js").read_text()
+        state = (ROOT / "web/js/ui/statePanel.js").read_text()
+        city = (ROOT / "web/js/ui/cityPanel.js").read_text()
+        css = (ROOT / "web/css/style.css").read_text()
+        self.assertIn('grid-template-columns: repeat(5, 1fr)', css)
+        self.assertIn('t("countryShort")', info)
+        self.assertIn('amenities(st, n)', state)
+        self.assertIn('amenities(region, n)', city)
+        self.assertIn('industryGroupBF', info)
+        self.assertIn('font-variant-caps: all-small-caps', css)
+
+        script = r"""
+          import { setLanguage } from './web/js/i18n/ru.js';
+          import { millionKzt, tengePerSquareMeter } from './web/js/format.js';
+          setLanguage('en');
+          if (millionKzt(5322132) !== '₸5.3T') throw new Error(`EN trillion format: ${millionKzt(5322132)}`);
+          if (tengePerSquareMeter(475000) !== '₸475K/m²') throw new Error(`EN square metre format: ${tengePerSquareMeter(475000)}`);
         """
         subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
 
