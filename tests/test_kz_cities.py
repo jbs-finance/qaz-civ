@@ -32,7 +32,7 @@ class KazakhstanCitiesTest(unittest.TestCase):
             {"id": "Qregion", "name": "Талды-Курганская область", "coord": "Point(1 1)", "population": "100000", "date": "2024-01-01", "parent": "Q232"},
             {"id": "Qdistrict", "name": "Безымянный", "coord": "Point(1 1)", "population": "100000", "date": "2024-01-01", "kato": "231000000", "parent": "Q23"},
             {"id": "Qriver", "name": "Река", "coord": "Point(1 1)", "population": "100000", "date": "2024-01-01", "kato": "231010000", "parent": "Q23", "p31": "Q4022"},
-            {"id": "Qcity", "name": "Город", "coord": "Point(1 1)", "population": "100000", "date": "2024-01-01", "kato": "231010000", "parent": "Q23"},
+            {"id": "Qcity", "name": "Город", "coord": "Point(1 1)", "population": "100000", "date": "2024-01-01", "kato": "231010000", "parent": "Q23", "stated_in": "Q8075"},
         ]
         with patch("pipeline.build.kz_scaffold.MapProjection", return_value=lambda lon, lat: (25, 25)):
             cities = cities_from_wikidata(world, rows)
@@ -42,8 +42,8 @@ class KazakhstanCitiesTest(unittest.TestCase):
         world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
                  "owner": [0] * 9, "states": ["75"]}
         rows = [
-            {"id": "Q35493", "name": "Алма-Ата", "coord": "Point(1 1)", "population": "2200000", "date": "2024-01-01", "parent": "Q232", "p31": "Q2456318"},
-            {"id": "Qcity", "name": "Старая метка", "official_name": "Официальное имя", "coord": "Point(2 2)", "population": "100000", "date": "2024-01-01", "parent": "Q23", "p31": "Q515"},
+            {"id": "Q35493", "name": "Алма-Ата", "coord": "Point(1 1)", "population": "2200000", "date": "2024-01-01", "parent": "Q232", "p31": "Q2456318", "stated_in": "Q8075"},
+            {"id": "Qcity", "name": "Старая метка", "official_name": "Официальное имя", "coord": "Point(2 2)", "population": "100000", "date": "2024-01-01", "parent": "Q23", "p31": "Q515", "stated_in": "Q8075"},
         ]
         with patch("pipeline.build.kz_scaffold.MapProjection", return_value=lambda lon, lat: (25, 25)):
             cities = cities_from_wikidata(world, rows)
@@ -57,3 +57,11 @@ class KazakhstanCitiesTest(unittest.TestCase):
         ]
         year, population, row = regional_wikidata_population(rows, "23", "Атырауская область")
         self.assertEqual((year, population, row["name"]), (2024, 700000, "Атырауская область"))
+
+
+class ShortRegionNameTest(unittest.TestCase):
+    def test_drops_oblast_word(self):
+        from pipeline.core.kz_regions import short_region_name
+        self.assertEqual(short_region_name("Акмолинская область"), "Акмолинская")
+        self.assertEqual(short_region_name("Область Ұлытау"), "Ұлытау")
+        self.assertEqual(short_region_name("Астана"), "Астана")

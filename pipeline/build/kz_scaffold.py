@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 from ..core.store import load_interim, load_interim_payload, save_interim, write_web
-from ..core.kz_regions import BY_KATO
+from ..core.kz_regions import BY_KATO, short_region_name
 from .states import label_anchor, land_shares
 from .kz_phase4 import build_phase4
 from ..core.hexgrid import HexGrid
@@ -19,6 +19,8 @@ from .cities import add_ranks, nearest_land, free_cell
 
 REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_unesco"]
 PRODUCES = ["_kz_scaffold", "cities.json", "states.json", "nation.json", "lenses.json", "counties.json", "resources.json"]
+
+
 
 YIELDS = [
     {"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Еда", "color": "#7fbf3f", "unit": "workers", "description": "Нет данных в фазе 1."},
@@ -43,7 +45,7 @@ def _normal(value):
 def _is_administrative_row(row, regional_names):
     """Reject regions and districts without relying on a new Wikidata fetch."""
     name = _normal(row.get("name"))
-    if name in regional_names or "область" in name or "район" in name:
+    if name in regional_names or "область" in name or "район" in name or "администрац" in name:
         return True
     # A regional or district KATO with all subordinate positions zero is an
     # administrative unit.  The three republican cities are real cities even
@@ -137,7 +139,8 @@ def cities_from_wikidata(world, rows):
         # Q232 is Kazakhstan itself.  Requiring a published KATO or P131 keeps
         # unrelated geographic entities out without inventing an affiliation.
         if row.get("id") == "Q232" or _is_administrative_row(row, regional_names) or not _settlement_row(row) \
-                or not point or population < 10_000 or not (row.get("kato") or row.get("parent")):
+                or not point or population < 10_000 or not (row.get("kato") or row.get("parent")) \
+                or not (row.get("stated_in") or row.get("reference_url")):  # SUPERPROMPT 5.2: Wikidata only with a cited source
             continue
         old = newest.get(row["id"])
         if old is None or (year, population) > (old[0], old[1]):
@@ -197,8 +200,9 @@ def build():
                      "jobs": {}, "source_refs": {"population": [pop_sid, pop_date], "employed": [emp_sid, emp_date],
                      "unemployment": [unemp_sid, unemp_date], "salary": [sal_sid, sal_date], "doctors": [doc_sid, doc_date],
                      "support": [sup_sid, sup_date]}})
-        states.append({"fips": code, "abbr": meta["abbr"], "name": meta["name"], **data,
-                       "ranks": {y["key"]: None for y in YIELDS}, "label": label_anchor(grid, world["owner"], i, meta["name"]),
+        short = short_region_name(meta["name"])
+        states.append({"fips": code, "abbr": meta["abbr"], "name": short, **data,
+                       "ranks": {y["key"]: None for y in YIELDS}, "label": label_anchor(grid, world["owner"], i, short),
                        "land": land_shares(world, i), "energy": None})
     for key in ("population", "employed"):
         ordered = sorted((s for s in states if s[key] is not None), key=lambda s: -s[key])
