@@ -9,15 +9,16 @@ URL = "https://stat.gov.kz/api/iblock/element/514504/file/en/"
 
 def wages_workbook(path):
     rows = workbook_rows(path).get("7.", [])
+    national = {"average_monthly": number((rows[4] if len(rows) > 4 else {}).get(1), integer=True)}
     result = {}
     for row in rows[5:25]:
         code = region_code(row.get(0))
         if code:
             result[code] = {"average_monthly": number(row.get(1), integer=True)}
     require_regions(result, "wages workbook")
-    if any(row["average_monthly"] is None for row in result.values()):
+    if national["average_monthly"] is None or any(row["average_monthly"] is None for row in result.values()):
         raise ValueError("wages workbook: suppressed regional wage")
-    return {"period": "2026-Q2", "as_of": "2026-Q2", "regions": result}
+    return {"period": "2026-Q2", "as_of": "2026-Q2", "national": national, "regions": result}
 
 
 class KazakhstanBnsWages(Source):

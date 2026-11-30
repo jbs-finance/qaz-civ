@@ -436,11 +436,14 @@ def build():
         ordered = sorted((s for s in states if s["yields"][key] is not None), key=lambda s: -s["yields"][key])
         for rank, state in enumerate(ordered, 1): state["ranks"][key] = rank
     national = econ(); national["population"] = current_population["national"]
-    national.update({"labor_force": sum(row["labor_force"] for row in labor["regions"].values()),
-                     "unemployed": sum(row["unemployed"] for row in labor["regions"].values()),
-                     "unemployment": round(sum(row["unemployed"] for row in labor["regions"].values()) /
-                                           sum(row["labor_force"] for row in labor["regions"].values()), 6),
-                     "higher_education_students": higher_education["national"]})
+    national.update({**labor["national"], "median_income": wages["national"]["average_monthly"],
+                     "home_value": housing["national"]["new"], "median_rent": housing["national"]["rent"],
+                     "housing_resale_m2": housing["national"]["resale"], "housing_as_of": housing["as_of"],
+                     "housing_unit": housing["unit"], "higher_education_students": higher_education["national"],
+                     "source_refs": {"employed": ["kz_bns_labor", labor["as_of"]],
+                                     "unemployment": ["kz_bns_labor", labor["as_of"]],
+                                     "salary": ["kz_bns_wages", wages["as_of"]],
+                                     "housing": ["kz_bns_housing", housing["as_of"]]}})
     national_employment = employment.get("national", {})
     national["employed"] = national_employment.get("total")
     for yield_key in ("food", "production", "science", "culture"):

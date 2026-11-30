@@ -926,7 +926,7 @@ same area share as `pct.crop`; dominant `cover` is not required. City-banner col
 hex radii. A city within 40 km of a more populous city is hidden below scale 0.96, uses the compact plate through
 scale 2.8, and then uses the normal plate.
 
-states.json follows world.states order and contains identifiers, population, available MacroRadar measures, yields, jobs, ranks, land and label. GRP uses million_kzt, never usd. nation.json has vintage, year, nation, yields, industries. lenses.json has groups and per hex values or null, metadata, source and optional caveat. Categorical lenses use integer category indices.
+states.json follows world.states order and contains identifiers, population, available MacroRadar measures, yields, jobs, ranks, land and label. GRP uses million_kzt, never usd. nation.json has vintage, year, nation, yields, industries. For Kazakhstan, `nation.source_refs` cites the BNS publication and its own period for employment/unemployment, salary and housing; national values come from the publication's `Republic of Kazakhstan` row, never a regional aggregate. lenses.json has groups and per hex values or null, metadata, source and optional caveat. Categorical lenses use integer category indices.
 
 The Kazakhstan `housing_new_m2` lens uses the 20 BNS rows for major cities. Each published city value is repeated over the land hexes of its owning region so the lens has regional map coverage. Its description must begin with the level marker `Уровень: крупный город региона` and state that the value is neither the price of the whole region nor land value. The corresponding state row carries `home_value`, `housing_level`, `housing_as_of` and a `source_refs.housing` citation. No city value is inferred or averaged.
 

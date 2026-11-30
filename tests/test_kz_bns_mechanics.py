@@ -40,28 +40,31 @@ class BnsParserContractsTest(unittest.TestCase):
             self.assertEqual(values["arrivals"] - values["departures"], values["net"])
 
     def test_labor_force_identity_and_period(self):
-        rows = [{}] * 6 + [{0: name, 1: 1000, 3: 950, 6: 50, 7: 5}
+        rows = [{}] * 5 + [{0: "Republic of Kazakhstan", 1: 20000, 3: 19000, 6: 1000, 7: 5}] + [{0: name, 1: 1000, 3: 950, 6: 50, 7: 5}
                               for name in REGION_NAMES]
         with patch.object(kz_bns_labor, "workbook_rows", return_value={"7.1": rows}):
             doc = kz_bns_labor.labor_workbook(Path("fixture.xlsx"))
         self.assertEqual(doc["period"], "2026-Q3")
         self.assertTrue(all(row["labor_force"] == row["employed"] + row["unemployed"]
                             for row in doc["regions"].values()))
+        self.assertEqual(doc["national"], {"labor_force": 20000, "employed": 19000, "unemployed": 1000, "unemployment": .05})
 
     def test_wages_have_independent_second_quarter_date(self):
-        rows = [{}] * 5 + [{0: name, 1: 400000} for name in REGION_NAMES]
+        rows = [{}] * 4 + [{0: "Republic of Kazakhstan", 1: 500000}] + [{0: name, 1: 400000} for name in REGION_NAMES]
         with patch.object(kz_bns_wages, "workbook_rows", return_value={"7.": rows}):
             doc = kz_bns_wages.wages_workbook(Path("fixture.xlsx"))
         self.assertEqual((doc["period"], doc["as_of"]), ("2026-Q2", "2026-Q2"))
         self.assertEqual(len(doc["regions"]), 20)
+        self.assertEqual(doc["national"]["average_monthly"], 500000)
 
     def test_housing_is_twenty_city_price_per_square_metre(self):
-        rows = [{}] * 4 + [{0: f"City {index}", 1: 500000, 2: 450000, 3: 3500}
+        rows = [{}] * 3 + [{0: "Republic of Kazakhstan", 1: 600000, 2: 550000, 3: 4000}] + [{0: f"City {index}", 1: 500000, 2: 450000, 3: 3500}
                               for index in range(20)]
         with patch.object(kz_bns_housing, "workbook_rows", return_value={"2": rows}):
             doc = kz_bns_housing.housing_workbook(Path("fixture.xlsx"))
         self.assertEqual(doc["unit"], "тенге за м²")
         self.assertEqual(len(doc["cities"]), 20)
+        self.assertEqual(doc["national"], {"new": 600000, "resale": 550000, "rent": 4000})
 
     def test_higher_education_regions_sum_to_country(self):
         regional = [{0: name, 1: index + 1} for index, name in enumerate(REGION_NAMES)]
@@ -88,6 +91,7 @@ class BuiltMechanicsContractsTest(unittest.TestCase):
     def setUpClass(cls):
         root = Path(__file__).parents[1] / "web" / "data"
         cls.states = json.loads((root / "states.json").read_text())
+        cls.nation = json.loads((root / "nation.json").read_text())["nation"]
         cls.lenses = json.loads((root / "lenses.json").read_text())["lenses"]
         cls.sources = json.loads((root / "sources.json").read_text())
 
@@ -113,6 +117,18 @@ class BuiltMechanicsContractsTest(unittest.TestCase):
         world = json.loads(Path("web/data/world.json").read_text())
         self.assertEqual(sum(value is not None for value in by_id["housing_new_m2"]["values"]),
                          sum(owner >= 0 for owner in world["owner"]))
+
+    def test_national_card_metrics_use_published_bns_national_rows(self):
+        self.assertEqual(self.nation["unemployment"], .045)
+        self.assertEqual(self.nation["median_income"], 486388)
+        self.assertEqual(self.nation["home_value"], 629463)
+        self.assertEqual(self.nation["median_rent"], 5451)
+        self.assertEqual(self.nation["source_refs"], {
+            "employed": ["kz_bns_labor", "2026-Q3"],
+            "unemployment": ["kz_bns_labor", "2026-Q3"],
+            "salary": ["kz_bns_wages", "2026-Q2"],
+            "housing": ["kz_bns_housing", "2026-10"],
+        })
 
     def test_catalog_has_download_provenance_for_each_bns_source(self):
         sources = {item["id"]: item for item in self.sources}
