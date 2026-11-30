@@ -62,8 +62,38 @@ def build():
 def check(web_dir: Path):
     path = Path(web_dir) / "military.json"
     if not path.exists(): return [("NOTE", "military.json не построен")]
-    doc = json.loads(path.read_text()); bad = []
+    try:
+        doc = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        return [("FAIL", f"military.json не читается: {exc}")]
+    if not isinstance(doc, dict):
+        return [("FAIL", "military.json: верхний уровень должен быть объектом")]
+    bad = []
+    required = {"version", "vintage", "sources", "rule", "rules", "caveats", "components",
+                "installations", "ranges", "states", "national", "cities"}
+    if required - set(doc): bad.append(f"нет полей {sorted(required - set(doc))}")
+    if doc.get("version") != 1: bad.append("version должен быть 1")
+    if doc.get("sources") != ["kz_osm_landuse"]: bad.append("источник должен быть kz_osm_landuse")
+    if not isinstance(doc.get("vintage"), dict) or not doc["vintage"].get("landuse"): bad.append("vintage.landuse пуст")
+    if doc.get("states") != {} or doc.get("national") != {} or doc.get("cities") != {}:
+        bad.append("несуществующая статистика не должна заполнять states, national или cities")
+    if doc.get("components") != [{"id": "other", "name": "Публичная территория OSM", "codes": []}]:
+        bad.append("components должен описывать только нейтральную публичную территорию OSM")
+    rows = doc.get("installations", []) if isinstance(doc.get("installations"), list) else []
+    ids = [row.get("id") for row in rows if isinstance(row, dict)]
+    if len(ids) != len(rows) or len(ids) != len(set(ids)): bad.append("id территорий должны быть уникальны")
     for row in doc.get("installations", []):
-        if not isinstance(row.get("area_km2"), (int, float)) or row["area_km2"] < MIN_AREA_KM2 or not row.get("cells"):
-            bad.append(row.get("id"))
-    return [("FAIL", f"неверные территории: {bad[:5]}")] if bad else [("PASS", f"military.json: {len(doc.get('installations', []))} публичных контуров OSM")]
+        if not isinstance(row, dict):
+            bad.append("запись территории не объект")
+            continue
+        if (not isinstance(row.get("area_km2"), (int, float)) or row["area_km2"] < MIN_AREA_KM2
+                or not row.get("cells")):
+            bad.append(str(row.get("id")))
+            continue
+        if row.get("status") is not None or row.get("joint") is not False or row.get("curated") is not False or row.get("component") != "other":
+            bad.append(f"{row.get('id')}: приписана отсутствующая характеристика")
+        if row.get("id") == "osm-relation-6725906": bad.append("Байконур должен оставаться только в wonders.json")
+    ranges = doc.get("ranges")
+    if not isinstance(ranges, list) or {row.get("installation") for row in ranges if isinstance(row, dict)} != set(ids):
+        bad.append("ranges должны один в один ссылаться на отобранные территории")
+    return [("FAIL", f"military.json: {message}") for message in bad[:10]] if bad else [("PASS", f"military.json: {len(rows)} публичных контуров OSM, provenance заполнен")]
