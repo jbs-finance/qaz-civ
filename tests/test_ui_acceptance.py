@@ -19,6 +19,25 @@ class UiAcceptanceTests(unittest.TestCase):
         for key in ("mapRoads", "mapRail", "mapHubs", "mapWonders", "phase4NoResources"):
             self.assertRegex(ru, rf"\b{key}:\s*\"")
 
+    def test_almanac_lists_file_provenance_and_explicit_absences(self):
+        pedia = (ROOT / "web/js/ui/pedia.js").read_text()
+        layers = (ROOT / "web/js/ext/layers/index.js").read_text()
+        for field in ("f.url", "f.retrieved", "f.sha256", "f.bytes"):
+            self.assertIn(field, pedia)
+        for subject in ("trade", "military", "disasters", "resources"):
+            self.assertRegex(layers, rf'id: "{subject}".*disabled: true')
+
+    def test_negative_share_zoom_is_rejected(self):
+        script = r"""
+          import { parseHash } from './web/js/app/urlstate.js';
+          if (parseHash('#at=1,2,-1').at !== null) throw new Error('negative zoom accepted');
+          if (parseHash('#at=1,2,0').at?.[2] !== 0) throw new Error('zero zoom rejected');
+        """
+        subprocess.run(
+            ["node", "--no-warnings", "--input-type=module", "-e", script],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+        )
+
     def test_russian_dictionary_has_no_dash_characters(self):
         ru = (ROOT / "web/js/i18n/ru.js").read_text()
         self.assertIsNone(re.search("[—–−]", ru))
