@@ -51,6 +51,7 @@ const TIER_AREA = 250000; // ...and one per this many square px of screen, so a 
 const GAP_X = 5, GAP_Y = 4; // collision margin on each side, so placed plates stay 10px / 8px apart
 const EDGE = 8; // plates of on-screen cities stay this far inside the screen edges
 const FOCUS_FADE = 0.35; // alpha of the other banners while state.bannerFocus is set
+export const BANNER_YIELDS_MIN_SCALE = 0.96;
 
 // Frame metals: [top, middle, bottom]
 const BRONZE = ["#83d9cc", "#278e88", "#104d50"];
@@ -579,7 +580,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   const { grid } = w;
   const Rpx = grid.R * cam.scale;
   const minPop = popFloor(cam.scale);
-  const showYields = cam.scale > 0.96;
+  const showYields = cam.scale > BANNER_YIELDS_MIN_SCALE;
   const L = cam.scale < 0.32 ? LAYOUTS.compact : LAYOUTS.full;
   // count budget: about 0.3 plates per plate-sized patch of screen (the plates themselves stay well under that)
   const unit = L === LAYOUTS.compact ? 170 * 50 : 320 * 90;

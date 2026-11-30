@@ -22,7 +22,11 @@ import { drawCitizen, citizenSVG, CITIZEN_KINDS, CITIZEN_ROWS } from "../js/rend
 import { createModel, SITE_RULES } from "../js/ext/layers/model.js";
 import { makeLayers } from "../js/ext/layers/layers.js";
 
-const R = 25; // km, as in world.json
+const radiusPromise = fetch("../data/world.json").then((response) => {
+  if (!response.ok) throw new Error(`world.json: HTTP ${response.status}`);
+  return response.json();
+}).then((world) => world.grid.radius);
+let R;
 const TIERS = [8, 14, 28, 60]; // hex radius in css px: far, mid, near, close
 const DPR = Math.min(2, window.devicePixelRatio || 1);
 const opts = { outline: false, lodLabels: true };
@@ -684,6 +688,7 @@ function renderCitizens() {
 async function renderAll() {
   const main = document.getElementById("gallery");
   main.innerHTML = '<p class="muted" id="status">Rendering…</p>';
+  R = await radiusPromise;
   const t0 = performance.now();
   const steps = [renderTerrain, renderScene, renderCities, renderWater, renderLayers, renderSites, renderCitizens, renderIcons, renderBanners];
   for (const step of steps) {

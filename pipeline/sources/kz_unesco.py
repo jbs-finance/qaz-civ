@@ -36,6 +36,7 @@ class KazakhstanUnesco(Source):
             records.append({
                 "id": str(row.get("id_no") or row.get("uuid")), "name": row.get("name_ru") or row.get("name_en"),
                 "name_en": row.get("name_en"), "lon": point["lon"], "lat": point["lat"],
+                "iso_codes": row.get("iso_codes") or [],
                 "year": int(row["date_inscribed"]) if str(row.get("date_inscribed", "")).isdigit() else None,
                 "category": row.get("category"), "criteria": row.get("criteria_txt"), "area_hectares": row.get("area_hectares"),
             })

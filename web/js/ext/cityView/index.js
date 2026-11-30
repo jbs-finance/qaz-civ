@@ -18,6 +18,7 @@ import { render, renderKazakhstan, goToSection } from "./screen.js";
 import { t, tf } from "../../i18n/ru.js";
 import { icon } from "../../ui/icon.js";
 import { esc } from "../../format.js";
+import { BANNER_YIELDS_MIN_SCALE } from "../../render/banners.js";
 
 const MODE = "city";
 const CSS_HREF = new URL("../../../css/cityview.css", import.meta.url).href;
@@ -457,7 +458,6 @@ export async function install(app) {
   // --- city-type badges on the map banners ------------------------------------------------------------------------
   // render/banners.js draws a badge on banners that show their yield row (zoomed in) when app.state.cityBadges
   // (Map id → {label, color}) has one. districts.json is big, so it loads only once the map is zoomed in that far.
-  const BADGE_RPX = 24; // banners.js shows yield rows above this hex radius
   function setBadges(dd) {
     if (!dd?.cities) return;
     const map = new Map();
@@ -469,7 +469,7 @@ export async function install(app) {
     app.requestDraw();
   }
   const wantBadges = (Rpx) => {
-    if (Rpx > BADGE_RPX && app.data.districts === undefined) app.loadData("districts").catch(() => {});
+    if (Rpx > app.w.grid.R * BANNER_YIELDS_MIN_SCALE && app.data.districts === undefined) app.loadData("districts").catch(() => {});
   };
   app.on("data", (e) => { if (e?.name === "districts") setBadges(e.data); });
   app.on("camera", (e) => wantBadges(e?.Rpx ?? 0));

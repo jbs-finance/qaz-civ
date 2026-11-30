@@ -51,6 +51,10 @@ class KazakhstanProjectionTest(unittest.TestCase):
         self.assertEqual({r["name"] for r in world["rivers"]}, {"Иртыш", "Сырдарья", "Или", "Урал", "Ишим", "Тобол", "Чу"})
         self.assertEqual(set(range(20)), {o for o in world["owner"] if o >= 0})
 
+    def test_built_wonders_include_all_six_kazakhstan_placements(self):
+        wonders = json.loads((Path(__file__).parents[1] / "web/data/wonders.json").read_text())
+        self.assertEqual(len(wonders["wonders"]), 6)
+
     def test_karaganda_agglomeration_cities_have_distinct_hexes(self):
         root = Path(__file__).parents[1]
         cities = {city["name"]: city for city in json.loads((root / "web/data/cities.json").read_text())}

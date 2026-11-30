@@ -97,11 +97,27 @@ def _rail_links(grid: HexGrid, proj: MapProjection, owner: list[int], features: 
     return [[a, b, tier] for (a, b), tier in sorted(best.items())]
 
 
-def _place(world: dict, lon: float, lat: float) -> dict | None:
+def _nearest_kz_cell(grid: HexGrid, owner: list[int], x: float, y: float, max_radii: float = 2) -> int:
+    """Nearest Kazakhstan hex centre within the stated distance, or -1."""
+    limit2 = (grid.radius * max_radii) ** 2
+    candidates = []
+    for cell, state in enumerate(owner):
+        if state < 0:
+            continue
+        cx, cy = grid.center(*grid.col_row(cell))
+        distance2 = (cx - x) ** 2 + (cy - y) ** 2
+        if distance2 <= limit2:
+            candidates.append((distance2, cell))
+    return min(candidates)[1] if candidates else -1
+
+
+def _place(world: dict, lon: float, lat: float, nearest_kz: bool = False) -> dict | None:
     grid = HexGrid(**world["grid"])
     proj = MapProjection(**world["projection"])
     x, y = proj(lon, lat)
     cell = grid.cell_at(x, y)
+    if (cell < 0 or world["owner"][cell] < 0) and nearest_kz:
+        cell = _nearest_kz_cell(grid, world["owner"], x, y)
     if cell < 0 or world["owner"][cell] < 0:
         return None
     state_index = world["owner"][cell]
@@ -165,7 +181,7 @@ def build_phase4() -> None:
     # A serial or transboundary property's components are not expanded: that
     # would create duplicate "wonders" without a published selection rule.
     for rank, site in enumerate(sorted(unesco.get("records") or [], key=lambda r: (r.get("year") or 0, r["id"])), 1):
-        at = _place(world, site["lon"], site["lat"])
+        at = _place(world, site["lon"], site["lat"], nearest_kz="KZ" in site.get("iso_codes", ["KZ"]))
         if at is None:
             continue
         wonders.append({
