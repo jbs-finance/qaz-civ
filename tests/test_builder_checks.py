@@ -82,7 +82,8 @@ class BuilderChecksTest(unittest.TestCase):
         us = {name for name, _ in check.builder_checks("us")}
         self.assertIn("kz_phase4", kz)
         self.assertIn("kz_disasters", kz)
-        self.assertNotIn("military", kz)
+        self.assertTrue({"infrastructure", "military", "wonders"} <= kz)  # kz emits these files
+        self.assertNotIn("trade", kz)
         self.assertIn("military", us)
         self.assertNotIn("kz_territorial", us)
 

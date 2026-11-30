@@ -1008,6 +1008,8 @@ def builder_checks(country_id: str | None = None) -> list[tuple[str, object]]:
         # for files still emitted by kz_scaffold, notably wonders.json.
         if country_id == "kz":
             allowed.update(m.name for m in pkgutil.iter_modules(build_pkg.__path__) if m.name.startswith("kz_"))
+            # Shared output-file checks: Kazakhstan emits these files too.
+            allowed.update({"infrastructure", "military", "wonders"})
     out = []
     for m in sorted(pkgutil.iter_modules(build_pkg.__path__), key=lambda m: m.name):
         if allowed is not None and m.name not in allowed:
