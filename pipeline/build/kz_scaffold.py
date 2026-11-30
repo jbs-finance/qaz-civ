@@ -19,7 +19,9 @@ from ..core.hexgrid import HexGrid
 from ..core.geo import MapProjection
 from .cities import add_ranks, nearest_land
 
-REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_unesco", "kz_employment", "kz_census2021"]
+REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_unesco",
+            "kz_employment", "kz_census2021", "kz_bns_migration", "kz_bns_labor", "kz_bns_wages",
+            "kz_bns_housing", "kz_bns_higher_education", "kz_bns_age"]
 PRODUCES = ["_kz_scaffold", "cities.json", "states.json", "nation.json", "lenses.json", "counties.json", "resources.json"]
 
 
@@ -301,6 +303,12 @@ def build():
     grp = economy.get("grp", {})
     employment = economy.get("employment", {})
     census = load_interim("kz_census2021")
+    migration = load_interim("kz_bns_migration")
+    labor = load_interim("kz_bns_labor")
+    wages = load_interim("kz_bns_wages")
+    housing = load_interim("kz_bns_housing")
+    higher_education = load_interim("kz_bns_higher_education")
+    age = load_interim("kz_bns_age")
     current_population = census["population"]
     wikidata_rows = load_interim("kz_wikidata_cities")["rows"]
     # Titles in the current public catalog are intentionally matched by their
@@ -313,19 +321,27 @@ def build():
         if population is None and wiki_population is not None:
             population, pop_sid, pop_date = wiki_population, "kz_wikidata_cities", str(wiki_year)
         employment_row = employment.get("regions", {}).get(code, {})
-        employed, emp_sid, emp_date = employment_row.get("total"), "kz_employment", employment.get("as_of")
-        unemployment, unemp_sid, unemp_date = metric(macro, code, "безработ")
-        salary, sal_sid, sal_date = metric(macro, code, "заработ")
+        labor_row = labor["regions"][code]
+        employed, emp_sid, emp_date = labor_row["employed"], "kz_bns_labor", labor["as_of"]
+        unemployment, unemp_sid, unemp_date = labor_row["unemployment"], "kz_bns_labor", labor["as_of"]
+        salary, sal_sid, sal_date = wages["regions"][code]["average_monthly"], "kz_bns_wages", wages["as_of"]
         doctors, doc_sid, doc_date = metric(macro, code, "врачей", "10")
         support, sup_sid, sup_date = metric(macro, code, "support.region_coverage")
         data = econ()
         data.update({"population": round(population) if population is not None else None,
                      "employed": round(employed) if employed is not None else None,
-                     "median_income": salary, "unemployment": unemployment / 100 if unemployment is not None and unemployment > 1 else unemployment,
+                     "median_income": salary, "unemployment": unemployment,
                      "support_coverage": round(support) if support is not None else None,
+                     "labor_force": labor_row["labor_force"], "unemployed": labor_row["unemployed"],
+                     "migration": {**migration["regions"][code], "as_of": migration["as_of"]},
+                     "higher_education_students": higher_education["regions"][code]["students"],
+                     "higher_education_as_of": higher_education["as_of"],
+                     "age": {**age["regions"][code], "as_of": age["as_of"]},
                      "jobs": {}, "source_refs": {"population": [pop_sid, pop_date], "employed": [emp_sid, emp_date],
                      "unemployment": [unemp_sid, unemp_date], "salary": [sal_sid, sal_date], "doctors": [doc_sid, doc_date],
-                     "support": [sup_sid, sup_date]}})
+                     "support": [sup_sid, sup_date], "migration": ["kz_bns_migration", migration["as_of"]],
+                     "higher_education_students": ["kz_bns_higher_education", higher_education["as_of"]],
+                     "age": ["kz_bns_age", age["as_of"]]}})
         data["population_as_of"] = pop_date
         data["employment_as_of"] = emp_date
         for yield_key in ("food", "production", "science", "culture"):
@@ -343,10 +359,32 @@ def build():
                        "ranks": {y["key"]: None for y in YIELDS}, "label": label_anchor(grid, world["owner"], i, short),
                        "land": land_shares(world, i), "energy": None})
     cities = cities_from_wikidata(world, wikidata_rows)
+    housing_names = {
+        "Astana": "Астана", "Almaty": "Алматы", "Shymkent": "Шымкент", "Aktau": "Актау", "Aktobe": "Актобе",
+        "Atyrau": "Атырау", "Zhezkazgan": "Жезказган", "Kokshetau": "Кокшетау", "Karagandy": "Караганда",
+        "Konaev": "Конаев", "Kostanay": "Костанай", "Kyzylorda": "Кызылорда", "Uralsk": "Уральск",
+        "Ust-Kamenogorsk": "Усть-Каменогорск", "Pavlodar": "Павлодар", "Petropavlovsk": "Петропавловск",
+        "Semey": "Семей", "Taldykurgan": "Талдыкорган", "Taraz": "Тараз", "Turkistan": "Туркестан",
+    }
+    cities_by_name = {_normal(city["name"]): city for city in cities}
+    housing_cells = {}
+    for source_name, row in housing["cities"].items():
+        city = cities_by_name.get(_normal(housing_names[source_name]))
+        if city is None:
+            raise ValueError(f"BNS housing city is absent from cities.json: {source_name}")
+        city.update({"home_value": row["new"], "housing_resale_m2": row["resale"], "median_rent": row["rent"],
+                     "housing_as_of": housing["as_of"], "housing_unit": housing["unit"]})
+        city.setdefault("source_refs", {})["housing"] = ["kz_bns_housing", housing["as_of"]]
+        housing_cells[city["cell"]] = row["new"]
     for key in ("food", "production", "gold", "science", "culture"):
         ordered = sorted((s for s in states if s["yields"][key] is not None), key=lambda s: -s["yields"][key])
         for rank, state in enumerate(ordered, 1): state["ranks"][key] = rank
     national = econ(); national["population"] = current_population["national"]
+    national.update({"labor_force": sum(row["labor_force"] for row in labor["regions"].values()),
+                     "unemployed": sum(row["unemployed"] for row in labor["regions"].values()),
+                     "unemployment": round(sum(row["unemployed"] for row in labor["regions"].values()) /
+                                           sum(row["labor_force"] for row in labor["regions"].values()), 6),
+                     "higher_education_students": higher_education["national"]})
     national_employment = employment.get("national", {})
     national["employed"] = national_employment.get("total")
     for yield_key in ("food", "production", "science", "culture"):
@@ -384,15 +422,18 @@ def build():
     # the exact OSM polygon area in the equal-area map projection.
     def cells_for(idx): return [i for i, o in enumerate(world["owner"]) if o == idx]
     lens_defs = []
-    metrics = [("unemployment", "Безработица", "доля рабочей силы", "pct", "linear", "bad", "unemployment"),
-               ("salary", "Зарплата", "тенге", "int", "log", "good", "median_income")]
-    for lid, name, unit, fmt, scale, higher, field in metrics:
+    metrics = [("unemployment", "Безработица", "доля рабочей силы", "pct", "linear", "bad", "unemployment",
+                "Уровень безработицы = безработные / рабочая сила. III квартал 2026 года. БНС, выборочное обследование занятости."),
+               ("salary", "Зарплата", "тенге в месяц", "int", "log", "good", "median_income",
+                "Среднемесячная номинальная зарплата = фонд начисленной зарплаты / фактическая численность работников / 3 месяца. II квартал 2026 года, БНС."),]
+    for lid, name, unit, fmt, scale, higher, field, tooltip in metrics:
         values = [None] * grid.size
         for idx, st in enumerate(states):
             v = st[field]
             for cell in cells_for(idx): values[cell] = v
         if any(v is not None for v in values):
-            lens_defs.append(lens(values, lid, name, unit, fmt, scale, higher, f"Последнее значение MacroRadar по региону: {name.lower()}."))
+            lens_defs.append(lens(values, lid, name, unit, fmt, scale, higher, tooltip,
+                                  "kz_bns_labor" if lid == "unemployment" else "kz_bns_wages"))
     regional_lenses = [
         ("population", "Население", "человек", "int", "log", "neutral", lambda s: s["population"], "kz_census2021", "Численность населения региона на 1 октября 2026 года."),
         ("gdp_per_capita", "ВРП на душу", "тенге на человека", "int", "log", "good", lambda s: round(s["gdp"] * 1_000_000 / s["population"]) if s.get("gdp") is not None and s.get("population") else None, "kz_employment", "ВРП 2023 года в текущих тенге на одного жителя по численности 2026 года: годы различаются, показатель служит только обзорной линзой."),
@@ -408,6 +449,30 @@ def build():
             value = getter(state)
             for cell in cells_for(idx): values[cell] = value
         lens_defs.append(lens(values, lid, name, unit, fmt, scale, higher, description, source))
+    mechanics_lenses = [
+        ("migration_net", "Сальдо межрегиональной миграции", "человек", "int", "linear", "neutral",
+         lambda s: s["migration"]["net"], "kz_bns_migration",
+         "Сальдо = прибывшие из других регионов минус выбывшие в другие регионы. 2025 год. Это наблюдаемые перемещения, не причинная оценка привлекательности."),
+        ("higher_education_students", "Студенты вузов", "человек", "int", "log", "neutral",
+         lambda s: s["higher_education_students"], "kz_bns_higher_education",
+         "Число студентов организаций высшего и послевузовского образования в регионе на начало 2025/26 учебного года."),
+        ("age_65_plus", "Население 65 лет и старше", "доля населения", "pct", "linear", "neutral",
+         lambda s: s["age"]["shares"]["age_65_plus"], "kz_bns_age",
+         "Доля = сумма опубликованных возрастных групп 65 лет и старше / население всех возрастов. На начало 2026 года."),
+    ]
+    for lid, name, unit, fmt, scale, higher, getter, source, description in mechanics_lenses:
+        values = [None] * grid.size
+        for idx, state in enumerate(states):
+            for cell in cells_for(idx):
+                values[cell] = getter(state)
+        lens_defs.append(lens(values, lid, name, unit, fmt, scale, higher, description, source))
+    housing_values = [None] * grid.size
+    for cell, value in housing_cells.items():
+        housing_values[cell] = value
+    housing_tooltip = ("Цена нового жилья за м² в 20 опубликованных крупных городах, октябрь 2026 года. "
+                       "Цвет есть только в гексе города: значение не распространяется на область и не является стоимостью земли.")
+    lens_defs.append(lens(housing_values, "housing_new_m2", "Новое жильё", "тенге за м²", "int", "log", "neutral",
+                          housing_tooltip, "kz_bns_housing"))
     density_values = [None] * grid.size
     for cell, county_index in enumerate(world["county"]):
         if 0 <= county_index < len(county_records) and world["owner"][cell] >= 0:

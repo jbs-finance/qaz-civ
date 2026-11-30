@@ -1,0 +1,128 @@
+"""Deterministic contracts for the official BNS mechanics sources."""
+
+import json
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from pipeline.core.kz_regions import BY_KATO
+from pipeline.sources import (
+    kz_bns_age,
+    kz_bns_higher_education,
+    kz_bns_housing,
+    kz_bns_labor,
+    kz_bns_migration,
+    kz_bns_wages,
+)
+from pipeline.sources._kz_bns_common import number
+
+
+REGION_NAMES = [
+    "abay", "akmola", "aktobe", "almaty", "atyrau", "batys kazakhstan",
+    "zhambyl", "zhetisu", "karagandy", "kostanay", "kyzylorda", "mangystau",
+    "pavlodar", "soltustik kazakhstan", "turkistan", "ulytau",
+    "shygys kazakhstan", "astana city", "almaty city", "shymkent city",
+]
+
+
+class BnsParserContractsTest(unittest.TestCase):
+    def test_zero_is_data_not_missing(self):
+        self.assertEqual(number(0, integer=True), 0)
+        self.assertEqual(number("0"), 0.0)
+
+    def test_migration_keeps_observed_flow_identity(self):
+        rows = [{0: name, 16: index, 17: 100 + index, 18: 100}
+                for index, name in enumerate(REGION_NAMES)]
+        with patch.object(kz_bns_migration, "workbook_rows", return_value={"4": rows}):
+            doc = kz_bns_migration.migration_workbook(Path("fixture.xlsx"))
+        self.assertEqual(set(doc["regions"]), set(BY_KATO))
+        for values in doc["regions"].values():
+            self.assertEqual(values["arrivals"] - values["departures"], values["net"])
+
+    def test_labor_force_identity_and_period(self):
+        rows = [{}] * 6 + [{0: name, 1: 1000, 3: 950, 6: 50, 7: 5}
+                              for name in REGION_NAMES]
+        with patch.object(kz_bns_labor, "workbook_rows", return_value={"7.1": rows}):
+            doc = kz_bns_labor.labor_workbook(Path("fixture.xlsx"))
+        self.assertEqual(doc["period"], "2026-Q3")
+        self.assertTrue(all(row["labor_force"] == row["employed"] + row["unemployed"]
+                            for row in doc["regions"].values()))
+
+    def test_wages_have_independent_second_quarter_date(self):
+        rows = [{}] * 5 + [{0: name, 1: 400000} for name in REGION_NAMES]
+        with patch.object(kz_bns_wages, "workbook_rows", return_value={"7.": rows}):
+            doc = kz_bns_wages.wages_workbook(Path("fixture.xlsx"))
+        self.assertEqual((doc["period"], doc["as_of"]), ("2026-Q2", "2026-Q2"))
+        self.assertEqual(len(doc["regions"]), 20)
+
+    def test_housing_is_twenty_city_price_per_square_metre(self):
+        rows = [{}] * 4 + [{0: f"City {index}", 1: 500000, 2: 450000, 3: 3500}
+                              for index in range(20)]
+        with patch.object(kz_bns_housing, "workbook_rows", return_value={"2": rows}):
+            doc = kz_bns_housing.housing_workbook(Path("fixture.xlsx"))
+        self.assertEqual(doc["unit"], "тенге за м²")
+        self.assertEqual(len(doc["cities"]), 20)
+
+    def test_higher_education_regions_sum_to_country(self):
+        regional = [{0: name, 1: index + 1} for index, name in enumerate(REGION_NAMES)]
+        rows = [{}] * 6 + [{1: sum(range(1, 21))}] + regional
+        with patch.object(kz_bns_higher_education, "workbook_rows", return_value={"2": rows}):
+            doc = kz_bns_higher_education.higher_education_workbook(Path("fixture.xlsx"))
+        self.assertEqual(sum(row["students"] for row in doc["regions"].values()), doc["national"])
+
+    def test_age_bands_are_complete_and_sum_to_total(self):
+        rows = [{}] * 4
+        for code in BY_KATO:
+            row = {0: f"{code}0000000", 393: 22}
+            row.update({column: 1 for column in range(394, 416)})
+            rows.append(row)
+        with patch.object(kz_bns_age, "workbook_rows", return_value={"Total": rows}):
+            doc = kz_bns_age.age_workbook(Path("fixture.xlsx"))
+        self.assertEqual(set(doc["regions"]), set(BY_KATO))
+        self.assertTrue(all(sum(row[key] for key in ("age_0_14", "age_15_24", "age_25_64", "age_65_plus"))
+                            == row["total"] for row in doc["regions"].values()))
+
+
+class BuiltMechanicsContractsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).parents[1] / "web" / "data"
+        cls.states = json.loads((root / "states.json").read_text())
+        cls.lenses = json.loads((root / "lenses.json").read_text())["lenses"]
+        cls.sources = json.loads((root / "sources.json").read_text())
+
+    def test_all_regions_have_mechanics_fields_and_source_dates(self):
+        self.assertEqual(len(self.states), 20)
+        for state in self.states:
+            self.assertEqual(state["migration"]["arrivals"] - state["migration"]["departures"],
+                             state["migration"]["net"])
+            self.assertEqual(state["labor_force"], state["employed"] + state["unemployed"])
+            self.assertIsNotNone(state["higher_education_students"])
+            self.assertAlmostEqual(sum(state["age"]["shares"].values()), 1.0, places=5)
+            self.assertEqual(state["source_refs"]["salary"][1], "2026-Q2")
+
+    def test_mechanics_lenses_explain_formula_date_and_scope(self):
+        by_id = {item["id"]: item for item in self.lenses}
+        expected = {"migration_net", "unemployment", "salary", "higher_education_students",
+                    "age_65_plus", "housing_new_m2"}
+        self.assertTrue(expected <= set(by_id))
+        self.assertIn("Сальдо =", by_id["migration_net"]["description"])
+        self.assertIn("не причинная", by_id["migration_net"]["description"])
+        self.assertIn("не является стоимостью земли", by_id["housing_new_m2"]["description"])
+        self.assertEqual(sum(value is not None for value in by_id["housing_new_m2"]["values"]), 20)
+
+    def test_catalog_has_download_provenance_for_each_bns_source(self):
+        sources = {item["id"]: item for item in self.sources}
+        for source_id in ("kz_bns_migration", "kz_bns_labor", "kz_bns_wages", "kz_bns_housing",
+                          "kz_bns_higher_education", "kz_bns_age"):
+            source = sources[source_id]
+            self.assertIn("stat.gov.kz/ru/description/", source["license"])
+            self.assertTrue(source["files"])
+            for file in source["files"]:
+                self.assertEqual(len(file["sha256"]), 64)
+                self.assertGreater(file["bytes"], 0)
+                self.assertTrue(file["retrieved"])
+
+
+if __name__ == "__main__":
+    unittest.main()
