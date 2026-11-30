@@ -287,7 +287,7 @@ function renderCities() {
       ctx.strokeStyle = opts.outline ? "rgba(255,240,200,.5)" : "rgba(0,0,0,.2)";
       ctx.lineWidth = 1 / s;
       ctx.stroke();
-      if (!cityTileVisible(city, Rpx)) {
+      if (!cityTileVisible(city, s)) {
         text(ctx, "hidden", px, py, { color: "rgba(30,20,10,.7)" });
         return;
       }

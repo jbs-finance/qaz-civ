@@ -30,7 +30,7 @@ function graticuleLayer(app, on) {
       ctx.strokeStyle = "rgba(228,239,236,0.34)";
       ctx.lineWidth = 0.8 / vp.s;
       for (const line of [...parallels, ...meridians]) trace(ctx, line);
-      const step = o.Rpx < 12 ? 5 : 2;
+      const step = vp.s < 0.48 ? 5 : 2;
       o.screen();
       ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
       ctx.textBaseline = "middle";
@@ -59,10 +59,11 @@ function graticuleLayer(app, on) {
 function placesLayer(app, on, model) {
   const major = app.w.cities.map((c) => [c.x, c.y]);
   return {
-    id: "places", z: 92, minRpx: 22, visible: () => on.places && model.rows.length > 0,
+    id: "places", z: 92, visible: () => on.places && model.rows.length > 0,
     sig: () => `v${model.version}`,
     draw(ctx, vp, w, o) {
-      const village = o.Rpx >= 52;
+      if (vp.s < 0.88) return;
+      const village = vp.s >= 2.08;
       const rows = model.rows.filter((p) => (village || !["village", "locality"].includes(p.type)) && inside([p.x, p.y], vp, 20 / vp.s)
         && !major.some(([x, y]) => Math.hypot(x - p.x, y - p.y) < 8));
       o.screen();

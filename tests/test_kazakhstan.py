@@ -24,7 +24,7 @@ class KazakhstanProjectionTest(unittest.TestCase):
     def test_country_contract(self):
         kz = get("kz")
         self.assertEqual(kz.bbox, (46.0, 40.5, 88.0, 55.5))
-        self.assertEqual(kz.hex_radius_km, 25.0)
+        self.assertEqual(kz.hex_radius_km, 12.5)
         self.assertEqual(len(KATO), 20)
 
     def test_projection_round_trip_and_distortion(self):
@@ -51,6 +51,24 @@ class KazakhstanProjectionTest(unittest.TestCase):
         self.assertEqual({r["name"] for r in world["rivers"]}, {"Иртыш", "Сырдарья", "Или", "Урал", "Ишим", "Тобол", "Чу"})
         self.assertEqual(set(range(20)), {o for o in world["owner"] if o >= 0})
 
+    def test_karaganda_agglomeration_cities_have_distinct_hexes(self):
+        root = Path(__file__).parents[1]
+        cities = {city["name"]: city for city in json.loads((root / "web/data/cities.json").read_text())}
+        names = ("Караганда", "Темиртау", "Сарань", "Шахтинск", "Абай")
+        cells = [cities[name]["cell"] for name in names]
+        self.assertEqual(len(cells), len(set(cells)), dict(zip(names, cells)))
+
+    def test_astana_and_almaty_span_multiple_urban_hexes(self):
+        root = Path(__file__).parents[1]
+        world = json.loads((root / "web/data/world.json").read_text())
+        cities = {city["name"]: city for city in json.loads((root / "web/data/cities.json").read_text())}
+        from pipeline.core.hexgrid import HexGrid
+        grid = HexGrid(**world["grid"])
+        for name in ("Астана", "Алматы"):
+            centre = cities[name]["cell"]
+            urban = [cell for cell in [centre, *grid.neighbours(centre)] if world["cover"][cell] == 9]
+            self.assertGreaterEqual(len(urban), 2, f"{name}: urban cells {urban}")
+
     def test_balkhash_and_aral_have_contour_water_hexes(self):
         root = Path(__file__).parents[1]
         world = json.loads((root / "web/data/world.json").read_text())
@@ -62,7 +80,7 @@ class KazakhstanProjectionTest(unittest.TestCase):
         root = Path(__file__).parents[1]
         world = json.loads((root / "web/data/world.json").read_text())
         lake = next(row for row in world["lakes"] if row["source_name"] == "Lake Balkhash")
-        self.assertEqual(lake["water_share"], 0.25)
+        self.assertEqual(lake["water_share"], 0.35)
         self.assertGreaterEqual(lake["sample_points"], 19)
         # Horizontal travel of one shoreline, divided between its eastbound and westbound halves. This preserves
         # the roughly 600 km long form even though the rotated Albers x bounding box itself is only about 432 km.

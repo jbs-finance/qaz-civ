@@ -22,12 +22,12 @@ WATER_TABLE = [
     {"id": LAND, "name": "Суша", "rule": "Большинство из семи точек гекса находится в границах региона или соседней страны."},
     {"id": OCEAN, "name": "Море", "color": "#1b4266", "rule": "Каспийское море глубже 200 м и не у берега."},
     {"id": COAST, "name": "Побережье", "color": "#2d6d97", "rule": "Каспийское море рядом с сушей или глубиной до 200 м."},
-    {"id": LAKE, "name": "Озеро", "color": "#3a80b0", "rule": "Не менее 35% точек площади гекса находится в контуре OSM. Для узких частей Балхаша порог 25%."},
+    {"id": LAKE, "name": "Озеро", "color": "#3a80b0", "rule": "Не менее 35% точек площади гекса находится в контуре OSM."},
 ]
 RELIEF_TABLE = [
-    {"id": FLAT, "name": "Равнина", "rule": "Стандартное отклонение высоты менее 85 м."},
-    {"id": HILLS, "name": "Холмы", "rule": "Стандартное отклонение высоты от 85 м."},
-    {"id": MOUNTAINS, "name": "Горы", "rule": "Отклонение от 260 м или средняя высота от 2300 м."},
+    {"id": FLAT, "name": "Равнина", "rule": "Стандартное отклонение высоты менее 45 м."},
+    {"id": HILLS, "name": "Холмы", "rule": "Стандартное отклонение высоты от 45 м."},
+    {"id": MOUNTAINS, "name": "Горы", "rule": "Отклонение от 130 м или средняя высота от 2300 м."},
     {"id": PEAKS, "name": "Высокогорье", "rule": "Средняя высота от 2700 м."},
 ]
 
@@ -42,18 +42,17 @@ COVER = [
     {"id": 6, "key": "pasture", "name": "Пастбище", "color": "#8fb04e", "nlcd": [], "worldcover": [], "rule": "WorldCover не выделяет пастбища отдельно, поэтому класс не назначается."},
     {"id": 7, "key": "cropland", "name": "Пашня", "color": "#c2b84e", "nlcd": [40], "worldcover": [40], "rule": "WorldCover 40, пашня."},
     {"id": 8, "key": "wetland", "name": "Водно-болотные земли", "color": "#4f8a6e", "nlcd": [90, 95], "worldcover": [90, 95], "rule": "WorldCover 90 или 95."},
-    {"id": 9, "key": "urban", "name": "Застройка", "color": "#8a8378", "nlcd": [50], "worldcover": [50], "rule": "Застройка занимает не менее 30% наземных точек гекса."},
-    {"id": 10, "key": "barren", "name": "Открытый грунт", "color": "#bfae95", "nlcd": [60], "worldcover": [60], "rule": "WorldCover 60, редкая растительность или открытый грунт. На сетке 25 км класс показывается от 20% наземных точек гекса."},
+    {"id": 9, "key": "urban", "name": "Застройка", "color": "#8a8378", "nlcd": [50], "worldcover": [50], "rule": "Застройка занимает не менее 5% наземных точек гекса, около 20 км² для сетки радиусом 12,5 км."},
+    {"id": 10, "key": "barren", "name": "Открытый грунт", "color": "#bfae95", "nlcd": [60], "worldcover": [60], "rule": "WorldCover 60, редкая растительность или открытый грунт. Класс показывается от 20% наземных точек гекса."},
     {"id": 11, "key": "ice", "name": "Снег и лёд", "color": "#e8eef2", "nlcd": [70], "worldcover": [70], "rule": "WorldCover 70, снег или лёд."},
 ]
 CLASS_TO_COVER = {10: 3, 20: 4, 30: 5, 100: 5, 40: 7, 90: 8, 95: 8, 50: 9, 60: 10, 70: 11}
 PCT_CLASSES = {"forest": (10,), "crop": (40,), "pasture": (), "grass": (30, 100), "shrub": (20,),
                "wetland": (90, 95), "developed": (50,)}
 BARE_VISIBILITY_PCT = 20
+URBAN_VISIBILITY_PCT = 5
 LAKE_WATER_SHARE = 0.35
-LAKE_WATER_SHARE_BY_NAME = {
-    "Lake Balkhash": 0.25,
-}
+LAKE_WATER_SHARE_BY_NAME = {}
 LAKE_SIMPLIFY_KM = 0.5
 
 
@@ -65,9 +64,21 @@ def majority(values, centre=None):
 
 def relief_class(mean, std):
     if mean >= 2700: return PEAKS
-    if std >= 260 or mean >= 2300: return MOUNTAINS
-    if std >= 85: return HILLS
+    # A 12.5 km cell spans half the old distance, so slope-driven within-cell
+    # variation is about half as large. Absolute elevation thresholds remain physical.
+    if std >= 130 or mean >= 2300: return MOUNTAINS
+    if std >= 45: return HILLS
     return FLAT
+
+
+def hex_lattice(radius, step=1.0):
+    """Regular sample points inside a pointy-top hex, in map kilometres."""
+    extent = math.ceil(radius / step)
+    values = (k * step for k in range(-extent, extent + 1))
+    axis = list(values)
+    return [(x, y) for y in axis for x in axis
+            if abs(x) <= math.sqrt(3) * radius / 2
+            and abs(y) + abs(x) / math.sqrt(3) <= radius]
 
 
 def clip_segment(p, q, w, h):
@@ -188,7 +199,7 @@ def build():
             smp = [county_idx.locate(cx + dx, cy + dy) for dx, dy in offsets]; county_samples[i] = smp
             valid = [v for v in smp if v >= 0]; county[i] = majority(valid, smp[0]) if valid else -1
 
-    # Cities of republican significance are smaller than a 25 km hex. Guarantee one cell at the
+    # Guarantee one cell at the
     # nearest point to the published polygon centre so all 20 first-level units remain selectable.
     claimed = set(owner)
     for s, meta in enumerate(states):
@@ -203,10 +214,8 @@ def build():
         claimed.add(s)
 
     # The OSM vector is authoritative for the visible shoreline. Raster classification is deliberately stricter:
-    # normally a cell needs 35% sampled coverage; the named narrow exceptions use the documented lower threshold.
-    lake_lattice = [(x, y) for y in range(-25, 26) for x in range(-25, 26)
-                    if abs(x) <= math.sqrt(3) * grid.radius / 2
-                    and abs(y) + abs(x) / math.sqrt(3) <= grid.radius]
+    # every lake cell needs 35% sampled coverage. The vector shoreline remains authoritative for display.
+    lake_lattice = hex_lattice(grid.radius)
     lake_cells = {}
     for meta, lake_shape, _projected_rings in lake_shapes:
         selected = []
@@ -253,9 +262,7 @@ def build():
     west, south, east, north = wc["bbox"]; rows = wc["rows"]; wh, ww = wc["height"], wc["width"]
     # One-kilometre sampling over the actual pointy-top hex, matching the WMS resolution. The old 2 km
     # circumscribed-circle lattice both sampled outside the hex and hid mixed sparse-ground cells.
-    lattice = [(x, y) for y in range(-25, 26) for x in range(-25, 26)
-               if abs(x) <= math.sqrt(3) * grid.radius / 2
-               and abs(y) + abs(x) / math.sqrt(3) <= grid.radius]
+    lattice = hex_lattice(grid.radius)
     for i in range(grid.size):
         if owner[i] < 0: continue
         cx, cy = grid.center(*grid.col_row(i)); counts = Counter()
@@ -267,9 +274,9 @@ def build():
         if not total: continue
         developed = round(100 * counts[50] / total)
         dominant = max(counts, key=counts.get)
-        # A 25 km hex can contain extensive bare or sparse ground without class 60 being the plurality. Keep that
+        # A hex can contain extensive bare or sparse ground without class 60 being the plurality. Keep that
         # official class visible when it covers at least a fifth of the cell; pct values still retain exact shares.
-        cover[i] = (9 if developed >= 30 else 10 if 100 * counts[60] / total >= BARE_VISIBILITY_PCT
+        cover[i] = (9 if developed >= URBAN_VISIBILITY_PCT else 10 if 100 * counts[60] / total >= BARE_VISIBILITY_PCT
                     else CLASS_TO_COVER.get(dominant, 0))
         for key, classes in PCT_CLASSES.items(): pct[key][i] = round(100 * sum(counts[c] for c in classes) / total)
     print(f"    {len(lattice)} WorldCover points per Kazakhstan land hex")
@@ -305,7 +312,7 @@ def build():
               "notes": {"water": "Каспий считается морем. Озёра и водохранилища взяты из OSM, части Арала показаны раздельно.",
                         "relief": "ETOPO1, выборка около 9 км.",
                         "cover": ("ESA WorldCover 2021 v200, RGB WMS около 1 км, CC BY 4.0. "
-                                  "Класс 60 показывается от 20% площади гекса, остальные классы по преобладанию.")}}
+                                  "Застройка показывается от 5%, класс 60 от 20% площади гекса, остальные классы по преобладанию.")}}
     public_states = [{"fips": s["fips"], "abbr": s["abbr"], "name": short_region_name(s["name"])} for s in states]
     public_counties = [{"geoid": c["geoid"], "name": c["name"]} for c in counties]
     out = {"version": 2, "grid": grid.to_dict(), "projection": proj.to_dict(),

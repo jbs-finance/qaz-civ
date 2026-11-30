@@ -4,7 +4,7 @@
 //
 // Interface (used by render/map.js, render/art/terrain.js and web/dev/gallery.js):
 //
-//   cityTileVisible(city, Rpx) → bool     is the city drawn at all at this zoom (small towns vanish zoomed out)
+//   cityTileVisible(city, scale) → bool   is the city drawn at all at this map scale (small towns vanish zoomed out)
 //   cityIsDot(city, Rpx) → bool           drawn as a dot (true) or as a full tile (false)
 //   cityClass(population) → {id, ...}     size class: village, town, city, metropolis, megalopolis
 //   metroSpill(w) → Map(cell → pseudo-city)  urban neighbours of 1.5M+ metros drawn as smaller city tiles (map.js);
@@ -77,8 +77,9 @@ export function metroSpill(w) {
   return out;
 }
 
-/** Zoomed far out only the big cities show at all. */
-export const cityTileVisible = (city, Rpx) => !(Rpx < 9 && city.population < (Rpx < 6 ? 1e6 : 2.5e5));
+/** Zoomed far out only the big cities show at all. Scale is px/km, so changing the grid radius does not hide them. */
+export const cityTileVisible = (city, scale) =>
+  !(scale < 0.36 && city.population < (scale < 0.24 ? 1e6 : 2.5e5));
 
 // --- size classes --------------------------------------------------------------------------------------------------
 //   extent   how far (hex apothem = 1) the paved pad reaches

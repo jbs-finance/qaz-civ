@@ -16,7 +16,7 @@ FILES = [
     "ne_10m_airports",
 ]
 
-# At 25 km per hex, smaller lakes become isolated blue dots. Keep the named water bodies required by the
+# At overview scale, smaller lakes become isolated blue dots. Keep the named water bodies required by the
 # Kazakhstan map and rasterise their actual 1:10m polygons in the builder. The two Aral polygons are separate
 # features in Natural Earth, so the current Small and Large Aral outlines remain distinct.
 MAP_LAKES = {

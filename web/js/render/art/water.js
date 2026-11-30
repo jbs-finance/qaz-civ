@@ -43,7 +43,7 @@ const LAKE_CSS = `rgb(${LAKE_RGB.join(",")})`;
 let vectorLakeCache = null;
 
 /** Exact Natural Earth lake polygons, painted above the hex terrain at every zoom. The raster lake cells remain
- *  useful for gameplay and hit logic, while this pass preserves long narrow outlines that a 25 km grid cannot. */
+ *  useful for gameplay and hit logic, while this pass preserves long narrow outlines that a hex grid cannot. */
 export function drawLakeVectors(ctx, vp, w, opts = {}) {
   const rows = w.raw?.lakes;
   if (!Array.isArray(rows) || !rows.length || typeof Path2D === "undefined") return;

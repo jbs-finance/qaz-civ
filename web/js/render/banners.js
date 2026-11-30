@@ -556,9 +556,10 @@ function badgeFor(badges, city) {
   return { label: b.label, color: b.color, rgb };
 }
 
-/** Population floor for a hex radius in screen px: national view shows the big metros, close zoom everything. */
-function popFloor(Rpx) {
-  return Rpx < 5 ? 2e6 : Rpx < 8 ? 7e5 : Rpx < 14 ? 2.5e5 : Rpx < 24 ? 1.5e5 : Rpx < 40 ? 1e5 : Rpx < 70 ? 4e4 : 0;
+/** Population floor for map scale in screen px/km: independent of the configured hex radius. */
+function popFloor(scale) {
+  return scale < 0.2 ? 2e6 : scale < 0.32 ? 7e5 : scale < 0.56 ? 2.5e5
+    : scale < 0.96 ? 1.5e5 : scale < 1.6 ? 1e5 : scale < 2.8 ? 4e4 : 0;
 }
 
 /**
@@ -577,9 +578,9 @@ function popFloor(Rpx) {
 export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   const { grid } = w;
   const Rpx = grid.R * cam.scale;
-  const minPop = popFloor(Rpx);
-  const showYields = Rpx > 24;
-  const L = Rpx < 8 ? LAYOUTS.compact : LAYOUTS.full;
+  const minPop = popFloor(cam.scale);
+  const showYields = cam.scale > 0.96;
+  const L = cam.scale < 0.32 ? LAYOUTS.compact : LAYOUTS.full;
   // count budget: about 0.3 plates per plate-sized patch of screen (the plates themselves stay well under that)
   const unit = L === LAYOUTS.compact ? 170 * 50 : 320 * 90;
   const budget = Math.max(6, Math.round(((cam.w * cam.h) / unit) * 0.3));
