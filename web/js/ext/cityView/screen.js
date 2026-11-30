@@ -27,13 +27,23 @@ const TABS = [
 // состояниями для не принятых таблиц БНС.
 export function renderKazakhstan(el, m, handlers = {}) {
   const c = m.city, state = m.states.find((s) => s.index >= 0);
+  const region = m.region || {};
+  const first = (keys) => keys.map((key) => region[key]).find((value) => value != null) ?? null;
+  const value = (v, format) => v == null || !Number.isFinite(v) ? t("noDataLower") : format(v);
+  const kzt = (v) => value(v, (x) => `${int(x)} ${t("tenge")}`);
+  const metrics = [
+    ["unemployment", "😐", t("unemployment"), value(first(["unemployment"]), pct)],
+    ["l-income", "💵", t("averageSalary"), kzt(first(["average_salary", "salary", "avg_salary", "median_income"]))],
+    ["l-home", "🏠", t("housingPriceSqm"), kzt(first(["housing_price_sqm", "housing_price", "home_price_sqm", "home_value"]))],
+    ["l-homeownership", "🔑", t("rent"), kzt(first(["rent_price_sqm", "average_rent", "rent", "median_rent"]))],
+  ];
   el.innerHTML = `<div class="sheet-grip cv-grip" aria-hidden="true"></div><header class="cv-head">
     <button class="icon-btn cv-close" data-close aria-label="${esc(t("cityViewClose"))}" title="${esc(t("cityViewClose"))}">${icon("close", "✕", { size: 13 })}</button>
     <div class="cv-kind">${esc(t("city"))}</div><div class="cv-title"><div class="cv-tt"><h2 class="cv-name" tabindex="-1">${esc(c.name)}</h2><div class="cv-full">${esc(c.full || c.name)}</div></div></div>
     <div class="cv-headline"><div class="cv-big"><span class="lbl">${esc(t("cityViewPopulation"))}</span><b>${int(c.population)}</b><span class="cv-sub">${esc(tf("cityViewAsOf", { year: c.year || t("noData") }))}</span></div></div></header>
-    <section class="cv-sec"><h3>${esc(t("cityViewRegion"))}</h3><p>${esc(tf("cityViewRegion", { name: state?.name || t("noData") }))}</p><p class="cv-note">${esc(t("cityViewSource"))}</p></section>
+    <section class="cv-sec"><h3>${esc(t("cityViewRegionLabel"))}</h3><p>${esc(tf("cityViewRegion", { name: state?.name || t("noData") }))}</p><p class="cv-note">${esc(t("cityViewSource"))}</p></section>
     <section class="cv-sec"><h3>${esc(t("advisorRolePeople"))}</h3><p class="muted cv-note">${esc(t("cityViewCensusEmpty"))}</p></section>
-    <section class="cv-sec"><h3>${esc(t("advisorRoleEconomy"))}</h3><p class="muted cv-note">${esc(t("cityViewMetricsEmpty"))}</p></section>
+    <section class="cv-sec"><h3>${esc(t("cityLiving"))}</h3><div class="cv-stats">${metrics.map(([ic, fb, label, v]) => `<div class="cv-stat"><div class="cv-stat-top"><span class="sl">${icon(ic, fb, { size: 14 })}${esc(label)}</span><span class="sv"><b>${esc(v)}</b></span></div></div>`).join("")}</div></section>
     <section class="cv-sec"><h3>${esc(t("stateIndustries"))}</h3><p class="muted cv-note">${esc(t("cityViewSpecializationEmpty"))}</p></section>`;
   el.querySelector("[data-close]")?.addEventListener("click", handlers.onClose);
 }
@@ -71,11 +81,11 @@ function header(m) {
   const cities = m.cityList;
   const col = css(m.stateRGB);
   const chips = m.states.map((s) => (s.index >= 0
-    ? `<button class="chip" data-state="${s.index}" title="Open ${esc(s.name)}">${esc(s.abbr)}</button>`
+    ? `<button class="chip" data-state="${s.index}" title="${esc(tf("openNamed", { name: s.name }))}">${esc(s.abbr)}</button>`
     : `<span class="chip">${esc(s.abbr)}</span>`)).join("");
   const g = Number.isFinite(c.growth) ? c.growth : null;
   const yrs = Array.isArray(c.growth_years) ? c.growth_years : null;
-  const growth = g == null ? "" : `<span class="cv-growth ${g >= 0 ? "good" : "bad"}" title="Population change ${yrs ? `${yrs[0]}–${yrs[1]}` : ""}, Census population estimates. U.S.: ${signed(n.growth)}">${g >= 0 ? "▲" : "▼"} ${Math.abs(g * 100).toFixed(1)}%${yrs ? ` <small>since ${yrs[0]}</small>` : ""}</span>`;
+  const growth = g == null ? "" : `<span class="cv-growth ${g >= 0 ? "good" : "bad"}" title="${esc(tf("cityGrowthTooltip", { period: yrs ? `${yrs[0]}–${yrs[1]}` : t("lastFewYears"), source: t("populationEstimateSource"), value: signed(n.growth) }))}">${g >= 0 ? "▲" : "▼"} ${Math.abs(g * 100).toFixed(1)}%${yrs ? ` <small>${tf("sinceYearLabel", { year: yrs[0] })}</small>` : ""}</span>`;
   const perCap = c.gdp != null && c.population ? c.gdp / c.population : null;
   const r = c.ranks || {};
   const N = (k) => countOf(cities, k);
@@ -96,13 +106,13 @@ function header(m) {
     </div>
     <div class="cv-headline">
       <div class="cv-big"><span class="lbl">${icon("pop", "👥", { size: 13 })} Population</span><b>${int(c.population)}</b>${growth}</div>
-      <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} GDP${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b>${money(c.gdp)}</b>${
-        perCap != null ? `<span class="cv-sub">${money(perCap)} per person</span>` : ""}</div>
+      <div class="cv-big"><span class="lbl">${icon("y-gold", "💰", { size: 13 })} ${t("regionalProductShort")}${c.gdp_year ? ` ${c.gdp_year}` : ""}</span><b>${money(c.gdp)}</b>${
+        perCap != null ? `<span class="cv-sub">${money(perCap)} ${t("perPerson")}</span>` : ""}</div>
     </div>
     <div class="cv-ranks" aria-label="Ranks among ${cities.length} metro and micro areas">
       ${rankBadge(r.population, N("population"), "Population")}
-      ${rankBadge(r.gdp, N("gdp"), "GDP")}
-      ${rankBadge(r.gdp_per_capita, N("gdp_per_capita"), "GDP / person")}
+      ${rankBadge(r.gdp, N("gdp"), t("regionalProductShort"))}
+      ${rankBadge(r.gdp_per_capita, N("gdp_per_capita"), t("regionalProductPerPerson"))}
       ${rankBadge(r.growth, N("growth"), "Growth", r.growth != null ? `Growth: #${r.growth} of ${N("growth")} (1 = fastest growing)` : "")}
     </div>
   </header>
@@ -147,11 +157,10 @@ function citizens(m) {
     </div>
     <div class="cv-stats">
       ${row("pop", "👥", "Employed residents", c.employed, null, int, null, c.population, empSub, usEmpShare != null ? usEmpShare * c.population : null)}
-      ${row("unemployment", "😐", "Unemployment", c.unemployment, n.unemployment, (x) => pct(x), "low")}
-      ${row("l-income", "💵", "Median household income", c.median_income, n.median_income, dollars, "high")}
-      ${row("l-homeownership", "🔑", "Median rent / month", c.median_rent, n.median_rent, dollars, null)}
-      ${row("l-home", "🏠", "Median home value", c.home_value, n.home_value, dollars, null)}
-      ${row(null, "⚖️", "Rent burden (rent ÷ income)", c.rent_burden, n.rent_burden, (x) => pct(x), "low")}
+      ${row("unemployment", "😐", t("unemployment"), c.unemployment, n.unemployment, (x) => pct(x), "low")}
+      ${row("l-income", "💵", t("averageSalary"), c.median_income, n.median_income, dollars, "high")}
+      ${row("l-homeownership", "🔑", t("rent"), c.median_rent, n.median_rent, dollars, null)}
+      ${row("l-home", "🏠", t("housingPriceSqm"), c.home_value, n.home_value, dollars, null)}
     </div>
     <div class="cv-legend-tiles">${tileLegend(m)}<p>${tilesNote}</p></div>
     <h4 class="cv-h4">Member counties <span class="muted">(${(c.counties || []).length})</span></h4>
@@ -208,7 +217,7 @@ function economy(m) {
     const rk = r[y.key];
     return `<div class="cv-yield" style="--yc:${esc(y.color)}" title="${esc(y.label)}: ${esc(y.description || "")}">
       <div class="ico">${glyph(y, 20)}</div><div class="val">${yieldValue(y, v)}</div>
-      <div class="lbl">${esc(y.key === "gold" ? "GDP" : y.label)}</div>
+      <div class="lbl">${esc(y.key === "gold" ? t("regionalProductShort") : y.label)}</div>
       ${rk != null ? `<div class="rk">#${rk} <small>of ${countOf(cities, y.key)}</small></div>` : ""}</div>`;
   }).join("");
   const gi = m.gdpInds;
@@ -230,14 +239,14 @@ function economy(m) {
   <section class="cv-sec" id="cv-economy" data-sec="economy" aria-labelledby="cv-h-economy">
     <h3 id="cv-h-economy">${icon("y-gold", "💰", { size: 15 })}Economy</h3>
     <div class="cv-gdp">
-      <div><span class="lbl">GDP${c.gdp_year ? ` (${c.gdp_year})` : ""}</span><b>${money(c.gdp)}</b>${r.gdp != null ? `<small>#${r.gdp} of ${countOf(cities, "gdp")}</small>` : ""}</div>
-      <div><span class="lbl">GDP per person</span><b>${money(perCap)}</b>${
+      <div><span class="lbl">${t("regionalProductShort")}${c.gdp_year ? ` (${c.gdp_year})` : ""}</span><b>${money(c.gdp)}</b>${r.gdp != null ? `<small>#${r.gdp} of ${countOf(cities, "gdp")}</small>` : ""}</div>
+      <div><span class="lbl">${t("regionalProductPerPerson")}</span><b>${money(perCap)}</b>${
         usPerCap ? `<small class="${perCap >= usPerCap ? "good" : "bad"}">US ${money(usPerCap)}</small>` : ""}</div>
       <div><span class="lbl">Share of U.S. GDP</span><b>${c.gdp != null && n.gdp ? pct(c.gdp / n.gdp, 2) : "–"}</b><small>${pct(c.population / n.population, 2)} of people</small></div>
     </div>
     <h4 class="cv-h4">Yields <span class="muted">rank among metros</span></h4>
     <div class="cv-yields">${yields}</div>
-    <h4 class="cv-h4">GDP by industry <span class="muted">tick = U.S. share</span></h4>
+    <h4 class="cv-h4">${t("regionalProductByIndustry")} <span class="muted">tick = U.S. share</span></h4>
     ${gi.length ? `<div class="cv-inds">${gi.slice(0, 8).map(gdpRow).join("")}</div>
       ${gi.length > 8 ? `<details class="cv-more"><summary>All ${gi.length} industries</summary><div class="cv-inds">${gi.slice(8).map(gdpRow).join("")}</div></details>` : ""}`
       : `<p class="muted cv-note">No industry breakdown for this metro.</p>`}
@@ -299,7 +308,7 @@ function resources(m) {
 const COMPARE = {
   size: [
     ["Population", (c) => c.population, (v) => popShort(v)],
-    ["GDP / person", (c) => (c.gdp != null && c.population ? c.gdp / c.population : null), money],
+    [t("regionalProductPerPerson"), (c) => (c.gdp != null && c.population ? c.gdp / c.population : null), money],
     ["Income", (c) => c.median_income, money],
     ["Growth", (c) => (Number.isFinite(c.growth) ? c.growth : null), (v) => signed(v)],
   ],
@@ -318,7 +327,7 @@ export function compareTable(m, set = "size") {
   return `<div class="cv-cmp" role="table" aria-label="${esc(m.city.name)} and its peers">
     <div class="cv-cmp-r cv-cmp-h" role="row"><span role="columnheader">Metro</span>${cols.map(([l]) => `<span role="columnheader">${esc(l)}</span>`).join("")}</div>
     ${rows.map((c, k) => `<div class="cv-cmp-r${k === 0 ? " me" : ""}" role="row">
-      <span role="cell">${k === 0 ? `<b class="cv-cmp-n">${esc(c.name)}</b>` : `<button type="button" class="cv-cmp-n" data-peer="${esc(c.id)}" title="Open ${esc(c.full || c.name)} in the City View">${esc(c.name)}</button>`}<small>${esc((c.states || []).join("–"))}</small></span>
+      <span role="cell">${k === 0 ? `<b class="cv-cmp-n">${esc(c.name)}</b>` : `<button type="button" class="cv-cmp-n" data-peer="${esc(c.id)}" title="${esc(tf("openInCityView", { name: c.full || c.name }))}">${esc(c.name)}</button>`}<small>${esc((c.states || []).join("–"))}</small></span>
       ${cols.map(([, f, fmt], j) => {
         const v = f(c);
         const col = v != null && v < 0 ? "#f08a6a" : k === 0 ? "#ecd08e" : "#8fa6bd";

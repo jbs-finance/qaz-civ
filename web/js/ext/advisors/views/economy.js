@@ -8,6 +8,7 @@ import { section, tiles, segmented, selectBox, sourcesHtml, frameBtn } from "../
 import { rowsHighlight } from "../core/data.js";
 import { icon } from "../../../ui/icon.js";
 import { hasIcon } from "../../../icons.js";
+import { t } from "../../../i18n/ru.js";
 
 export const METRO_MIN = 250000;
 const short = (s) => String(s || "").replace(/\s*\(.*\)\s*$/, "");
@@ -26,7 +27,7 @@ export function mount(ctx) {
   const topInd = Object.entries(gdpInd).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1])[0];
   el.insertAdjacentHTML("beforeend", tiles([
     { label: `GDP ${n.gdp_year || ""}`, value: money(n.gdp), sub: "current dollars" },
-    { label: "Per person", value: money(ratio(n.gdp, n.population)), sub: "GDP ÷ residents" },
+    { label: t("perPersonLabel"), value: money(ratio(n.gdp, n.population)), sub: t("regionalProductPerPerson") },
     { label: "Top industry", value: topInd ? short(nation.gdp_industries?.[topInd[0]] || topInd[0]) : "–", sub: topInd ? `${pct(topInd[1] / n.gdp)} of GDP` : "" },
   ]));
 
@@ -73,13 +74,13 @@ export function mount(ctx) {
   const big = rows.filter((r) => (r.v.population || 0) >= METRO_MIN);
   segmented(lBody, {
     label: "Rank by", value: "gdp",
-    options: [{ value: "gdp", label: "Largest GDP" }, { value: "gdp_pc", label: "GDP per person" }, { value: "growth", label: "Fastest growing" }],
+    options: [{ value: "gdp", label: t("largestRegionalProductLong") }, { value: "gdp_pc", label: t("regionalProductPerPersonLong") }, { value: "growth", label: t("fastestGrowing") }],
     onChange: (v) => { table.setRows(v === "gdp" ? rows : big); table.setColumns(cols, { key: v, dir: "desc" }); },
   });
   const cols = [
     { key: "name", label: "Metro", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
-    { key: "gdp", label: "GDP", value: (r) => r.v.gdp, text: (r) => money(r.v.gdp), bar: { max: gMax, color: "rgba(224,181,76,.35)" } },
-    { key: "gdp_pc", label: "Per person", value: (r) => r.v.gdp_pc, text: (r) => money(r.v.gdp_pc) },
+    { key: "gdp", label: t("regionalProductShort"), value: (r) => r.v.gdp, text: (r) => money(r.v.gdp), bar: { max: gMax, color: "rgba(224,181,76,.35)" } },
+    { key: "gdp_pc", label: t("perPersonLabel"), value: (r) => r.v.gdp_pc, text: (r) => money(r.v.gdp_pc) },
     { key: "growth", label: "Growth", value: (r) => r.v.growth, text: (r) => signedPct(r.v.growth) },
   ];
   const table = createTable(lBody, {
@@ -126,7 +127,7 @@ export function mount(ctx) {
   let colorBy = "lq", allMetros = false;
   selectBox(scCtl, {
     label: "Colour", value: colorBy,
-    options: [{ value: "lq", label: "Specialisation (chosen industry)" }, { value: "unemployment", label: "Unemployment" }, { value: "median_income", label: "Income" }, { value: "none", label: "None" }],
+    options: [{ value: "lq", label: "Specialisation (chosen industry)" }, { value: "unemployment", label: t("unemployment") }, { value: "median_income", label: t("averageSalary") }, { value: "none", label: "None" }],
     onChange: (v) => { colorBy = v; drawScatter(); },
   });
   segmented(scCtl, { label: "Metros", value: "big", options: [{ value: "big", label: `${count3(METRO_MIN)}+` }, { value: "all", label: "All" }], onChange: (v) => { allMetros = v === "all"; drawScatter(); } });
@@ -167,12 +168,12 @@ export function mount(ctx) {
       const cs = colorScale(spec);
       color = (c) => cs(c);
       const f = colorBy === "lq" ? (v) => `×${v.toFixed(1)}` : colorBy === "unemployment" ? (v) => pct(v) : money;
-      legend = rampLegend({ ramp: spec.ramp, domain: spec.domain, fmt: f, log: spec.log, label: colorBy === "lq" ? `Specialisation in ${short(nation.industries[industry]).toLowerCase()}` : colorBy === "unemployment" ? "Unemployment" : "Median household income" });
+      legend = rampLegend({ ramp: spec.ramp, domain: spec.domain, fmt: f, log: spec.log, label: colorBy === "lq" ? `Specialisation in ${short(nation.industries[industry]).toLowerCase()}` : colorBy === "unemployment" ? t("unemployment") : t("averageSalary") });
     }
     const labels = [...list].sort((a, b) => (b.v.population || 0) - (a.v.population || 0)).slice(0, 8).map((r) => r.key);
     scatter.update({
       points: list.filter((r) => fin(r.v.gdp_pc) && fin(r.v.growth)).map((r) => ({ key: r.key, x: r.v.gdp_pc, y: r.v.growth, s: r.v.population, c: cv(r), label: r.name, sub: r.sub, row: r })),
-      color, labels, colorLabel: colorBy === "none" ? null : colorBy === "lq" ? "LQ" : colorBy === "unemployment" ? "Unemployment" : "Income",
+      color, labels, colorLabel: colorBy === "none" ? null : colorBy === "lq" ? "LQ" : colorBy === "unemployment" ? t("unemployment") : t("averageSalary"),
       colorFmt: colorBy === "lq" ? (v) => `×${(+v).toFixed(2)}` : colorBy === "unemployment" ? pct : dollars,
     });
     legendEl.innerHTML = legend;

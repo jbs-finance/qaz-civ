@@ -7,6 +7,7 @@ import { createScatter } from "../core/scatter.js";
 import { section, tiles, segmented, mapPicker, frameBtn, sourcesHtml, topBy } from "../core/view.js";
 import { rowsHighlight } from "../core/data.js";
 import { scienceLens } from "../core/lenses.js";
+import { t } from "../../../i18n/ru.js";
 
 const METRO_MIN = 250000;
 
@@ -90,7 +91,7 @@ export function mount(ctx) {
   const scatter = createScatter(dBody, {
     height: 300, points: [],
     x: { label: "Adults with a degree", fmt: (v) => fmtShort("pct", v) },
-    y: { label: "Median household income", fmt: money, log: true },
+    y: { label: t("averageSalary"), fmt: money, log: true },
     size: { label: "Population", fmt: count3, max: 14, min: 1.4 },
     color: (c) => bbColor(c), colorLabel: "Broadband", colorFmt: (v) => pct(v),
     onHover: (p) => link.hover(p ? rowsHighlight(lv(), [p.row]) : null),

@@ -44,6 +44,8 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
 {
   "version": 2,
   "grid": {"radius": 25, "cols": 117, "rows": 90},
+  "projection": {"min_x": -1700, "max_y": 800, "margin": 200,
+                 "lat1": 43, "lat2": 53.5, "lat0": 48, "lon0": 67}, // optional for old US builds; required by coordinate grid
   "width": 5002.0, "height": 3301.7, "margin": 200,
   "owner":  [int],   // -1 water, -2 foreign land, >=0 index into states
   "county": [int],   // index into counties, -1 if none
@@ -62,13 +64,25 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
     "water":  [{"id": 0, "name": "Land"}, {"id": 1, "name": "Ocean", "color": "#1b4266", "rule": "..."}, ...],
     "relief": [{"id": 0, "name": "Flat", "rule": "..."}, ...],
     "cover":  [{"id": 1, "key": "forest_deciduous", "name": "Deciduous forest", "color": "#4f7a35", "nlcd": [41], "rule": "..."}, ...],
-    "lakes":  [{"name": "Балхаш", "source_name": "Lake Balkhash", "hexes": 10}] // optional rasterisation summary
+    "lakes":  [{"name": "Балхаш", "source_name": "Lake Balkhash", "source_id": "osm-19025268", "hexes": 16}],
+    "notes": {...}
   },
   "states":   [{"fips": "10", "abbr": "KZ-10", "name": "Абайская область"}],
   "counties": [{"geoid": "osm-123456", "name": "Название района"}],
-  "rivers":   [{"name": "Mississippi", "rank": 1, "pts": [x0, y0, x1, y1, ...]}]   // clipped to the map; no lake centerlines
+  "rivers":   [{"name": "Mississippi", "rank": 1, "pts": [x0, y0, x1, y1, ...]}],  // clipped to the map; no lake centerlines
+  "lakes":    [{"name": "Балхаш", "source_name": "Lake Balkhash",
+                 "rings": [[x0, y0, x1, y1, ...]], "hexes": 11,
+                 "water_share": 0.25, "sample_points": 1617}] // optional; projected OSM rings, about 0.5 km simplification
+  "geo_validation": {"water": [{"source_name": "Lake Balkhash", "osm_id": "19025268",
+      "centroid": [75.6232, 46.2986], "extent": [73.3985, 45.02, 79.2519, 46.8333],
+      "area_km2": 16804}]} // OSM metrics in lon/lat and equal-area km², used by the geographic regression test
 }
 ```
+
+Kazakhstan lake vectors are the visible OSM shoreline and are drawn over terrain at every zoom. A hex is classified as
+lake water only when at least 35% of its 1 km lattice samples are inside the polygon. Балхаш uses 25% so its narrow
+reaches survive the 25 km grid. Narrower polygons still render
+from `lakes[].rings`. City icons and labels remain at their true `x`, `y`, regardless of the containing hex class.
 
 Cover ids (fixed): 0 none · 1 forest_deciduous · 2 forest_evergreen · 3 forest_mixed · 4 scrub (scrub & desert) ·
 5 grassland · 6 pasture · 7 cropland · 8 wetland · 9 urban · 10 barren · 11 ice.
@@ -93,7 +107,7 @@ A list sorted by population, descending:
   "name": "New York", "full": "New York-Newark-Jersey City, NY-NJ Metro Area",
   "states": ["NY", "NJ"], "metro": true, "capital": false,   // capital: the national capital (Washington)
   "x": 3912.1, "y": 1100.4,       // principal city's true position (map km)
-  "cell": 4567,                   // land cell (owner >= 0), unique per city where possible; banners anchor here
+  "cell": 4567,                   // containing land cell (owner >= 0), used for ownership/data; drawing stays at x,y
   "population": 20112448, "employed": 9876543,
   "yields": {"food": 15523, "production": 1059252, "gold": 2.1e12, "science": 1470849, "culture": 252479},  // any may be null
   "jobs": {"agriculture": 123, "...": null},
@@ -112,6 +126,10 @@ A list sorted by population, descending:
   "peers": ["31080", "16980", "..."]                      // ids of the 5 cities closest in population
 }
 ```
+
+City icons and banner leader anchors are always drawn at the true projected `x`, `y`. `cell` never moves a city and
+is not a drawing coordinate. Banner collision handling may move the plate in screen space, but keeps a leader line to
+`x`, `y`. Several nearby cities may therefore share a cell.
 
 * **`footprint`**: the hexes that make up the metro on the map (City view). A US land cell (`owner >= 0`) belongs to
   a city when at least 4 of its 7 county samples (`_world.county_samples`) fall in the CBSA's member counties. The
@@ -186,10 +204,12 @@ Also, per state:
   "gdp_vintage": "BEA CAGDP2, 2024",
   "nation": { /* same economic shape as a city */ },
   "yields": [{"key": "food", "icon": "y-food", "emoji": "🌾", "label": "Food", "color": "#7fbf3f",
-              "unit": "workers|usd", "description": "..."}],
+              "unit": "workers|usd|million_kzt", "description": "..."}],
   "industries": {"agriculture": "Agriculture, forestry, fishing & hunting"}
 }
 ```
+
+`million_kzt` is used for Kazakhstan regional GRP. It is distinct from `usd` so that the browser never labels tenge values as dollars.
 
 ## lenses.json
 
@@ -336,8 +356,27 @@ a `check(web_dir)` (see Pipeline conventions). Shared rules:
   or a `suppressed` count).
 * Rules that pick things (districts, wonders, routes) are published inside the file as text (`rule` / `rules`) so the UI
   and the Almanac can quote them.
-* **Loading** (browser): `infrastructure`, `military`, `wonders`, `trade` load eagerly right after the first frame (keep
+* **Loading** (browser): `infrastructure`, `military`, `wonders`, `trade`, `places` load eagerly right after the first frame (keep
   each **under ~300 kB**); `citizens`, `districts`, `disasters` load on demand with `app.loadData(name)`.
+
+### places.json (eager)
+
+OSM settlement points used only for the close-zoom label layer:
+
+```jsonc
+{
+  "version": 1, "vintage": "Geofabrik latest export retrieved 2026-11-30", "sources": ["kz_osm_places"],
+  "places": [{"id": "123", "type": "city|town|village|locality", "name": "Балхаш", "name_osm": "Балқаш",
+              "x": 123.456, "y": 456.789, "cell": 321, "population": 74517,
+              "population_date": "2023" | null, "population_source": "..." | null}]
+}
+```
+
+`x`, `y` are the true projected OSM point and `cell` is the hex containing that point. Labels use `name:ru` when the
+export exposes it and otherwise `name`. `population` is present only when OSM has a positive `population` tag; no
+number is inferred. Date and source are `null` unless their OSM tags are present. This layer has no city banner.
+`locality` is reserved for the named `landuse=residential` control locality Восточный Коунрад; it is not reclassified
+as a village and has no population.
 
 ### citizens.json (lazy)
 

@@ -134,7 +134,7 @@ export async function mount(ctx) {
       onHover: (p) => link.hover(p ? rowsHighlight(counties, tradRows(p.key), { dim: true, label: p.label }) : null),
       onClick: () => picker.set("trad"),
     });
-    fBody.insertAdjacentHTML("beforeend", `<p class="adv-note">"Largest" can be a plurality of a small share of residents. Click to colour the map by tradition.</p>`);
+    fBody.insertAdjacentHTML("beforeend", `<p class="adv-note">${t("largestPluralityNote")}</p>`);
     let order = "most";
     const sRow = mk("div", "adv-row");
     fBody.appendChild(sRow);

@@ -6,6 +6,7 @@ import { createTable } from "../core/table.js";
 import { createScatter } from "../core/scatter.js";
 import { section, tiles, segmented, lensButton, sourcesHtml, topBy, frameBtn } from "../core/view.js";
 import { rowsHighlight } from "../core/data.js";
+import { t } from "../../../i18n/ru.js";
 
 const METRO_MIN = 250000;
 const BIG_METRO = 500000;
@@ -18,11 +19,11 @@ export function mount(ctx) {
   el.insertAdjacentHTML("beforeend", tiles([
     { label: "Median income", value: dollars(n.median_income), sub: "per household" },
     { label: "Median home", value: money(n.home_value), sub: `${(n.home_value / n.median_income).toFixed(1)}× income` },
-    { label: "Unemployment", value: pct(n.unemployment), sub: data.vintage },
+    { label: t("unemployment"), value: pct(n.unemployment), sub: data.vintage },
   ]));
 
   // --- income vs home value -------------------------------------------------------------------------------------
-  const aBody = section(el, { title: "What a home costs", note: "Median home value against median household income. The dashed lines mark 3, 5 and 8 years of income: above them, homes are harder to afford. Drag a rectangle to select places; hover the map to find one here." });
+  const aBody = section(el, { title: t("housingPriceSqm"), note: "Published housing values and income. Drag a rectangle to select places; hover the map to find one here." });
   const aCtl = document.createElement("div");
   aCtl.className = "adv-row";
   aBody.appendChild(aCtl);
@@ -39,8 +40,8 @@ export function mount(ctx) {
   const ratioOf = (r) => (fin(r.v.home_value) && fin(inc(r)) && inc(r) > 0 ? r.v.home_value / inc(r) : null);
   const scatter = createScatter(aBody, {
     height: 310, points: [],
-    x: { label: "Median household income", fmt: money, log: true },
-    y: { label: "Median home value", fmt: money, log: true },
+    x: { label: t("averageSalary"), fmt: money, log: true },
+    y: { label: t("housingPriceSqm"), fmt: money, log: true },
     size: { label: "Population", fmt: count3, max: 14, min: 1.4 },
     refLines: [{ k: 3, label: "3×" }, { k: 5, label: "5×" }, { k: 8, label: "8×" }],
     color: (c) => ratioColor(c), colorLabel: "Home ÷ income", colorFmt: (v) => `×${(+v).toFixed(1)}`,
@@ -134,7 +135,7 @@ export function mount(ctx) {
   barList(rBody, { ...rOpts, rows: rentRows(lo), max: rmax, ariaLabel: "Lightest rent burden" });
 
   // --- unemployment ---------------------------------------------------------------------------------------------
-  const uBody = section(el, { title: "Unemployment", note: `Unemployed ÷ civilian labour force (${esc(data.vintage)}). Metros of ${count3(BIG_METRO)}+ people.` });
+  const uBody = section(el, { title: t("unemployment"), note: `Unemployed ÷ civilian labour force (${esc(data.vintage)}). Metros of ${count3(BIG_METRO)}+ people.` });
   const uHost = document.createElement("div");
   let uLevel = "states";
   segmented(uBody, { label: "Areas", value: uLevel, options: [{ value: "states", label: "States" }, { value: "metros", label: "Large metros" }], onChange: (v) => { uLevel = v; drawU(); } });
@@ -148,7 +149,7 @@ export function mount(ctx) {
     const max = Math.max(...high.map((x) => x.v));
     const mk = (list) => list.map((x) => ({ key: x.r.key, label: x.r.name, sub: uLevel === "metros" ? x.r.sub : "", value: x.v, text: pct(x.v), tone: x.v > n.unemployment * 1.03 ? "bad" : x.v < n.unemployment * 0.97 ? "good" : null, row: x.r }));
     const o = { max, onHover: (r) => link.hover(r ? rowsHighlight(lvU, [r.row]) : null), onClick: (r) => lvU.focus(r.row) };
-    uHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Highest</h4>`);
+    uHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${t("highest")}</h4>`);
     barList(uHost, { ...o, rows: mk(high) });
     uHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Lowest</h4>`);
     barList(uHost, { ...o, rows: mk(low) });
@@ -158,7 +159,7 @@ export function mount(ctx) {
   el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["acs_1yr", "acs_5yr"], [
     `Metro and state figures are ${esc(data.vintage)}; county figures are ${esc(data.countyVintage)} (five years pooled) and run lower in fast-rising markets.`,
     "Home values are owners' own estimates of what their home would sell for (ACS), not sale prices.",
-    "Rent ÷ income compares two medians from different households; it is a rough guide, not the share of renters who are cost-burdened.",
+    "Housing and income values can use different statistical methods; compare them with care.",
     "Poverty uses the official federal thresholds, which are the same everywhere and do not adjust for local living costs.",
     ...(data.countiesOffMap ? [`${int(data.countiesOffMap)} of the smallest counties are smaller than one hex, so selecting them outlines nothing on the map.`] : []),
   ]));

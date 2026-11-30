@@ -1,5 +1,6 @@
 // City View data model: everything the city screen and its map layer show, derived from cities.json,
 // nation.json, lenses.json, world.json and resources.json. Pure functions over app.data / app.w (no DOM).
+import { t } from "../../i18n/ru.js";
 
 // Industry → short label, district colour (the medallion behind its icon) and icon id (icons.js i-<key>).
 export const INDUSTRY = {
@@ -32,7 +33,7 @@ export const LAND = [
   { key: "built", label: "Built-up", icon: "l-developed", cover: 9, keys: ["developed"] },
   { key: "farm", label: "Farmland", icon: "l-farmland", cover: 7, keys: ["crop", "pasture"] },
   { key: "forest", label: "Forest", icon: "l-forest", cover: 3, keys: ["forest"] },
-  { key: "open", label: "Open land", icon: null, cover: 4, keys: ["grass", "shrub", "wetland"] },
+  { key: "open", label: t("openLand"), icon: null, cover: 4, keys: ["grass", "shrub", "wetland"] },
 ];
 
 const sum = (o) => Object.values(o || {}).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0);
@@ -184,7 +185,7 @@ export function buildModel(app, city) {
   const residentsSum = tiles.reduce((a, t) => a + (t.residents || 0), 0);
 
   return {
-    city, N, nation, stateIdx, hexArea: area, stateRGB, states, footprint, mask, tiles, residentsSum,
+    city, N, nation, stateIdx, region: app.data.states?.[stateIdx] || null, hexArea: area, stateRGB, states, footprint, mask, tiles, residentsSum,
     sites, siteCells, inds, gdpInds, free, districts: [], placed: [], inCity: [],
     bbox: Number.isFinite(x0) ? { x0, y0, x1, y1 } : null,
     peers,

@@ -7,6 +7,12 @@ import { css, mix, shade, desaturate, rampColor, parseHex, STATE_PALETTE } from 
 export const WATER = -1;
 export const FOREIGN = -2;
 
+/** True projected city point; the containing cell is never a drawing coordinate. */
+export function cityXY(city, grid) {
+  return [Number.isFinite(city?.x) ? city.x : grid.cx(city.cell),
+    Number.isFinite(city?.y) ? city.y : grid.cy(city.cell)];
+}
+
 // pct group → the cover id whose colour represents it (for blending mixed cells).
 const PCT_COVER = { forest: 3, crop: 7, pasture: 6, grass: 5, shrub: 4, wetland: 8, developed: 9 };
 
@@ -99,7 +105,7 @@ export function prepareWorld(world, cities, extras = {}) {
 
   const prepared = {
     raw: world, version: v2 ? 2 : 1, grid, water, relief, cover, pct, tables, shadeK, stateColor, bands,
-    stateLines, nationLines, coastLines, foreignCoast, cityByCell, coverRGB: null, stateLabels: null,
+    stateLines, nationLines, coastLines, foreignCoast, cities, cityByCell, coverRGB: null, stateLabels: null,
     resources: null, terrainColors: null, colors: null, rgb: null, dim: null,
   };
   prepared.coverRGB = tables.cover.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);

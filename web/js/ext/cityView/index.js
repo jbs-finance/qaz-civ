@@ -1,7 +1,7 @@
 // City View: a Civ-style city screen as an app mode ("city").
 //
 //   * Clicking a city on the map opens it directly; the quick city panel (search, reports, state lists) gets an
-//     "Open City View" button. Esc or the ✕ leaves it and flies back to the camera from before.
+//     City View button. Esc or the ✕ leaves it and flies back to the camera from before.
 //   * URL: #city=<id>&view=city round-trips (the "view" hash key); Back leaves the view.
 //   * Map: the metro footprint is outlined in its state colour with a glow, the rest is dimmed; each hex shows
 //     estimated residents and its main land use; the metro's resource sites are labelled; its real districts
@@ -49,7 +49,7 @@ export async function install(app) {
   const origCityPanel = app.panels.city;
   let lastCtx = null;
 
-  // --- the quick panel: keep it, add an "Open City View" button -------------------------------------------------
+  // --- the quick panel: keep it, add a City View button --------------------------------------------------------
   function addOpenButton(city) {
     const panel = app.panels.element;
     const head = panel?.querySelector(".cp-head");
@@ -67,6 +67,7 @@ export async function install(app) {
   // The quick panel's industry list (ACS C24030: where residents work) is not the City View's Districts (BLS QCEW:
   // industries concentrated in the metro's own jobs). A line under it says so and opens the Districts tab.
   function addDistrictsLink(panel, city) {
+    if (String(city.states?.[0] || "").startsWith("KZ-")) return;
     const sec = [...panel.querySelectorAll(".cp-section")].find((s) => /where (people|residents) work/i.test(s.querySelector("h3")?.textContent || ""));
     if (!sec || sec.querySelector(".cv-plink")) return;
     const p = document.createElement("p");
@@ -122,9 +123,9 @@ export async function install(app) {
     cv.pinned = -1;
     layer.focus(-1);
 
-    cv.dock = app.ui.dock("right", { width: dockWidth(), label: `City View: ${city.name}` });
+    const kazakhstan = String(city.states?.[0] || "").startsWith("KZ-");
+    cv.dock = app.ui.dock("right", { width: dockWidth(), label: tf("cityViewTitle", { name: city.name }) });
     if (!same) {
-      const kazakhstan = String(city.states?.[0] || "").startsWith("KZ-");
       (kazakhstan ? renderKazakhstan : render)(cv.dock, m, {
         onClose: () => leave(true),
         onState: (idx) => { leave(false); app.selectState(idx, { fly: true }); },
@@ -154,7 +155,9 @@ export async function install(app) {
       color: `rgb(${m.stateRGB.map((v) => v | 0).join(",")})`,
     };
     app.setHighlight(cv.highlight);
-    updateLegend(m);
+    if (kazakhstan) {
+      if (cv.legend) cv.legend.hidden = true;
+    } else updateLegend(m);
     // After the caller's own camera move (main.js selectCity(…, {fly: true}) flies to the city right after
     // calling the panel), so the metro framing wins.
     if (fit) queueMicrotask(() => { if (cv.model === m) fitMetro(m); });

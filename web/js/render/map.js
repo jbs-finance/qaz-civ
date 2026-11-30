@@ -11,11 +11,11 @@
 // (borders, resources, state names, fog, selection). web/dev/art.html shows every art piece side by side.
 import { css, smoothstep } from "../color.js";
 import { OCEAN_DEEP_CSS } from "../terrain.js";
-import { LABEL_SPACING, stateIndex, stateOutline } from "../world.js";
+import { cityXY, LABEL_SPACING, stateIndex, stateOutline } from "../world.js";
 import { drawIcon, hasIcon } from "../icons.js";
 import { drawTerrainGlyphs, GLYPHS_MIN_RPX } from "./art/terrain.js";
 import { drawCityTile, cityTileVisible, cityIsDot, metroSpill } from "./art/city.js";
-import { drawWater, drawRivers, strokeSegs } from "./art/water.js";
+import { drawWater, drawLakeVectors, drawRivers, strokeSegs } from "./art/water.js";
 import { lodFor } from "./art/lod.js";
 
 export const OCEAN_BG = OCEAN_DEEP_CSS;
@@ -197,6 +197,7 @@ export function drawStatic(ctx, vp, w, opts) {
   ctx.beginPath();
   ctx.rect(0, 0, W, H);
   ctx.clip();
+  drawLakeVectors(ctx, vp, w, { s, Rpx, lod, lens: !!opts.lens });
   drawRivers(ctx, w, { s, Rpx, lod, lens: !!opts.lens });
   drawBorders(ctx, w, s, Rpx, !!opts.lens);
   ctx.restore();
@@ -232,14 +233,16 @@ function drawCityTiles(ctx, w, Rpx, s, lod, selectedCity, vp) {
   // Only cities near the viewport: every tile is a cached sprite, and painting sprites for the whole country at a
   // new zoom is what made the first render at each zoom slow. 3R covers the tallest skyline and the capital dome.
   const m = 3 * R;
-  for (const [cell, city] of w.cityByCell) {
+  for (const city of w.cities) {
     if (!cityTileVisible(city, Rpx)) continue;
+    const cell = city.cell;
+    if (cell == null) continue;
+    const [x, y] = cityXY(city, grid);
     if (vp) {
-      const x = grid.cx(cell), y = grid.cy(cell);
       if (x < vp.x0 - m || x > vp.x1 + m || y < vp.y0 - m || y > vp.y1 + m) continue;
     }
     const stateColor = w.stateColor[w.raw.owner[cell]] || [200, 200, 200];
-    drawCityTile(ctx, city, grid.cx(cell), grid.cy(cell), R, { Rpx, s, lod, stateColor, seed: cell, selected: city === selectedCity });
+    drawCityTile(ctx, city, x, y, R, { Rpx, s, lod, stateColor, seed: cell, selected: city === selectedCity });
   }
   // Big metros spill their mid-rise blocks into the most built-up neighbouring hexes, so a skyline reads as a
   // cluster across several hexes rather than one tower hex in a ring of suburbs.

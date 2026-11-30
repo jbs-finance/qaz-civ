@@ -1,4 +1,6 @@
-// Единственный словарь строк оболочки. Казахский и английский добавляются файлами с теми же ключами.
+import { EN, HELP_EN } from "./en.js";
+
+// Русский словарь является исходным списком ключей для всех языков.
 export const RU = Object.freeze({
   appTitle: "qaz-civ: Казахстан как стратегическая карта",
   appDescription: "Казахстан на гексагональной карте с настоящим рельефом, водой и покровом земли. Все данные из открытых источников.",
@@ -22,10 +24,17 @@ export const RU = Object.freeze({
   showMinimap: "Показать миникарту",
   searchResults: "Результаты поиска",
   nationalReport: "Отчёт по стране",
+  closeReport: "Закрыть отчёт (Esc)",
+  source: "Источник",
+  leaderboards: "Рейтинги",
+  areas: "Территории",
+  ranking: "Рейтинг",
+  openAdvisor: "Открыть советника: {name}",
   closeAlmanac: "Закрыть Альманах",
   loading: "Изучаем территорию…",
   loadError: "Не удалось загрузить данные карты",
   region: "Регион",
+  kato: "КАТО",
   terrainShareName: "kazakhstan-terrain",
   terrain: "Рельеф",
   lensesButton: "Линзы",
@@ -33,6 +42,7 @@ export const RU = Object.freeze({
   turn: "Год",
   noData: "Нет данных",
   noDataLower: "нет данных",
+  noIndustryData: "Нет данных по отраслям.",
   openReport: "Открыть отчёт",
   reportHint: "Нажмите, чтобы открыть отчёт.",
   population: "Население",
@@ -40,6 +50,14 @@ export const RU = Object.freeze({
   unemployment: "Безработица",
   unemploymentRate: "Уровень безработицы",
   unemploymentDescription: "Доля безработных в рабочей силе.",
+  averageSalary: "Средняя зарплата",
+  housingPriceSqm: "Цена жилья за м²",
+  rent: "Аренда",
+  tenge: "₸",
+  perMonth: "в месяц",
+  rankAmongRegions: "Место среди {count} регионов: {rank}",
+  perPerson: "на человека",
+  employed: "Занятые",
   advisors: "Советники",
   advisorsTitle: "Советники: анализ данных карты",
   searchShort: "Поиск",
@@ -79,6 +97,12 @@ export const RU = Object.freeze({
   mapMilitaryTitle: "Слой недоступен для публикации",
   mapWonders: "Чудеса",
   mapWondersTitle: "Объекты, выбранные по опубликованным правилам",
+  mapPlaces: "Населённые пункты",
+  mapPlacesTitle: "Точки OSM place: города, посёлки и сёла при приближении",
+  mapCoordinates: "Координатная сетка",
+  mapCoordinatesTitle: "Параллели и меридианы через один градус",
+  coordinateNorth: "{value}° с.ш.",
+  coordinateEast: "{value}° в.д.",
   mapTrade: "Торговые маршруты",
   mapTradeTitle: "Нет открытых данных о межрегиональных потоках",
   phase4NoTraffic: "Нет открытых данных о пассажиропотоке или грузообороте",
@@ -95,6 +119,80 @@ export const RU = Object.freeze({
   openCityHint: "Нажмите, чтобы открыть город",
   openRegionHint: "Нажмите, чтобы открыть регион: {name}",
   regionalProductShort: "ВРП",
+  regionalProductPerPerson: "ВРП на человека",
+  regionalProductByIndustry: "ВРП по отраслям",
+  largestRegionalProduct: "Наибольший ВРП",
+  reportStates: "Регионы",
+  reportStatesAndCapital: "Регионы и столица",
+  reportMapStates: "Регионы на карте",
+  reportMapStatesAndCapital: "Регионы и столица на карте",
+  reportScopeResidents: "{value} жителей",
+  reportScopeMap: "В рейтинге {count} регионов на карте{capital}",
+  reportScopeNote: "{map}; {outside} входят в итог по стране, но не в рейтинг.",
+  reportCapitalSuffix: " и столица",
+  reportAnd: " и ",
+  populationSince: " с {year} года",
+  populationEstimateSource: "оценка численности населения",
+  employedResidentsContext: "{employed} занятых, {share} жителей",
+  fastestGrowingAreas: "Самый быстрый рост: {areas}",
+  shrinkingAreas: "Сокращение населения: {areas}",
+  slowestGrowingAreas: "Самый медленный рост: {areas}",
+  regionsLower: "регионы",
+  citiesMinimum: "города ({value}+)",
+  populationChange: "Изменение населения",
+  populationChangeYears: "Изменение населения {from}-{to}",
+  largest: "Наибольшие",
+  perPersonLabel: "На человека",
+  fastestGrowing: "Самый быстрый рост",
+  populationChangeHint: "Изменение населения{since}; города от {value} жителей.",
+  unemploymentContext: "Примерно 1 из {value} участников рабочей силы не имеет работы",
+  rangeFromTo: "{areas}: от {from} до {to}",
+  highest: "Наибольшее",
+  median: "Медиана",
+  lowest: "Наименьшее",
+  largeCities: "Крупные города ({value}+)",
+  spread: "Разброс",
+  citiesOfPeople: "Города от {value} жителей.",
+  yearCurrentPrices: "{year} год, текущие цены",
+  employedShare: "{share} от {value} занятых",
+  perThousandResidents: "{value} на 1000 жителей",
+  jobsShare: "{share} всех рабочих мест",
+  workersByIndustry: "Занятые по отраслям",
+  employedWhereLive: "Занятые жители по месту проживания.",
+  mostWorkers: "Больше всего занятых",
+  specialisation: "Специализация",
+  jobsShareShort: "{share} рабочих мест",
+  specialisationHint: "Доля занятых в отрасли «{industry}» относительно доли по стране ({share}); города от {value} жителей.",
+  showFewer: "Показать меньше",
+  showAllCount: "Показать все: {count}",
+  openNamed: "Открыть: {name}",
+  relatedMeasure: "Связанный показатель, не этот итог: {measure}{vintage}.",
+  relatedMap: "Связанная карта: линза «{name}»",
+  lastFewYears: "последние несколько лет",
+  countryGrowthComparison: " (Казахстан: {value})",
+  populationChangeTooltip: "Изменение населения {period}, {source}: {value}{country}",
+  cityGrowthTooltip: "Изменение населения {period}, {source}. По стране: {value}",
+  sinceYearLabel: "с {year} года",
+  openInCityView: "Открыть {name} в обзоре города",
+  advisorPopulationChangeNote: "Изменение населения {years} по одной версии оценок численности, в современных границах. Города от {value} жителей.",
+  largestSelection: "Крупнейшие: {names}",
+  largestRegionalProductLong: "Наибольший ВРП",
+  regionalProductPerPersonLong: "ВРП на человека",
+  largestTradition: "Крупнейшая традиция",
+  populationChangeStateLens: "Изменение населения {years} по регионам ({source}).",
+  populationChangeCityLens: "Изменение населения {years} по городам ({source}). Серые гексы находятся за их пределами.",
+  populationChangeDataDescription: "Изменение населения {years} ({source}, одинаковые границы в оба года).",
+  largestFreightRoutes: "Крупнейшие грузовые маршруты",
+  byMode: "По виду транспорта:",
+  largestCommodity: "Главный товар:",
+  largestCommodityNote: "среди пяти главных товаров каждой пары зон",
+  largestPluralityNote: "«Крупнейшая» группа может быть относительным большинством при небольшой доле жителей. Нажмите, чтобы окрасить карту по традиции.",
+  largestMilitaryRanges: "Крупнейшие военные полигоны",
+  openLand: "Открытая местность",
+  government: "Государственное управление",
+  advisorEconomyFarming: "Экономика (сельское хозяйство)",
+  advisorEconomyManufacturing: "Экономика (промышленность)",
+  advisorEconomyArts: "Экономика (искусство)",
   ports: "Порты",
   airports: "Аэропорты",
   routesOnly: "Только маршруты",
@@ -135,6 +233,7 @@ export const RU = Object.freeze({
   cityViewClose: "Вернуться к карте",
   cityViewPopulation: "Население",
   cityViewAsOf: "Оценка: {year}",
+  cityViewRegionLabel: "Регион",
   cityViewRegion: "Регион: {name}",
   cityViewSource: "Источник населения: Wikidata с указанной ссылкой на первоисточник.",
   cityViewCensusEmpty: "Детальный состав жителей по переписи 2021 пока не показан: нет принятой машиночитаемой выгрузки БНС для городов.",
@@ -173,10 +272,59 @@ export const RU = Object.freeze({
   bizlensReady: "Показатели доступны.",
   supportButton: "Меры поддержки",
   supportTitle: "Открыть раздел мер поддержки",
+  language: "Язык",
+  switchLanguage: "Переключить язык",
+  selected: "выбран",
+  selectionClosed: "Выбор закрыт.",
+  yieldFood: "Еда",
+  yieldProduction: "Производство",
+  yieldGold: "ВРП",
+  yieldScience: "Наука",
+  yieldCulture: "Культура",
+  shareAtlasSubtitle: "Стратегическая карта реальной экономики",
+  shareCredit: "Данные: открытые источники из Альманаха",
+  shareTerrain: "Покров земли, рельеф, реки и ресурсы",
 });
 
-export const t = (key) => RU[key] ?? key;
+const STORAGE_KEY = "qaz-civ.lang";
+const hashLanguage = () => {
+  if (typeof location === "undefined") return null;
+  const lang = new URLSearchParams(location.hash.replace(/^#/, "")).get("lang");
+  return lang === "en" || lang === "ru" ? lang : null;
+};
+const storedLanguage = () => {
+  try { const lang = localStorage.getItem(STORAGE_KEY); return lang === "en" || lang === "ru" ? lang : null; } catch { return null; }
+};
+let activeLanguage = hashLanguage() || storedLanguage() || "ru";
+try { localStorage.setItem(STORAGE_KEY, activeLanguage); } catch { /* storage can be unavailable */ }
+
+export const getLanguage = () => activeLanguage;
+export const getStrings = () => activeLanguage === "en" ? EN : RU;
+export const t = (key) => getStrings()[key] ?? key;
 export const tf = (key, values = {}) => t(key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? `{${name}}`);
+
+export function setLanguage(lang, { reload = false } = {}) {
+  lang = lang === "en" ? "en" : "ru";
+  activeLanguage = lang;
+  try { localStorage.setItem(STORAGE_KEY, lang); } catch { /* storage can be unavailable */ }
+  if (typeof location !== "undefined") {
+    const params = new URLSearchParams(location.hash.replace(/^#/, ""));
+    if (lang === "en") params.set("lang", "en"); else params.delete("lang");
+    const hash = params.toString();
+    try { history.replaceState(null, "", location.pathname + location.search + (hash ? `#${hash}` : "")); } catch { /* history can be unavailable */ }
+    if (reload) location.reload();
+  }
+  return lang;
+}
+
+export const localizedName = (row, fallback = "") => {
+  if (!row) return fallback;
+  if (activeLanguage === "en") return row.en || row.name_en || row.names?.en || row.name || fallback;
+  return row.ru || row.name_ru || row.names?.ru || row.name || fallback;
+};
+
+const YIELD_KEYS = Object.freeze({ food: "yieldFood", production: "yieldProduction", gold: "yieldGold", science: "yieldScience", culture: "yieldCulture" });
+export const localizedYieldName = (key, fallback = "") => YIELD_KEYS[key] ? t(YIELD_KEYS[key]) : fallback;
 
 export const HELP_RU = Object.freeze({
   title: "Управление", close: "Закрыть справку",
@@ -187,12 +335,15 @@ export const HELP_RU = Object.freeze({
   foot: "Каждое значение связано с открытым источником. Полный список находится в Альманахе. Адресная строка хранит текущий вид карты.",
 });
 
+export const getHelpStrings = () => activeLanguage === "en" ? HELP_EN : HELP_RU;
+
 export function applyDocumentStrings(doc = document) {
-  doc.documentElement.lang = "ru";
-  doc.title = RU.appTitle;
+  const strings = getStrings();
+  doc.documentElement.lang = activeLanguage;
+  doc.title = strings.appTitle;
   const meta = doc.querySelector('meta[name="description"]');
-  if (meta) meta.content = RU.appDescription;
-  const set = (selector, prop, key) => { const el = doc.querySelector(selector); if (el) el[prop] = RU[key]; };
+  if (meta) meta.content = strings.appDescription;
+  const set = (selector, prop, key) => { const el = doc.querySelector(selector); if (el) el[prop] = strings[key]; };
   set(".brand", "title", "country"); set(".brand-text", "textContent", "country");
   set("#yields", "ariaLabel", "nationalYields"); set("#search-input", "placeholder", "searchPlaceholder");
   set("#search-input", "ariaLabel", "searchLabel"); set("#btn-share", "ariaLabel", "share");
@@ -203,6 +354,6 @@ export function applyDocumentStrings(doc = document) {
   set("#minimap", "ariaLabel", "minimap"); set("#btn-minimap", "ariaLabel", "showMinimap");
   set("#search-results", "ariaLabel", "searchResults"); set("#yield-report", "ariaLabel", "nationalReport");
   set("#loading", "textContent", "loading");
-  doc.querySelectorAll('[aria-label="Almanac"]').forEach((el) => { el.ariaLabel = RU.almanac; });
-  doc.querySelectorAll('[aria-label="Close the Almanac"]').forEach((el) => { el.ariaLabel = RU.closeAlmanac; });
+  doc.querySelectorAll('[aria-label="Almanac"]').forEach((el) => { el.ariaLabel = strings.almanac; });
+  doc.querySelectorAll('[aria-label="Close the Almanac"]').forEach((el) => { el.ariaLabel = strings.closeAlmanac; });
 }

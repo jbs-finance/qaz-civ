@@ -1,4 +1,4 @@
-// Shareable URL state:  #lens=income&city=35620&state=06&at=x,y,zoom
+// Shareable URL state:  #lang=en&lens=income&city=35620&state=06&at=x,y,zoom
 //   at = map-km centre (rounded) and zoom as log2(scale / home-fit scale), so a link frames the same area on any screen.
 // Lens or selection changes push a history entry (so Back undoes them); camera moves replace the current one.
 
@@ -6,7 +6,8 @@ const DEBOUNCE_MS = 350;
 
 export function parseHash(hash) {
   const p = new URLSearchParams(String(hash || "").replace(/^#/, ""));
-  const out = { lens: p.get("lens") || null, city: p.get("city") || null, state: p.get("state") || null, at: null };
+  const lang = p.get("lang");
+  const out = { lang: lang === "en" || lang === "ru" ? lang : null, lens: p.get("lens") || null, city: p.get("city") || null, state: p.get("state") || null, at: null };
   const at = (p.get("at") || "").split(",").map(Number);
   if (at.length === 3 && at.every(Number.isFinite)) out.at = at;
   return out;
@@ -14,6 +15,7 @@ export function parseHash(hash) {
 
 export function formatHash(o) {
   const parts = [];
+  if (o.lang === "en") parts.push("lang=en");
   if (o.lens) parts.push(`lens=${encodeURIComponent(o.lens)}`);
   if (o.city) parts.push(`city=${encodeURIComponent(o.city)}`);
   if (o.state) parts.push(`state=${encodeURIComponent(o.state)}`);
@@ -21,7 +23,7 @@ export function formatHash(o) {
   return parts.length ? "#" + parts.join("&") : "";
 }
 
-const sig = (o) => `${o.lens || ""}|${o.city || ""}|${o.state || ""}`;
+const sig = (o) => `${o.lang || ""}|${o.lens || ""}|${o.city || ""}|${o.state || ""}`;
 
 /**
  * opts: {read() → {lens, city, state, at}, apply(parsed, {initial}), busy() → true while the camera is animating}

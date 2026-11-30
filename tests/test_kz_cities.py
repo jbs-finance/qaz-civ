@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from pipeline.build.kz_scaffold import _point, cities_from_wikidata, regional_wikidata_population
+from pipeline.build.kz_scaffold import _deduplicate_cities, _point, cities_from_wikidata, regional_wikidata_population
 
 
 class KazakhstanCitiesTest(unittest.TestCase):
@@ -58,10 +58,33 @@ class KazakhstanCitiesTest(unittest.TestCase):
         year, population, row = regional_wikidata_population(rows, "23", "Атырауская область")
         self.assertEqual((year, population, row["name"]), (2024, 700000, "Атырауская область"))
 
+    def test_deduplicates_qid_and_nearby_same_name_without_moving_cell(self):
+        world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
+                 "owner": [0] * 9, "states": ["62"]}
+        rows = [
+            {"id": "Qmain", "name": "Жезказган", "coord": "Point(1 1)", "population": "100000",
+             "date": "2024-01-01", "kato": "621010000", "stated_in": "Qsrc"},
+            {"id": "Qduplicate", "name": "Жезказган", "coord": "Point(2 2)", "population": "13042",
+             "date": "2024-01-01", "kato": "621020000", "stated_in": "Qsrc"},
+            {"id": "Qmain", "name": "Жезказган", "coord": "Point(1 1)", "population": "90000",
+             "date": "2020-01-01", "kato": "621010000", "stated_in": "Qsrc"},
+        ]
+        def project(lon, lat):
+            return (25, 25) if lon == 1 else (46, 25)
+        with patch("pipeline.build.kz_scaffold.MapProjection", return_value=project):
+            cities = cities_from_wikidata(world, rows)
+        self.assertEqual([(c["id"], c["cell"]) for c in cities], [("Qmain", 3)])
+
+    def test_deduplication_does_not_merge_distant_namesakes(self):
+        rows = [{"id": "A", "name": "Новое", "x": 0, "y": 0, "population": 20, "year": 2024},
+                {"id": "B", "name": "Новое", "x": 100, "y": 0, "population": 10, "year": 2024}]
+        self.assertEqual(len(_deduplicate_cities(rows)), 2)
+
 
 class ShortRegionNameTest(unittest.TestCase):
     def test_drops_oblast_word(self):
         from pipeline.core.kz_regions import short_region_name
-        self.assertEqual(short_region_name("Акмолинская область"), "Акмолинская")
+        self.assertEqual(short_region_name("Акмолинская область"), "Ақмола")
+        self.assertEqual(short_region_name("Западно-Казахстанская область"), "Батыс Қазақстан")
         self.assertEqual(short_region_name("Область Ұлытау"), "Ұлытау")
         self.assertEqual(short_region_name("Астана"), "Астана")

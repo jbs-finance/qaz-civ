@@ -21,7 +21,7 @@
 import { css, luminance, shade } from "../color.js";
 import { drawIcon, hasIcon } from "../icons.js";
 import { compact, popShort } from "../ext/cityView/fmt.js"; // format.js plus a 1000K → 1.0M roll-over fix
-import { isCapital } from "../world.js";
+import { cityXY, isCapital } from "../world.js";
 import { cityIsDot } from "./art/city.js";
 
 const SERIF = '"Segoe UI Variable Display", "Aptos Display", "Trebuchet MS", system-ui, sans-serif';
@@ -606,7 +606,8 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       if (city.population < minPop || shown >= budget) break; // cities are sorted by population
     }
     if (city.cell == null) continue;
-    const [sx, sy] = cam.toScreen(grid.cx(city.cell), grid.cy(city.cell));
+    const [ax, ay] = cityXY(city, grid);
+    const [sx, sy] = cam.toScreen(ax, ay);
     if (sx < -200 || sy < -80 || sx > cam.w + 200 || sy > cam.h + 100) continue;
 
     const focused = focus == null || inFocus(focus, city, sel);
@@ -615,11 +616,11 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     const tierOk = pinned || city === hov || (focus != null ? focused : tiers < tierMax);
     let tiered = showYields && m.parts.length > 0 && tierOk;
     const badge0 = badges && showYields ? badgeFor(badges, city) : null;
-    let width, height, x, y, rect, ptr, tab;
-    const layout = () => {
+    let width, height, x, y, rect, ptr, tab, leader = false;
+    const layout = (offsetX = 0, lift = 0) => {
       width = Math.ceil(tiered ? Math.max(m.plateW, m.tierW + 12) : m.plateW);
       height = L.h + (tiered ? L.yieldH - 2 : 0);
-      x = Math.round(sx - width / 2);
+      x = Math.round(sx - width / 2 + offsetX);
       // A city near the screen edge keeps its whole plate on screen; the pointer still aims at the city.
       ptr = null;
       if (sx >= bx0 - 24 && sx <= bx1 + 24 && bx1 - bx0 > width + 16) {
@@ -629,15 +630,30 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
           ptr = Math.round(Math.max(9, Math.min(width - 9, sx - x))); // at the plate's end when the city is just off screen
         }
       }
+      if (offsetX || lift) ptr = Math.round(Math.max(9, Math.min(width - 9, sx - x)));
       // Full city tiles (towers, the capitol dome) stand taller than a dot: lift the plate clear of them.
-      y = Math.round(sy - Math.max(10, Rpx * (cityIsDot(city, Rpx) ? 0.55 : 0.75)) - height);
+      y = Math.round(sy - Math.max(10, Rpx * (cityIsDot(city, Rpx) ? 0.55 : 0.75)) - height - lift);
       tab = tiered && badge0 ? TAB_H : 0;
       rect = { x: x - GAP_X, y: y - GAP_Y - tab, w: width + 2 * GAP_X, h: height + POINTER + 2 * GAP_Y + tab };
+      leader = Math.abs(offsetX) > 1 || lift > 1;
     };
     layout();
     if (blocked(rect) && tiered) {
       tiered = false; // no room for the yield row: try the one-line plate
       layout();
+    }
+    if (blocked(rect)) {
+      // Cartographic callouts: move only the plate, never the city. Prefer a short horizontal
+      // displacement, then a higher row, and keep the leader aimed at the true x,y point.
+      const offsets = [-0.65, 0.65, -1.15, 1.15];
+      let found = false;
+      for (const lift of [0, L.h + GAP_Y * 2, 2 * (L.h + GAP_Y * 2)]) {
+        for (const factor of offsets) {
+          layout(factor * width, lift);
+          if (!blocked(rect)) { found = true; break; }
+        }
+        if (found) break;
+      }
     }
     if (blocked(rect)) continue;
     placed.push(rect);
@@ -656,6 +672,18 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     const key = `${city.id}|${L.name}|${tiered ? 1 : 0}|${selected ? 1 : 0}|${scale}|${col.join(",")}|${width}|${ptr ?? ""}|${badge ? `${badge.label}|${badge.color}` : ""}`;
     const sp = bannerSprite(key, m, L, col, width, height, scale, flags);
     if (alpha < 1) ctx.globalAlpha = alpha;
+    if (leader) {
+      const tipX = x + (ptr == null ? width / 2 : ptr), tipY = y + height + POINTER;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(tipX, tipY);
+      ctx.strokeStyle = "rgba(239,225,184,0.82)";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 2]);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (sp) {
       let dx = x - PAD, dy = y - PAD - tab;
       if (t && t.b === 0 && t.c === 0 && t.a > 0 && t.d > 0) {

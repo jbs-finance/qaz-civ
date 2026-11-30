@@ -1,5 +1,5 @@
 import { Camera } from "./camera.js";
-import { prepareWorld, applyLens, stateIndex } from "./world.js";
+import { prepareWorld, applyLens, cityXY, stateIndex } from "./world.js";
 import * as mapRender from "./render/map.js";
 import { drawBanners } from "./render/banners.js";
 import { renderTopbar } from "./ui/topbar.js";
@@ -22,9 +22,10 @@ import { install as installBizlens } from "./ext/bizlens/index.js";
 import { install as installSupport } from "./ext/support/index.js";
 import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
-import { applyDocumentStrings, t } from "./i18n/ru.js";
+import { applyDocumentStrings, getLanguage, localizedName, localizedYieldName, setLanguage, t } from "./i18n/ru.js";
 
 applyDocumentStrings();
+if (getLanguage() === "en") setLanguage("en");
 
 const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
 
@@ -42,7 +43,7 @@ async function loadJSON(name, optional = false) {
 // Optional data files (docs/DATA_CONTRACTS.md). Small map-layer files are fetched right after the first frame; the
 // others only when something asks for them (app.loadData(name)). A missing file (404) loads as null.
 // military and trade have no open Kazakhstan source (DECISIONS.md), so they are not requested up front.
-const EAGER_DATA = ["infrastructure", "wonders"];
+const EAGER_DATA = ["infrastructure", "wonders", "places"];
 const DATA_NAME = /^[a-z0-9_-]+$/;
 
 // render/snapshot.js draws a whole view into any canvas; optional, with a local fallback.
@@ -62,13 +63,27 @@ async function main() {
     loadJSON("lenses", true), loadJSON("sources", true), loadJSON("resources", true), loadJSON("states", true),
   ]);
   const lensFile = lenses && Array.isArray(lenses.lenses) ? lenses : { vintage: "", groups: [], lenses: [] };
+  const states = Array.isArray(statesData) ? statesData : null;
+  states?.forEach((row) => { row.name = localizedName(row, row.name); });
+  cities.forEach((row) => {
+    row.name = localizedName(row, row.name);
+    row.full = localizedName({ ...row, en: row.full_en || row.en, ru: row.full_ru || row.ru, name: row.full }, row.full);
+  });
+  lensFile.groups?.forEach((row) => { row.name = localizedName(row, row.name); });
+  lensFile.lenses?.forEach((row) => { row.name = localizedName(row, row.name); });
+  nation.yields?.forEach((row) => {
+    row.label = localizedYieldName(row.key, row.label);
+    if (getLanguage() === "en" && /нет данных/i.test(row.description || "")) row.description = t("noData");
+  });
+  // Map labels are read from world.json. Use the directory's English name in
+  // memory when it exists, while leaving the committed data untouched.
+  world.states?.forEach((row, i) => { row.name = localizedName(states?.[i] || row, row.name); });
   const w = prepareWorld(world, cities, { resources });
   const state = {
     cities, lens: null, band: null, hoverCell: -1, selectedCity: null, selectedState: null, showResources: !!w.resources,
     highlight: null, // {cells?, cities?, states?, resources?, dimOthers?, color?} (render/overlays.js)
     resourceFilter: null, // {types?: Set<typeId>, minValue?: number}
   };
-  const states = Array.isArray(statesData) ? statesData : null;
   const lensById = new Map(lensFile.lenses.map((l) => [l.id, l]));
   const cityById = new Map(cities.map((c) => [c.id, c]));
   const overlays = []; // app.registerOverlay(), sorted by z
@@ -327,7 +342,7 @@ async function main() {
   // The furthest zoom-out allowed: a bit beyond the home view, and always far enough that the whole country fits
   // beside open docks (an advisor dashboard at 1024 px leaves only ~560 px of map).
   function updateMinScale(fs = fitScale()) {
-    const base = fs * (isPortraitPhone() ? 0.9 : 0.6);
+    const base = fs; // zoom-out stops at the whole country in view (owner, 30.11.2026)
     const d = dockState();
     const docked = d.open ? fitIn(visibleArea(false, d), 0.08) * 0.9 : Infinity;
     cam.minScale = Math.min(base, docked);
@@ -374,7 +389,7 @@ async function main() {
   }
 
   // The part of the screen not covered by the top bar, the docks (app.ui.dock) and an open panel / bottom sheet
-  // (css px). Open docks always count (an extension's dashboard covers the map whether or not a panel is open);
+  // (css px). Visible docks always count (an extension's dashboard covers the map whether or not a panel is open);
   // only the home fit calls visibleArea(false, false), so URL zoom levels stay comparable.
   const panelShown = () => !!panelEl && !panelEl.hidden;
   const NO_DOCKS = { l: 0, r: 0, open: false };
@@ -537,19 +552,19 @@ async function main() {
     announceEl.textContent = "";
     setTimeout(() => (announceEl.textContent = text), 30);
   };
-  const stateName = (idx) => states?.[idx]?.name || w.raw.states[idx]?.name || t("region");
+  const stateName = (idx) => localizedName(states?.[idx] || w.raw.states[idx], t("region"));
 
   function describeCanvas() {
     const parts = [t("mapLabel"), state.lens ? state.lens.name : ""];
-    if (state.selectedCity) parts.push(`${state.selectedCity.name} selected`);
-    else if (state.selectedState != null) parts.push(`${stateName(state.selectedState)} selected`);
+    if (state.selectedCity) parts.push(`${localizedName(state.selectedCity, state.selectedCity.name)} ${t("selected")}`);
+    else if (state.selectedState != null) parts.push(`${stateName(state.selectedState)} ${t("selected")}`);
     canvas.setAttribute("aria-label", parts.join(", "));
   }
 
   const panelCtx = () => ({
     w, nation, states, cities,
     onClose: () => clearSelection(),
-    onPedia: () => pedia.open("Yields"),
+    onPedia: () => pedia.open(t("pediaYields")),
     onState: (idx) => selectState(idx, { fly: true }),
     onCity: (city) => selectCity(city, { fly: true }),
   });
@@ -560,7 +575,7 @@ async function main() {
     state.selectedState = null;
     app.panels.city(city, panelCtx());
     if (fly && city.cell != null) focusCity(city);
-    announce(`${city.name} selected. ${city.full || ""}`);
+    announce(`${localizedName(city, city.name)} ${t("selected")}. ${city.full || ""}`);
     afterSelect();
   }
 
@@ -570,7 +585,7 @@ async function main() {
     state.selectedState = idx;
     app.panels.state(idx, panelCtx());
     if (fly) focusState(idx);
-    announce(`${stateName(idx)} selected.`);
+    announce(`${stateName(idx)} ${t("selected")}.`);
     afterSelect();
   }
 
@@ -579,7 +594,7 @@ async function main() {
     state.selectedCity = null;
     state.selectedState = null;
     app.panels.close();
-    if (had) announce("Selection closed.");
+    if (had) announce(t("selectionClosed"));
     afterSelect();
   }
 
@@ -622,6 +637,7 @@ async function main() {
           state: stateHashRef && stateHashRef.idx === state.selectedState ? stateHashRef.raw : w.raw.states[state.selectedState]?.fips,
         } : {};
       return {
+        lang: getLanguage() === "en" ? "en" : null,
         lens: state.lens?.id || null,
         ...sel,
         // at = [x km, y km, log2(scale / home-fit scale)]; during a flight, where it will land.
@@ -630,6 +646,10 @@ async function main() {
       };
     },
     apply(p, { initial }) {
+      if (!initial && (p.lang === "en" ? "en" : "ru") !== getLanguage()) {
+        setLanguage(p.lang === "en" ? "en" : "ru", { reload: true });
+        return;
+      }
       const lens = p.lens ? lensById.get(p.lens) || null : null;
       if (lens !== state.lens || state.band) setLens(lens);
       if (lens) dock.remember(lens.id);
@@ -670,13 +690,19 @@ async function main() {
   setBtn("btn-share", `${icon("share", "🔗", { size: 15 })}<span class="lbl">${t("shareButton")}</span>`);
   setBtn("btn-help", icon("help", "?", { size: 15 }));
   setBtn("btn-pedia", `${icon("pedia", "📖", { size: 16 })}<span class="lbl">${t("pediaTitle")}</span>`);
+  const langBtn = setBtn("btn-lang", getLanguage() === "en" ? "RU" : "EN");
+  if (langBtn) {
+    langBtn.setAttribute("aria-label", t("language"));
+    langBtn.title = t("switchLanguage");
+    langBtn.onclick = () => setLanguage(getLanguage() === "en" ? "ru" : "en", { reload: true });
+  }
   const searchIc = document.querySelector(".search-ic");
   if (searchIc) searchIc.innerHTML = icon("search", "🔍", { size: 14 });
   document.querySelector(".search-kbd")?.setAttribute("title", t("searchShortcut"));
 
   const search = initSearch({
     cities,
-    states: w.raw.states.map((s, i) => ({ name: states?.[i]?.name || s.name, abbr: s.abbr, population: states?.[i]?.population })),
+    states: w.raw.states.map((s, i) => ({ name: localizedName(states?.[i] || s, s.name), abbr: s.abbr, population: states?.[i]?.population })),
     onPick(r) {
       if (r.kind === "city") selectCity(r.city, { fly: true });
       else selectState(r.index, { fly: true });
@@ -862,6 +888,17 @@ async function main() {
 
   // --- input -----------------------------------------------------------------------------------------------------
   const hitCity = (mx, my) => hits.find((h) => mx >= h.x && mx <= h.x + h.w && my >= h.y && my <= h.y + h.h)?.city;
+  const hitCityPoint = (mx, my) => {
+    const radius = Math.max(7, Math.min(18, w.grid.R * cam.scale * 0.55));
+    let best = null;
+    for (const city of cities) {
+      const [x, y] = cityXY(city, w.grid);
+      const [sx, sy] = cam.toScreen(x, y);
+      const d = Math.hypot(mx - sx, my - sy);
+      if (d <= radius && (!best || d < best.d)) best = { city, d };
+    }
+    return best?.city || null;
+  };
   const cellAt = (mx, my) => w.grid.cellAt(...cam.toWorld(mx, my));
   // The resource icon under a screen point (css px), from where the cached static layer placed the icons.
   function hitResource(mx, my) {
@@ -942,11 +979,12 @@ async function main() {
         layerError(lh.layer, "tooltip", err);
       }
     }
-    if (city) showCityTooltip(mx, my, city);
+    const pointCity = city || hitCityPoint(mx, my);
+    if (pointCity) showCityTooltip(mx, my, pointCity);
     else if (tip != null && tip !== "") showHtmlTooltip(mx, my, tip);
     else if (cell >= 0) showCellTooltip(mx, my, w, cell, state.lens, state.showResources);
     else hideTooltip();
-    if (events.has("hover")) emitHover(cell, city || w.cityByCell.get(cell) || null, hitResource(mx, my), mx, my, lh);
+    if (events.has("hover")) emitHover(cell, pointCity || w.cityByCell.get(cell) || null, hitResource(mx, my), mx, my, lh);
   }
 
   canvas.addEventListener("pointerdown", (e) => {
@@ -1017,7 +1055,7 @@ async function main() {
     const cell = cellAt(mx, my);
     const banner = hitCity(mx, my);
     const lh = banner ? null : hitLayer(mx, my); // a layer's site wins over the city tile under it, not its banner
-    const city = banner || w.cityByCell.get(cell);
+    const city = banner || hitCityPoint(mx, my) || w.cityByCell.get(cell);
     const owner = cell >= 0 ? w.raw.owner[cell] : -1;
     const resource = hitResource(mx, my);
     clearTimeout(pendingTap);
