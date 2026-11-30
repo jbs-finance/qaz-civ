@@ -2,7 +2,7 @@
 
 Казахстан как карта пошаговой стратегии на реальных открытых данных. Основано на usaciv Андрея Карпатого (karpathy.ai/usaciv), лицензия MIT.
 
-Публикация: https://jbs.finance/qaz-civ/ (после фазы 7).
+Публикация: https://jbs.finance/qaz-civ/. Выкладка: `python3 scripts/publish_site.py <репо сайта>/public/qaz-civ`.
 
 - План работы и правила для исполнителей: `docs/SUPERPROMPT.md`.
 - Эталон без изменений: `upstream/usaciv-source.zip` и распакованный `upstream/usaciv/` (тег `usaciv-upstream-52b3b2c`).
@@ -29,3 +29,11 @@ cd upstream/usaciv && uv run python -m pipeline serve
 
 Код американского пайплайна сохранён и доступен через `--country us`. Поставленные необязательные данные эталона,
 которые не должны загружаться картой Казахстана, сохранены в `web/us-reference/data/`.
+
+## Лицензии данных
+
+- Код: MIT (эталон usaciv Андрея Карпатого, `LICENSE`).
+- Границы и населённые пункты: © участники OpenStreetMap, ODbL 1.0 (https://www.openstreetmap.org/copyright). Производные данные карты (`web/data/world.json`, `places.json`) распространяются под ODbL.
+- Объекты Всемирного наследия: © UNESCO World Heritage Centre, CC BY-SA 4.0. Слой чудес распространяется под CC BY-SA 4.0.
+- Статистика БНС АСПиР РК: свободное использование со ссылкой на источник (https://stat.gov.kz/ru/description/).
+- Остальные источники и их лицензии: Альманах на карте и `web/data/sources.json`.
