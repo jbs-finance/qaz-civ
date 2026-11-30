@@ -35,3 +35,22 @@ class LabelDeclutterTests(unittest.TestCase):
             "web/js/ext/layers/layers.js", "web/js/render/map.js",
         ):
             self.assertIn("LabelDeclutter", (ROOT / path).read_text(), path)
+
+        script = r'''
+          import fs from 'node:fs';
+          import { makeGrid } from './web/js/hex.js';
+          import { neighbourLabelGeometry } from './web/js/render/map.js';
+          const raw = JSON.parse(fs.readFileSync('./web/data/world.json', 'utf8'));
+          const grid = makeGrid(raw.grid);
+          const labels = neighbourLabelGeometry({raw, grid});
+          const china = labels.find(label => label.id === 'china');
+          if (!china) throw new Error('China label geometry missing');
+          if (!(china.cells >= 2 && china.span >= grid.R * 2)) throw new Error('China label is too small to draw');
+          if (!(china.x >= 0 && china.x <= grid.W * grid.cols && china.y >= 0 && china.y <= grid.H * grid.rows)) {
+            throw new Error('China label anchor is outside the eastern map view');
+          }
+        '''
+        subprocess.run(
+            ["node", "--no-warnings", "--input-type=module", "-e", script],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+        )

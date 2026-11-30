@@ -367,7 +367,7 @@ def build():
         "Semey": "Семей", "Taldykurgan": "Талдыкорган", "Taraz": "Тараз", "Turkistan": "Туркестан",
     }
     cities_by_name = {_normal(city["name"]): city for city in cities}
-    housing_cells = {}
+    housing_by_state = {}
     for source_name, row in housing["cities"].items():
         city = cities_by_name.get(_normal(housing_names[source_name]))
         if city is None:
@@ -375,7 +375,16 @@ def build():
         city.update({"home_value": row["new"], "housing_resale_m2": row["resale"], "median_rent": row["rent"],
                      "housing_as_of": housing["as_of"], "housing_unit": housing["unit"]})
         city.setdefault("source_refs", {})["housing"] = ["kz_bns_housing", housing["as_of"]]
-        housing_cells[city["cell"]] = row["new"]
+        owner = world["owner"][city["cell"]]
+        if owner < 0:
+            raise ValueError(f"BNS housing city is outside a Kazakhstan region: {city['name']}")
+        if owner in housing_by_state:
+            raise ValueError(f"BNS housing has more than one published city for region index {owner}")
+        housing_by_state[owner] = row["new"]
+        states[owner]["home_value"] = row["new"]
+        states[owner]["housing_level"] = "крупный город региона"
+        states[owner]["housing_as_of"] = housing["as_of"]
+        states[owner]["source_refs"]["housing"] = ["kz_bns_housing", housing["as_of"]]
     for key in ("food", "production", "gold", "science", "culture"):
         ordered = sorted((s for s in states if s["yields"][key] is not None), key=lambda s: -s["yields"][key])
         for rank, state in enumerate(ordered, 1): state["ranks"][key] = rank
@@ -467,10 +476,11 @@ def build():
                 values[cell] = getter(state)
         lens_defs.append(lens(values, lid, name, unit, fmt, scale, higher, description, source))
     housing_values = [None] * grid.size
-    for cell, value in housing_cells.items():
-        housing_values[cell] = value
-    housing_tooltip = ("Цена нового жилья за м² в 20 опубликованных крупных городах, октябрь 2026 года. "
-                       "Цвет есть только в гексе города: значение не распространяется на область и не является стоимостью земли.")
+    for state_index, value in housing_by_state.items():
+        for cell in cells_for(state_index):
+            housing_values[cell] = value
+    housing_tooltip = ("Уровень: крупный город региона. Цена нового жилья за м² в 20 опубликованных крупных городах, октябрь 2026 года. "
+                       "Значение города распространяется на гексы его региона только для сравнения покрытия. Это не цена всей области и не стоимость земли.")
     lens_defs.append(lens(housing_values, "housing_new_m2", "Новое жильё", "тенге за м²", "int", "log", "neutral",
                           housing_tooltip, "kz_bns_housing"))
     density_values = [None] * grid.size

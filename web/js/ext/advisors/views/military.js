@@ -88,7 +88,7 @@ export async function mount(ctx) {
 
   // --- installations --------------------------------------------------------------------------------------------
   const iBody = section(el, {
-    title: "Installations", kicker: esc(vint.installations || "DoD MIRTA"),
+    title: t("usInstallations"), kicker: esc(vint.installations || "DoD MIRTA"),
     note: `Every active DoD site in the lower 48: circle area follows the land inside its boundary (capped at ${int(AREA_CAP)} km²; sites without a boundary are dots). ${esc(mil.rules?.tier || "")}`,
   });
   const counts = new Map();
@@ -220,7 +220,7 @@ export async function mount(ctx) {
       ${tiles([
         { label: "Active duty", value: p ? int(p.active?.total) : "–", sub: p ? `${int(p.guard_reserve?.total)} Guard & Reserve` : "no DMDC figure" },
         { label: "Defense $", value: sp ? money(sp.total) : "–", sub: sp ? `${pct(sp.pct_gdp)} of GDP · ${dollars(sp.per_resident)}/resident` : "no OLDCC figure" },
-        { label: "Installations", value: int(nInst), sub: "MIRTA sites filed here" },
+        { label: t("usInstallations"), value: int(nInst), sub: "MIRTA sites filed here" },
       ])}
       ${p ? `<p class="adv-note"><b>Active duty by service:</b> ${branch.filter(([, v]) => fin(v) && v > 0).map(([k, v]) => `${esc(k)} ${int(v)}`).join(" · ")}. DoD civilians: ${int(p.civilian?.total)}.</p>` : ""}
       ${sp ? `<p class="adv-note"><b>Where the money goes:</b> contracts ${money(sp.contracts)}, payroll ${money(sp.payroll)}, grants ${money(sp.grants)}.</p>` : ""}
@@ -239,16 +239,16 @@ export async function mount(ctx) {
 
   // --- garrisons ------------------------------------------------------------------------------------------------
   const gBody = section(el, {
-    title: "Garrison cities",
+    title: t("usGarrisonCities"),
     note: `${esc(mil.rules?.encampment || mil.rule || "")}`,
   });
   const garrisons = Object.entries(mil.cities || {}).map(([id, c]) => ({ ...c, key: id, row: metros.byKey.get(id) })).filter((g) => g.row);
   const gTable = createTable(gBody, {
-    caption: "Garrison cities", rank: true, maxHeight: 250, search: "Search metros",
+    caption: t("usGarrisonCities"), rank: true, maxHeight: 250, search: "Search metros",
     searchText: (g) => g.row.name,
     columns: [
       { key: "name", label: "Metro", align: "l", width: "minmax(0,1.8fr)", value: (g) => g.row.name, html: (g) => `${esc(g.row.name)} <span class="sub">${esc(g.row.sub)}</span>`, tip: (g) => `${g.row.name}: ${(g.installations || []).map((id) => instByKey.get(id)?.name || id).join(", ")}` },
-      { key: "tier", label: "Tier", align: "l", width: "minmax(0,.8fr)", value: (g) => (g.tier === "fortress" ? 0 : 1), text: (g) => `${g.tier === "fortress" ? "Fortress" : "Garrison"}${g.naval ? " ⚓" : ""}` },
+      { key: "tier", label: "Tier", align: "l", width: "minmax(0,.8fr)", value: (g) => (g.tier === "fortress" ? 0 : 1), text: (g) => `${g.tier === "fortress" ? t("usFortress") : t("usGarrison")}${g.naval ? " ⚓" : ""}` },
       { key: "af", label: "In uniform", value: (g) => g.armed_forces, text: (g) => count3(g.armed_forces), title: "Armed-forces residents 16+ (ACS 5-year, where they live)" },
       { key: "share", label: "Share", value: (g) => g.share, text: (g) => pct(g.share), title: "Share of residents 16+ on active duty", bar: { max: Math.max(...garrisons.map((g) => g.share || 0), 0.01), color: "rgba(135,150,171,.35)" } },
     ],

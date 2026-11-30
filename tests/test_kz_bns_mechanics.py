@@ -108,8 +108,11 @@ class BuiltMechanicsContractsTest(unittest.TestCase):
         self.assertTrue(expected <= set(by_id))
         self.assertIn("Сальдо =", by_id["migration_net"]["description"])
         self.assertIn("не причинная", by_id["migration_net"]["description"])
-        self.assertIn("не является стоимостью земли", by_id["housing_new_m2"]["description"])
-        self.assertEqual(sum(value is not None for value in by_id["housing_new_m2"]["values"]), 20)
+        self.assertIn("Уровень: крупный город региона", by_id["housing_new_m2"]["description"])
+        self.assertIn("не цена всей области", by_id["housing_new_m2"]["description"])
+        world = json.loads(Path("web/data/world.json").read_text())
+        self.assertEqual(sum(value is not None for value in by_id["housing_new_m2"]["values"]),
+                         sum(owner >= 0 for owner in world["owner"]))
 
     def test_catalog_has_download_provenance_for_each_bns_source(self):
         sources = {item["id"]: item for item in self.sources}

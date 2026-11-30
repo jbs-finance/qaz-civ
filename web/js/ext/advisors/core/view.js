@@ -150,6 +150,7 @@ export const frameBtn = () => `<button type="button" class="adv-mini adv-framebt
 
 /** Sources and caveats footer. ids: source ids from sources.json; caveats: [string] */
 export function sourcesHtml(data, ids, caveats = []) {
+  caveats = (Array.isArray(caveats) ? caveats : [caveats]).filter(Boolean); // data files carry a string or a list
   const list = [...new Set(ids)].map((id) => data.source(id)).filter(Boolean);
   return `<footer class="adv-sources">
     ${caveats.length ? `<h4>${esc(t("advisorReadCarefully"))}</h4><ul class="adv-caveats">${caveats.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}

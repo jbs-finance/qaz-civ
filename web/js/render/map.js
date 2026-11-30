@@ -622,7 +622,7 @@ const NEIGHBOUR_KEYS = Object.freeze({
 // The biggest visible connected component of each neighbour. Using the rasterised
 // country membership keeps the label inside the visible part of a huge polygon
 // (Russia and China), while PCA follows that part's long axis.
-function neighbourLabelGeometry(w) {
+export function neighbourLabelGeometry(w) {
   if (w._neighbourLabels) return w._neighbourLabels;
   const country = w.raw.foreign_country;
   const neighbours = w.raw.neighbours || [];
