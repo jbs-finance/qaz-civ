@@ -24,9 +24,8 @@ class UiAcceptanceTests(unittest.TestCase):
         layers = (ROOT / "web/js/ext/layers/index.js").read_text()
         for field in ("f.url", "f.retrieved", "f.sha256", "f.bytes"):
             self.assertIn(field, pedia)
-        for subject in ("trade", "disasters"):
-            self.assertRegex(layers, rf'id: "{subject}".*disabled: true')
-        for subject in ("military", "resources", "power"):
+        self.assertRegex(layers, r'id: "trade".*disabled: true')
+        for subject in ("military", "resources", "power", "disasters"):
             self.assertRegex(layers, rf'id: "{subject}"(?![^\n]*disabled: true)')
 
     def test_almanac_restores_reference_pages_and_dialog_accessibility(self):
