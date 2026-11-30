@@ -17,7 +17,7 @@ from ..core.hexgrid import HexGrid
 from ..core.geo import MapProjection
 from .cities import add_ranks, nearest_land, free_cell
 
-REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_unesco"]
+REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_unesco", "kz_employment", "kz_census2021"]
 PRODUCES = ["_kz_scaffold", "cities.json", "states.json", "nation.json", "lenses.json", "counties.json", "resources.json"]
 
 
@@ -177,6 +177,8 @@ def cities_from_wikidata(world, rows):
 def build():
     world = load_interim("_kz_world"); bounds = load_interim("kz_boundaries"); grid = HexGrid(**world["grid"])
     macro = load_interim("kz_macroradar")["rows"]
+    bns_economy = load_interim_payload("kz_employment")
+    grp = bns_economy.get("data", bns_economy).get("grp", {})
     wikidata_rows = load_interim("kz_wikidata_cities")["rows"]
     # Titles in the current public catalog are intentionally matched by their
     # semantic Russian words, not by volatile legacy geo ids.
@@ -200,6 +202,10 @@ def build():
                      "jobs": {}, "source_refs": {"population": [pop_sid, pop_date], "employed": [emp_sid, emp_date],
                      "unemployment": [unemp_sid, unemp_date], "salary": [sal_sid, sal_date], "doctors": [doc_sid, doc_date],
                      "support": [sup_sid, sup_date]}})
+        if code in grp:
+            data["gdp"] = grp[code]["value"]
+            data["gdp_year"] = int(grp[code]["period"][:4])
+            data["yields"]["gold"] = data["gdp"]
         short = short_region_name(meta["name"])
         states.append({"fips": code, "abbr": meta["abbr"], "name": short, **data,
                        "ranks": {y["key"]: None for y in YIELDS}, "label": label_anchor(grid, world["owner"], i, short),
@@ -208,14 +214,20 @@ def build():
         ordered = sorted((s for s in states if s[key] is not None), key=lambda s: -s[key])
         for n, state in enumerate(ordered, 1): state.setdefault("ranks", {})[key] = n
     cities = cities_from_wikidata(world, wikidata_rows)
+    for key in ("gold",):
+        ordered = sorted((s for s in states if s["yields"][key] is not None), key=lambda s: -s["yields"][key])
+        for rank, state in enumerate(ordered, 1): state["ranks"][key] = rank
     national = econ(); national["population"] = sum(s["population"] or 0 for s in states) or None; national["employed"] = sum(s["employed"] or 0 for s in states) or None
+    national["gdp"] = sum(s["gdp"] or 0 for s in states) or None
+    national["gdp_year"] = max((s["gdp_year"] for s in states if s["gdp_year"]), default=None)
+    national["yields"]["gold"] = national["gdp"]
     # MacroRadar remains preferred for regional totals.  It currently has no
     # complete approved population series, so a city sum is not promoted to a
     # national estimate.
     write_web("cities.json", cities); write_web("states.json", states)
     write_web("nation.json", {"vintage": "MacroRadar: последние доступные региональные наблюдения", "year": 2026,
-                               "gdp_vintage": None, "nation": national, "yields": YIELDS, "industries": {},
-                               "notes": ["Города от 10 000 жителей: Wikidata CC0, только датированные утверждения с координатами и P1938 или P131. ВРП не опубликован: у БНС пока не подтверждены лицензия и стабильный машиночитаемый файл."]})
+                               "gdp_vintage": bns_economy.get("vintage"), "nation": national, "yields": YIELDS, "industries": {},
+                               "notes": ["Города от 10 000 жителей: Wikidata CC0, только датированные утверждения с координатами и P1938 или P131. ВРП БНС опубликован только для регионов: Gold городов остаётся null."]})
     # Regional values are spread over owned land cells only.  Density is not
     # fabricated: WorldPop's polygon API was not run for this build.
     def cells_for(idx): return [i for i, o in enumerate(world["owner"]) if o == idx]
