@@ -3,6 +3,7 @@
 // Lens or selection changes push a history entry (so Back undoes them); camera moves replace the current one.
 
 const DEBOUNCE_MS = 350;
+const CORE_KEYS = new Set(["lang", "lens", "city", "state", "at"]);
 
 export function parseHash(hash) {
   const p = new URLSearchParams(String(hash || "").replace(/^#/, ""));
@@ -23,6 +24,15 @@ export function formatHash(o) {
   return parts.length ? "#" + parts.join("&") : "";
 }
 
+/** Keep extension-owned keys such as layers= when the legacy standalone URL writer updates core state. */
+export function preserveExtensionParams(coreHash, currentHash) {
+  const core = new URLSearchParams(String(coreHash || "").replace(/^#/, ""));
+  const current = new URLSearchParams(String(currentHash || "").replace(/^#/, ""));
+  for (const [key, value] of current) if (!CORE_KEYS.has(key) && !core.has(key)) core.append(key, value);
+  const out = core.toString();
+  return out ? `#${out}` : "";
+}
+
 const sig = (o) => `${o.lang || ""}|${o.lens || ""}|${o.city || ""}|${o.state || ""}`;
 
 /**
@@ -40,7 +50,7 @@ export function initUrlState(opts) {
     if (applying) return;
     if (!force && opts.busy?.()) return schedule(); // wait for the camera to settle
     const o = opts.read();
-    const hash = formatHash(o);
+    const hash = preserveExtensionParams(formatHash(o), location.hash);
     if (hash === location.hash || (!hash && !location.hash)) {
       lastWritten = location.hash;
       return;
