@@ -1,5 +1,17 @@
 # HANDOVER
 
+## 30.11.2026, пауза (вечер)
+
+Прод: https://jbs.finance/qaz-civ/ (main 7fc94a0 + версионирование путей, website PR 28 и следующий). Выкладка: `python3 scripts/publish_site.py <website>/public/qaz-civ`.
+
+Не принято, лежит в ветках (запушены):
+- `hex125` (.worktrees/hex125): сетка 12.5 км, Codex закончил, приёмка не делалась (тесты, скриншоты, скорость, GEO_CHECK).
+- `mech-research` (.worktrees/mechr): `docs/research/mechanics-21.md`, источники для 21 механики usaciv (simgrammar.com). Есть данные БНС для миграции, рынка труда, цен жилья, образования; нет открытых данных для торговых маршрутов; перепись (возраст, религия) только PDF; энергосистема и добыча требуют проверки GEM/OSM; ЧС: data.egov МЧС не проверен.
+
+Сверка с эталоном: `docs/research/fidelity-audit.md` (P0: поиск по кириллице, `$` вместо тенге, региональное как городское, годы населения 1939..2026, семантика jobs, форматы counties; P1: советники и Explorer, City View, Альманах с файлами, empty states для торговли, военных, бедствий, declutter подписей OSM; P2: документация).
+
+Следующий шаг: принять hex125, затем потоки Codex: P0, P1, механики по mechanics-21.md, дизайн (эмблема: бирюзовый фон, золотое солнце и степной орёл), затем деплой.
+
 ## 30.11.2026
 
 Фазы 0..7 выполнены за одну сессию. Карта опубликована: https://jbs.finance/qaz-civ/ (сайт jbs-finance/website PR 26, сканер pre-publish-security: HIGH 0, MED 0). Снимок с прода: `docs/screenshots/f7/live-1440.png`.
