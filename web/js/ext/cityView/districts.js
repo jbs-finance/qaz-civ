@@ -10,7 +10,7 @@ import { esc, int, pct } from "../../format.js";
 import { compact, money } from "./fmt.js";
 import { icon } from "../../ui/icon.js";
 import { hasIcon } from "../../icons.js";
-import { t } from "../../i18n/ru.js";
+import { t, tf } from "../../i18n/ru.js";
 
 // Icons the district catalog names (d-*) are not drawn yet; until they are, a near icon from the set stands in,
 // and canvas plaques without any icon get the letter in `mark`.
@@ -101,6 +101,34 @@ export function badgeHtml(m, ddata) {
 const ge = (lb) => (lb ? "≥" : "");
 const signed = (x) => (x == null ? "–" : `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(1)}%`);
 
+function regionalDistrictsHtml(m, ddata) {
+  const code = m.regionalContext?.id;
+  const row = code ? ddata.states?.[code] : null;
+  if (!row?.groups) return `<p class="muted cv-note">${esc(t("cityViewSpecializationEmpty"))}</p>`;
+  const labels = {
+    food: t("yieldFood"), production: t("yieldProduction"),
+    science: t("yieldScience"), culture: t("yieldCulture"),
+  };
+  const icons = { food: "y-food", production: "y-production", science: "y-science", culture: "y-culture" };
+  const colors = { food: "#7fbf3f", production: "#c28b50", science: "#58a7d8", culture: "#b276cc" };
+  const groups = Object.entries(row.groups)
+    .filter(([, value]) => value && value.lq != null)
+    .sort((a, b) => b[1].lq - a[1].lq);
+  const cards = groups.map(([key, value]) => `<div class="cv-dc" style="--dc:${colors[key] || "#6a7484"}">
+    <div class="cv-dc-h"><span class="cv-dc-hex">${icon(icons[key], "•", { size: 18 })}</span>
+      <div class="cv-dc-t"><b>${esc(labels[key] || key)}</b><small>${esc(tf("locationQuotientField", { name: labels[key] || key }))}</small></div>
+      ${lqTag(value.lq, false, tf("locationQuotientField", { name: labels[key] || key }))}</div>
+    <div class="cv-dc-f">
+      <div><span>${esc(t("employed"))}</span><b>${value.employed == null ? esc(t("noDataLower")) : compact(value.employed)}</b></div>
+      <div><span>${esc(t("specialisation"))}</span><b>${value.share == null ? esc(t("noDataLower")) : pct(value.share, 1)}</b><small>${esc(t("locationQuotientUnit"))}</small></div>
+    </div>
+  </div>`).join("");
+  return `<p class="cv-context">${esc(tf("cityViewRegion", { name: m.regionalContext?.name || t("noData") }))}. ${esc(t("cityRegionalContextNote"))}</p>
+    <p class="cv-lead">${esc(t("cityViewRegionalDistrictLead"))}</p>
+    <div class="cv-dcs cv-dcs-regional">${cards}</div>
+    <p class="cv-note">${esc(ddata.vintage || "")}. ${esc(t("cityViewWorkforceNote"))}</p>`;
+}
+
 function lqTag(lq, lb, tip) {
   if (lq == null) return "";
   const cls = lq >= 1.25 ? "hi" : lq <= 0.75 ? "lo" : "mid";
@@ -174,8 +202,13 @@ function topTable(row, ddata) {
 
 /** The Districts section body. ddata: districts.json (undefined while loading, null when missing). */
 export function districtsHtml(m, ddata, mil) {
-  if (ddata === undefined) return `<p class="muted cv-note">Loading districts…</p>`;
-  if (!ddata) return `<p class="muted cv-note">District data is not available.</p>`;
+  if (ddata === undefined) return m.country === "kz"
+    ? `<p class="muted cv-note">${esc(t("loading"))}</p>`
+    : `<p class="muted cv-note">Loading districts…</p>`;
+  if (!ddata) return m.country === "kz"
+    ? `<p class="muted cv-note">${esc(t("cityViewSpecializationEmpty"))}</p>`
+    : `<p class="muted cv-note">District data is not available.</p>`;
+  if (ddata.country === "kz") return regionalDistrictsHtml(m, ddata);
   const id = m.city.id;
   const row = ddata.cities?.[id] || null;
   const list = cityDistricts(ddata, mil, id);

@@ -155,22 +155,24 @@ class Phase5ChecksTest(unittest.TestCase):
             const el = {
               innerHTML: '', scrollTop: 0, onscroll: null,
               querySelector(selector) {
-                if (selector === '[data-kz-age]') return ageHost;
-                if (selector === '[data-kz-districts]') return districtHost;
+                if (selector === '[data-citizens]') return ageHost;
+                if (selector === '[data-districts]') return districtHost;
                 return null;
               },
               querySelectorAll() { return []; },
             };
             const peers = (city.peers || []).map(id => cities.find(row => row.id === id)).filter(Boolean);
-            renderKazakhstan(el, {city, region, states: [{index: states.indexOf(region), name: region.name}], peers, sites: []}, {
+            const regionalContext = {scope: 'regional', id: region.fips, name: region.name, data: region, inheritedByCity: false};
+            renderKazakhstan(el, {country: 'kz', city, region, regionalContext, stateRGB: [1, 2, 3], states: [{index: states.indexOf(region), name: region.name}], peers, sites: []}, {
               loadData(name) { return Promise.resolve(name === 'citizens' ? citizens : districts); },
             });
             await Promise.resolve(); await Promise.resolve();
             for (const section of ['citizens', 'districts', 'economy', 'workforce', 'resources', 'peers', 'compare']) {
               if (!el.innerHTML.includes(`data-sec="${section}"`)) throw new Error(`${name}: missing ${section}`);
             }
-            if (!ageHost.innerHTML.includes('cv-kz-age-row')) throw new Error(`${name}: age tab failed`);
-            if (!districtHost.innerHTML.includes('cv-kz-lq')) throw new Error(`${name}: district tab failed`);
+            if (!ageHost.innerHTML.includes('cv-cz-regional')) throw new Error(`${name}: regional age chart failed`);
+            if (!districtHost.innerHTML.includes('cv-dcs-regional')) throw new Error(`${name}: regional district cards failed`);
+            if (citizens.cities[city.id] !== null || districts.cities[city.id] !== null) throw new Error(`${name}: regional data leaked into city row`);
             if (/undefined|null/.test(el.innerHTML)) throw new Error(`${name}: raw empty token in City View`);
           }
         """
