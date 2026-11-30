@@ -29,6 +29,37 @@ class UiAcceptanceTests(unittest.TestCase):
         for subject in ("military", "resources", "power"):
             self.assertRegex(layers, rf'id: "{subject}"(?![^\n]*disabled: true)')
 
+    def test_almanac_restores_reference_pages_and_dialog_accessibility(self):
+        pedia = (ROOT / "web/js/ui/pedia.js").read_text()
+        for key in (
+            "pediaTerrainTab", "pediaLensesTab", "pediaResourcesTab",
+            "pediaSourcesTab", "pediaDataFilesTab",
+        ):
+            self.assertIn(f"S.{key}", pedia)
+        for field in ("lens.scale", "lens.higher_is", "lens.domain", "lens.note", "lens.categories"):
+            self.assertIn(field, pedia)
+        for field in ("tables.cover", "tables.relief", "tables.water", "resources.types", "resources.coverage"):
+            self.assertIn(field, pedia)
+        for aria in ('aria-selected', 'aria-current', 'role", "tablist', 'role", "tabpanel'):
+            self.assertIn(aria, pedia)
+        self.assertIn('event.key !== "Tab"', pedia)
+        self.assertIn('restoreFocus', pedia)
+
+    def test_help_and_almanac_trap_focus_and_restore_opener(self):
+        for relative in ("web/js/ui/pedia.js", "web/js/app/help.js"):
+            text = (ROOT / relative).read_text()
+            self.assertIn("querySelectorAll", text)
+            self.assertIn("event.shiftKey" if relative.endswith("pedia.js") else "e.shiftKey", text)
+            self.assertIn("document.activeElement", text)
+            self.assertIn("document.contains", text)
+
+    def test_disabled_map_toggles_do_not_enter_url_or_change_state(self):
+        api = (ROOT / "web/js/app/api.js").read_text()
+        self.assertIn("const enabled = ()", api)
+        self.assertIn("if (toggle.disabled) wanted?.delete(toggle.id)", api)
+        self.assertIn("if (!t || t.disabled) return false", api)
+        self.assertIn('[data-toggle]:not([disabled])', api)
+
     def test_negative_share_zoom_is_rejected(self):
         script = r"""
           import { parseHash } from './web/js/app/urlstate.js';

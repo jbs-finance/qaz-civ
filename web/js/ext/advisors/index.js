@@ -27,7 +27,12 @@ export const ADVISORS = [
 ].map((a) => ({
   ...a,
   name: t(a.roleKey), role: t(a.roleKey), blurb: t(a.blurbKey),
-  load: () => a.id === "explorer" ? import("./views/explorer.js") : import("./views/kazakhstan.js"),
+  load: (country) => {
+    if (a.id === "explorer") return import("./views/explorer.js");
+    if (country === "kz") return import("./views/kazakhstan.js");
+    if (country === "us") return import(`./views/${a.id}.js`);
+    throw new Error(`advisors: unsupported country contract: ${country}`);
+  },
 }));
 const byId = new Map(ADVISORS.map((a) => [a.id, a]));
 // The council picker groups its advisors (any advisor not listed here is added to the last group).
@@ -72,6 +77,7 @@ export function install(app) {
   const ensureData = () => (dataP ??= Promise.all([
     app.loadCounties().catch(() => null),
     app.loadData("specialization").catch(() => null),
+    app.loadData("capabilities").catch(() => null),
   ]).then(() => (data = buildData(app))));
 
   // --- top-bar button ---------------------------------------------------------------------------------------------
@@ -174,7 +180,8 @@ export function install(app) {
     main.innerHTML = `${titleHtml(adv)}<div class="adv-body"><div class="adv-loading">${esc(t("advisorLoading"))}</div></div>`;
     let mod;
     try {
-      [mod] = await Promise.all([adv.load(), ensureData()]);
+      const model = await ensureData();
+      mod = await adv.load(model.country);
     } catch (err) {
       console.error(err);
       if (my === token) main.querySelector(".adv-body").innerHTML = `<p class="adv-empty pad">${esc(tf("advisorLoadError", { error: err.message || err }))}</p>`;

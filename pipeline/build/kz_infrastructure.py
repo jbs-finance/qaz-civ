@@ -262,11 +262,13 @@ def build():
         for state in boundaries["states"]
     ], cell_km=100)
     inside = lambda x, y: boundary_index.locate(x, y) >= 0
-    source = load_interim("kz_osm_places")
+    source_payload = load_interim_payload("kz_osm_places")
+    source = source_payload["data"]
+    source_vintage = source_payload.get("vintage") or "OpenStreetMap Geofabrik"
     network = build_network(grid, proj, world["owner"], source["transport"], inside)
     cities = json.loads((WEB_DATA / "cities.json").read_text())
     validation = corridor_components(grid, network["rail"], anchor_points(source, cities, proj))
-    doc = {"version": 1, "country": "kz", "vintage": {"roads": source.get("vintage"), "rail": source.get("vintage"), "ports": "Нет данных", "airports": "Нет данных"},
+    doc = {"version": 1, "country": "kz", "vintage": {"roads": source_vintage, "rail": source_vintage, "ports": "Нет данных", "airports": "Нет данных"},
            "sources": ["kz_osm_places"], "rules": RULES, "road_classes": ROAD_CLASSES, "rail_tiers": RAIL_TIERS, "hubs": {},
            **network, "ports": [], "airports": [], "network_validation": {"max_gap_km": 5, "corridors": validation}}
     write_web("infrastructure.json", doc)
@@ -274,5 +276,60 @@ def build():
 
 
 def check(web_dir: Path):
-    # Generic structural checks live with the shared contract checker.
-    return []
+    path = Path(web_dir) / "infrastructure.json"
+    if not path.exists():
+        return [("NOTE", "infrastructure.json не построен")]
+    try:
+        doc = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        return [("FAIL", f"infrastructure.json не читается: {exc}")]
+    if not isinstance(doc, dict):
+        return [("FAIL", "infrastructure.json: верхний уровень должен быть объектом")]
+    if doc.get("country") != "kz":
+        return [("NOTE", "infrastructure.json: не казахстанский вариант")]
+
+    problems = []
+    required = {"version", "country", "vintage", "sources", "rules", "road_classes", "rail_tiers",
+                "hubs", "roads", "rail", "ports", "airports", "network_validation"}
+    missing = sorted(required - set(doc))
+    if missing:
+        problems.append(f"нет полей {missing}")
+    if doc.get("version") != 1:
+        problems.append("version должен быть 1")
+    if doc.get("sources") != ["kz_osm_places"]:
+        problems.append("источник дорог и железных дорог должен быть kz_osm_places")
+    vintage = doc.get("vintage")
+    if not isinstance(vintage, dict) or not all(isinstance(vintage.get(k), str) and vintage[k]
+                                                for k in ("roads", "rail", "ports", "airports")):
+        problems.append("vintage должен содержать непустые строки roads, rail, ports, airports")
+    if doc.get("road_classes") != ROAD_CLASSES or doc.get("rail_tiers") != RAIL_TIERS:
+        problems.append("таблицы классов дорог или железных дорог не совпадают с контрактом")
+    if doc.get("ports") != [] or doc.get("airports") != [] or doc.get("hubs") != {}:
+        problems.append("порты, аэропорты и hubs должны оставаться пустыми без источника трафика")
+    rules = doc.get("rules")
+    if not isinstance(rules, dict) or set(RULES) - set(rules):
+        problems.append("не опубликованы все правила отбора")
+
+    validation = doc.get("network_validation")
+    corridors = validation.get("corridors") if isinstance(validation, dict) else None
+    expected = {name for name, _anchors in CORRIDORS}
+    if not isinstance(corridors, dict) or set(corridors) != expected:
+        problems.append("network_validation должен содержать ровно семь опубликованных коридоров")
+    elif validation.get("max_gap_km") != 5:
+        problems.append("порог разрыва железнодорожного коридора должен быть 5 км")
+    else:
+        for name, anchor_names in CORRIDORS:
+            row = corridors[name]
+            anchors = row.get("anchors") if isinstance(row, dict) else None
+            if not isinstance(anchors, list) or [x.get("name") for x in anchors if isinstance(x, dict)] != anchor_names:
+                problems.append(f"{name}: неверный список контрольных пунктов")
+                continue
+            gaps = row.get("gaps_km")
+            if not isinstance(gaps, list) or len(gaps) != len(anchor_names) - 1:
+                problems.append(f"{name}: неверное число разрывов")
+            if row.get("connected") is not True or not isinstance(row.get("max_gap_km"), (int, float)) or row["max_gap_km"] > 5:
+                problems.append(f"{name}: коридор не связан в пределах 5 км")
+
+    if problems:
+        return [("FAIL", f"infrastructure.json: {message}") for message in problems[:10]]
+    return [("PASS", f"infrastructure.json KZ: {len(doc['roads'])} связей дорог, {len(doc['rail'])} связей железных дорог, provenance заполнен")]

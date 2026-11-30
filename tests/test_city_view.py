@@ -3,7 +3,7 @@ resource summaries and state land shares / energy (pure functions on tiny inputs
 
 import unittest
 
-from pipeline.build import cities, counties, resources, states
+from pipeline.build import cities, counties, kz_specialization, resources, states
 from pipeline.build.kz_scaffold import county_land_shares
 
 
@@ -81,6 +81,23 @@ class StateLandTest(unittest.TestCase):
         self.assertEqual(land["forest"], 0.75)
         self.assertEqual(land["crop"], 0.25)
         self.assertIsNone(states.land_shares(world, 5))
+
+
+class KazakhstanSpecializationTest(unittest.TestCase):
+    def test_location_quotient_uses_regional_and_national_job_shares(self):
+        self.assertEqual(kz_specialization.location_quotient(200, 1000, 1000, 10_000), 2)
+        self.assertIsNone(kz_specialization.location_quotient(None, 1000, 1000, 10_000))
+        self.assertIsNone(kz_specialization.location_quotient(200, 0, 1000, 10_000))
+        self.assertIsNone(kz_specialization.location_quotient(200, 1000, 0, 10_000))
+
+    def test_regional_row_ranks_lq_and_keeps_unknown_values_null(self):
+        national = {"total": 1000, "food": 100, "production": 200, "science": 100, "culture": 50}
+        region = {"total": 100, "food": 20, "production": 10, "science": None, "culture": 5}
+        row = kz_specialization.regional_row(region, national)
+        self.assertEqual(row["specialization"], "food")
+        self.assertEqual([item["key"] for item in row["top"]], ["food", "culture", "production"])
+        self.assertEqual(row["groups"]["food"], {"employed": 20, "share": 0.2, "lq": 2.0})
+        self.assertEqual(row["groups"]["science"], {"employed": None, "share": None, "lq": None})
 
 
 class CountyFieldsTest(unittest.TestCase):

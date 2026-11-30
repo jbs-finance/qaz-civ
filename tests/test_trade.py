@@ -4,9 +4,13 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from pipeline.build import trade
+from pipeline.build import kz_disasters
+from pipeline.core.country import capabilities_document
 from pipeline.core.hexgrid import HexGrid
+from pipeline.sources.kz_emergency import KazakhstanEmergency, UNAVAILABLE_REASON, VINTAGE
 
 GRID = HexGrid(10.0, 12, 10)
 
@@ -144,6 +148,50 @@ class CheckTest(unittest.TestCase):
             change(doc)
             with self.subTest(what):
                 self.assertIn("FAIL", self.run_check(doc))
+
+    def test_unavailable_variant_is_explicit_and_cannot_hide_rows(self):
+        doc = trade.unavailable_document(
+            "kz", "No open interregional freight flow matrix is published.", vintage="Checked 2026-11-30",
+        )
+        self.assertEqual(self.run_check(doc), {"NOTE"})
+        doc["routes"] = [{"a": "11", "b": "19"}]
+        self.assertIn("FAIL", self.run_check(doc))
+
+    def test_kazakhstan_capability_keeps_trade_file_absent(self):
+        row = capabilities_document("kz")["capabilities"]["trade"]
+        self.assertEqual(row["status"], "unavailable")
+        self.assertFalse(row["available"])
+        self.assertEqual(row["files"], [])
+
+
+class KazakhstanDisasterAbsenceTest(unittest.TestCase):
+    def test_source_and_output_share_one_explicit_absence_contract(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("pipeline.core.source.RAW", Path(tmp)):
+            raw = Path(tmp) / "kz_emergency"
+            raw.mkdir()
+            (raw / "passport.html").write_text("kazakstan_respublikasy_aumagyn5")
+            source = KazakhstanEmergency().process()
+
+        self.assertEqual(source["country"], "kz")
+        self.assertFalse(source["available"])
+        self.assertEqual(source["scope"], "district")
+        self.assertEqual(source["reason"], UNAVAILABLE_REASON)
+        doc = kz_disasters.unavailable_document(source, VINTAGE)
+        self.assertEqual(doc["vintage"], VINTAGE)
+        self.assertEqual(doc["sources"], ["kz_emergency"])
+        self.assertEqual(doc["regions"], {})
+        self.assertEqual(doc["types"], [])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / "disasters.json").write_text(json.dumps(doc))
+            self.assertEqual({level for level, _ in kz_disasters.check(path)}, {"NOTE"})
+
+    def test_kazakhstan_check_ignores_the_us_variant(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            (path / "disasters.json").write_text(json.dumps({"version": 1, "fema": {}, "noaa": {}}))
+            self.assertEqual({level for level, _ in kz_disasters.check(path)}, {"NOTE"})
 
 
 if __name__ == "__main__":

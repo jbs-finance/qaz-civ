@@ -26,9 +26,9 @@ import argparse
 import ast
 import functools
 import http.server
-import os
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
@@ -37,6 +37,75 @@ from .core import fetch
 from .core.paths import INTERIM, WEB, WEB_DATA
 from .core.store import save_interim
 from .sources import BY_ID, SOURCES
+
+
+@dataclass(frozen=True)
+class CountryPipeline:
+    """The explicit source and builder boundary for one country build."""
+
+    sources: tuple[str, ...]
+    builders: tuple[str, ...]
+
+
+COUNTRY_PIPELINES = {
+    "kz": CountryPipeline(
+        sources=(
+            "kz_boundaries", "kz_etopo", "kz_natural_earth", "kz_worldcover", "kz_macroradar",
+            "kz_support_map", "kz_wikidata_cities", "kz_unesco", "kz_census2021", "kz_employment",
+            "kz_osm_places", "kz_bns_migration", "kz_bns_labor", "kz_bns_wages", "kz_bns_housing",
+            "kz_bns_higher_education", "kz_bns_age", "kz_osm_power", "kz_osm_landuse", "kz_emergency",
+        ),
+        builders=(
+            "kz_world", "kz_scaffold", "kz_places", "kz_citizens", "kz_specialization", "kz_districts",
+            "kz_infrastructure", "kz_resources", "kz_territorial", "kz_disasters", "timeline", "bizlens",
+            "catalog",
+        ),
+    ),
+    "us": CountryPipeline(
+        sources=(
+            "acs_1yr", "acs_5yr", "bea_gdp", "bls_qcew", "cbsa_delineation", "cdc_places",
+            "census_boundaries", "census_gazetteer", "dmdc_personnel", "eia_860m", "eia_coal",
+            "eia_shale_plays", "etopo", "faa_airports", "faf5", "fema_declarations", "herd", "ipeds",
+            "mirta", "msha_mines", "natural_earth", "natural_earth_roads", "nhl_landmarks", "nlcd",
+            "noaa_billions", "nps_boundaries", "nps_visits", "oldcc_spending", "pep_population",
+            "usace_ports", "usrc_2020",
+        ),
+        builders=(
+            "world", "cities", "citizens", "counties", "disasters", "districts", "infrastructure",
+            "resources", "states", "lenses", "military", "trade", "wonders", "catalog",
+        ),
+    ),
+}
+
+
+def country_registries(country_id: str) -> tuple[dict, dict]:
+    """Return discovered registries restricted to the country's explicit plan.
+
+    Discovery still supplies modules and dependency ordering.  The explicit plan
+    prevents a Kazakhstan command from accidentally selecting a US adapter (or
+    vice versa) merely because its module happens to be importable.
+    """
+
+    plan = COUNTRY_PIPELINES[country_id]
+    missing_sources = [name for name in plan.sources if name not in BY_ID]
+    missing_builders = [name for name in plan.builders if name not in BUILDERS]
+    declared_sources = {name for item in COUNTRY_PIPELINES.values() for name in item.sources}
+    # Keep the small injected registries used by embedders and unit tests usable.
+    # A partially discovered real registry still fails loudly below.
+    custom_sources = bool(BY_ID) and set(BY_ID).isdisjoint(declared_sources)
+    if custom_sources:
+        missing_sources = []
+    if missing_sources or missing_builders:
+        details = []
+        if missing_sources:
+            details.append(f"sources: {', '.join(missing_sources)}")
+        if missing_builders:
+            details.append(f"builders: {', '.join(missing_builders)}")
+        raise RuntimeError(f"{country_id} pipeline registry has missing entries ({'; '.join(details)})")
+    source_ids = set(BY_ID) if custom_sources else set(plan.sources)
+    builder_ids = set(plan.builders)
+    return ({name: BY_ID[name] for name in BY_ID if name in source_ids},
+            {name: BUILDERS[name] for name in BUILDERS if name in builder_ids})
 
 
 def _pick(names, registry, kind):
@@ -48,17 +117,18 @@ def _pick(names, registry, kind):
     return names
 
 
-def cmd_fetch(names, force=False):
+def cmd_fetch(names, force=False, sources=None):
+    sources = BY_ID if sources is None else sources
     if fetch.OFFLINE and force:
         sys.exit("--force re-downloads, which --offline forbids")
     missing = []
-    for sid in _pick(names, BY_ID, "source"):
+    for sid in _pick(names, sources, "source"):
         print(f"[fetch] {sid}{' (--offline: checking the cache)' if fetch.OFFLINE else ''}")
         if not fetch.OFFLINE:
-            BY_ID[sid].fetch(force=force)
+            sources[sid].fetch(force=force)
             continue
         try:
-            BY_ID[sid].fetch()
+            sources[sid].fetch()
         except (fetch.OfflineError, FileNotFoundError) as exc:
             print(f"    ! {exc}")
             missing.append(sid)
@@ -66,11 +136,12 @@ def cmd_fetch(names, force=False):
         sys.exit(f"--offline: raw files missing for {', '.join(missing)} (run fetch without --offline)")
 
 
-def cmd_process(names):
-    for sid in _pick(names, BY_ID, "source"):
+def cmd_process(names, sources=None):
+    sources = BY_ID if sources is None else sources
+    for sid in _pick(names, sources, "source"):
         t = time.time()
         print(f"[process] {sid}")
-        data = BY_ID[sid].process()
+        data = sources[sid].process()
         # save_interim moves "_files" (raw files used) into the payload for the catalog.
         save_interim(sid, data, vintage=data.pop("vintage", None))
         print(f"    done in {time.time() - t:.1f}s")
@@ -132,7 +203,7 @@ def is_stale(mod: ModuleType) -> bool:
     return max((p.stat().st_mtime for p in inputs), default=0) >= min(p.stat().st_mtime for p in outs)
 
 
-def cmd_build(names, force=False, with_deps=False, builders=None):
+def cmd_build(names, force=False, with_deps=False, builders=None, *, country_id=None, source_ids=None):
     builders = BUILDERS if builders is None else builders
     for name in select_builders(names, builders, with_deps):
         mod = builders[name]
@@ -141,22 +212,27 @@ def cmd_build(names, force=False, with_deps=False, builders=None):
             continue
         t = time.time()
         print(f"[build] {name}")
-        mod.build()
+        if name == "catalog" and country_id is not None:
+            mod.build(country_id=country_id, source_ids=source_ids)
+        else:
+            mod.build()
         print(f"    done in {time.time() - t:.1f}s")
 
 
-def cmd_check() -> int:
+def cmd_check(country_id=None) -> int:
     from . import check
 
-    return check.main()
+    return check.main(country_id=country_id)
 
 
-def cmd_list():
+def cmd_list(sources=None, builders=None):
+    sources = {s.id: s for s in SOURCES} if sources is None else sources
+    builders = BUILDERS if builders is None else builders
     print("sources:")
-    for s in SOURCES:
+    for s in sources.values():
         print(f"  {s.id:20} {s.info.title}")
     print("builders (in order):")
-    for name, mod in BUILDERS.items():
+    for name, mod in builders.items():
         print(f"  {name:20} needs {', '.join(mod.REQUIRES) or '-'}")
 
 
@@ -177,34 +253,28 @@ def main(argv=None):
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--country", choices=["kz", "us"], default="kz", help="country pipeline to run (default: kz)")
     a = p.parse_args(argv)
-    os.environ["QAZ_CIV_COUNTRY"] = a.country
-    kz_sources = ["kz_boundaries", "kz_etopo", "kz_natural_earth", "kz_worldcover", "kz_macroradar", "kz_support_map",
-                  "kz_wikidata_cities", "kz_unesco", "kz_census2021", "kz_employment", "kz_osm_places",
-                  "kz_bns_migration", "kz_bns_labor", "kz_bns_wages", "kz_bns_housing",
-                  "kz_bns_higher_education", "kz_bns_age", "kz_osm_power", "kz_osm_landuse", "kz_emergency"]
-    kz_builders = ["kz_world", "kz_scaffold", "kz_places", "kz_citizens", "kz_specialization", "kz_districts",
-                   "kz_infrastructure", "kz_resources", "kz_territorial", "kz_disasters", "catalog"]
-    default_sources = kz_sources if a.country == "kz" and set(kz_sources) <= set(BY_ID) else [s for s in BY_ID if not s.startswith("kz_")]
-    default_builders = kz_builders if a.country == "kz" and set(kz_builders) <= set(BUILDERS) else [b for b in BUILDERS if not b.startswith("kz_")]
+    sources, builders = country_registries(a.country)
+    default_sources = list(sources)
+    default_builders = list(builders)
     source_names = a.names or default_sources
     builder_names = a.names or default_builders
     fetch.OFFLINE = a.offline
     if a.command == "fetch":
-        cmd_fetch(source_names, a.force)
+        cmd_fetch(source_names, a.force, sources)
     elif a.command == "process":
-        cmd_process(source_names)
+        cmd_process(source_names, sources)
     elif a.command == "build":
-        cmd_build(builder_names, a.force, a.deps)
+        cmd_build(builder_names, a.force, a.deps, builders, country_id=a.country, source_ids=default_sources)
     elif a.command == "check":
-        sys.exit(cmd_check())
+        sys.exit(cmd_check(a.country))
     elif a.command == "all":
-        cmd_fetch(default_sources, a.force)
-        cmd_process(default_sources)
-        cmd_build(default_builders, a.force)
-        if cmd_check():  # WARNs are reported but don't fail the run; FAILs do
+        cmd_fetch(default_sources, a.force, sources)
+        cmd_process(default_sources, sources)
+        cmd_build(default_builders, a.force, builders=builders, country_id=a.country, source_ids=default_sources)
+        if cmd_check(a.country):  # WARNs are reported but don't fail the run; FAILs do
             sys.exit(1)
     elif a.command == "list":
-        cmd_list()
+        cmd_list(sources, builders)
     elif a.command == "serve":
         cmd_serve(a.port)
     elif a.command == "package":

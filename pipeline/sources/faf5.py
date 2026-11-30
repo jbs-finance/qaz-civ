@@ -24,6 +24,8 @@ from ._resource_util import xlsx_records
 
 RELEASE = "FAF5.7.1"
 YEARS = "2018-2024"
+COUNTRY = "us"
+SCOPE = "interregional_flow"
 BASE = "https://faf.ornl.gov/faf5"
 ZIP_URL = f"{BASE}/Data/Download_Files/{RELEASE}_{YEARS}.zip"
 CROSSWALK_URL = f"{BASE}/data/CFS%20area%20code%20-%20FAF5%20zone%20id.xlsx"
@@ -210,6 +212,10 @@ class Faf5(Source):
         return {
             "vintage": f"{RELEASE}, {year}",
             "_files": [self.ZIP, self.CROSSWALK, self.METADATA, self.DELINEATION],
+            "country": COUNTRY,
+            "available": True,
+            "scope": SCOPE,
+            "reason": None,
             "release": RELEASE,
             "year": year,
             "units": {"value": "million current US dollars", "tons": "thousand short tons", "tmiles": "million ton-miles"},

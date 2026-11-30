@@ -1,5 +1,5 @@
 // Shared building blocks for the city and state panels (both render into #city-panel).
-import { compact, dollars, esc, int, pct, tenge, tengePerSquareMeter, unitPerPerson, unitValue, yieldValue } from "../format.js";
+import { compact, esc, int, pct, tenge, tengePerSquareMeter, unitPerPerson, unitValue, yieldValue } from "../format.js";
 import { icon, glyph } from "./icon.js";
 import { t, tf, localizedYieldName } from "../i18n/ru.js";
 
@@ -24,6 +24,54 @@ const INDUSTRY_LABEL = Object.freeze({
 });
 
 const panelEl = () => document.getElementById("city-panel");
+
+const SOURCE_LABELS = Object.freeze({
+  population: "population", employed: "employed", unemployment: "unemployment",
+  salary: "averageSalary", housing: "housingPriceSqm", support: "stateSupport",
+  migration: "migrationNet", higher_education_students: "higherEducationStudents",
+  age: "cityViewLifecycle",
+});
+
+const sourceRef = (value) => {
+  if (!Array.isArray(value)) return null;
+  const [source, period] = value;
+  if (!source && !period) return null;
+  return { source: source || null, period: period || null };
+};
+
+// Normalised provenance rows used by both panels. The builder deliberately keeps
+// the source id and the period beside each metric, so the UI must not collapse
+// them into one broad nation vintage.
+export function metricSources(o) {
+  return Object.entries(o?.source_refs || {})
+    .map(([key, value]) => ({ key, label: t(SOURCE_LABELS[key] || key), ...sourceRef(value) }))
+    .filter((row) => row.source || row.period);
+}
+
+export function sourcesHtml(o, extra = []) {
+  const rows = [...metricSources(o), ...extra.filter(Boolean)];
+  if (!rows.length) return `<p class="muted">${t("panelUnavailable")}</p>`;
+  return `<div class="source-list">${rows.map((row) => `<div class="stat-row"><span class="sl">${esc(row.label)}</span><span><b>${esc(row.source || t("noDataLower"))}</b>${
+    row.period ? `<span class="cmp">${esc(row.period)}</span>` : ""}</span></div>`).join("")}</div>`;
+}
+
+export function ranksHtml(o, nation, count = 0) {
+  const defs = new Map((nation?.yields || []).map((row) => [row.key, localizedYieldName(row.key, row.label)]));
+  defs.set("population", t("population"));
+  defs.set("gdp", t("regionalProductShort"));
+  defs.set("gdp_per_capita", t("regionalProductPerPerson"));
+  defs.set("growth", t("populationChange"));
+  const scope = o?.population_rank_scope;
+  const rows = Object.entries(o?.ranks || {})
+    .filter(([, rank]) => Number.isInteger(rank) && rank > 0)
+    .map(([key, rank]) => {
+      const total = key === "population" && Number.isInteger(scope?.count) ? scope.count : count;
+      const period = key === "population" && scope?.year != null ? String(scope.year) : "";
+      return `<div class="stat-row"><span class="sl">${esc(defs.get(key) || key)}${period ? ` (${esc(period)})` : ""}</span><span><b>#${rank}</b>${
+        total ? `<span class="cmp">/ ${total}</span>` : ""}</span></div>`;
+    });
+  return rows.length ? rows.join("") : `<p class="muted">${t("panelUnavailable")}</p>`;
+}
 
 // Yield tiles; `ranks` (optional) adds "#3 of 49" under each.
 export function yieldGrid(nation, yields, ranks = null, rankOf = 0) {
@@ -64,7 +112,7 @@ const kztSquareMeter = (value) => value == null || !Number.isFinite(value) ? t("
 export function amenities(o, n = {}) {
   const unemployment = firstValue(o, ["unemployment"]);
   const salary = firstValue(o, ["average_salary", "salary", "avg_salary", "median_income"]);
-  const housing = firstValue(o, ["housing_price_sqm", "housing_price", "home_price_sqm", "home_value"]);
+  const housing = firstValue(o, ["housing_resale_m2", "housing_new_m2", "housing_price_sqm", "housing_price", "home_price_sqm", "home_value"]);
   const rent = firstValue(o, ["rent_price_sqm", "average_rent", "rent", "median_rent"]);
   return `
     ${statRow("unemployment", "😐", t("unemployment"), unemployment, firstValue(n, ["unemployment"]), (x) => x == null ? t("noDataLower") : pct(x), false)}

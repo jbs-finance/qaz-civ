@@ -9,15 +9,31 @@ import { section, segmented, selectBox, sourcesHtml, frameBtn } from "../core/vi
 import { rowsHighlight, extendData } from "../core/data.js";
 import { t, tf } from "../../../i18n/ru.js";
 
-const DEFAULT_COLS = {
-  states: ["population", "employed", "gdp", "gdp_pc", "support_coverage"],
-  metros: ["state", "population", "population_year"],
-  counties: ["state", "population", "density", "land_km2", "forest", "crop"],
-};
-const DEFAULT_XY = {
-  states: { x: "population", y: "gdp_pc", s: "employed", c: "support_coverage" },
-  metros: { x: "population", y: "population_year", s: "population", c: "state" },
-  counties: { x: "population", y: "density", s: "land_km2", c: "state" },
+const DEFAULTS = {
+  kz: {
+    cols: {
+      states: ["population", "employed", "gdp", "gdp_pc", "support_coverage"],
+      metros: ["state", "population", "population_year"],
+      counties: ["state", "population", "density", "land_km2", "forest", "crop"],
+    },
+    xy: {
+      states: { x: "population", y: "gdp_pc", s: "employed", c: "support_coverage" },
+      metros: { x: "population", y: "population_year", s: "population", c: "state" },
+      counties: { x: "population", y: "density", s: "land_km2", c: "state" },
+    },
+  },
+  us: {
+    cols: {
+      states: ["population", "growth", "gdp_pc", "median_income", "unemployment"],
+      metros: ["states", "population", "growth", "gdp_pc", "median_income"],
+      counties: ["state", "population", "density", "income", "poverty"],
+    },
+    xy: {
+      states: { x: "median_income", y: "growth", s: "population", c: "unemployment" },
+      metros: { x: "gdp_pc", y: "growth", s: "population", c: "median_income" },
+      counties: { x: "income", y: "bachelors", s: "population", c: "density" },
+    },
+  },
 };
 // Table headers: short enough for a ~60 px column (they wrap to two lines; &shy; marks where a long word may break).
 const SHORT = {
@@ -29,9 +45,9 @@ const SHORT = {
 const OPS = { num: [">", "≥", "<", "≤", "="], text: ["=", t("explorerContains"), "≠"] };
 
 // Remember the explorer's setup per viewer (a convenience; the page works without it).
-const STORE = "advisors.explorer.v1";
-const load = () => { try { return JSON.parse(localStorage.getItem(STORE) || "null"); } catch { return null; } };
-const save = (s) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* private mode */ } };
+const STORE = "advisors.explorer.v2";
+const load = (country) => { try { return JSON.parse(localStorage.getItem(`${STORE}.${country}`) || "null"); } catch { return null; } };
+const save = (country, state) => { try { localStorage.setItem(`${STORE}.${country}`, JSON.stringify(state)); } catch { /* private mode */ } };
 
 export async function mount(ctx) {
   const { app, data, el, link } = ctx;
@@ -39,17 +55,25 @@ export async function mount(ctx) {
   // only when the Explorer opens, and added to the levels once.
   await extendData(data, ["military", "districts", "citizens"]);
   const avail = ["states", "metros", "counties"].filter((k) => data.levels[k]);
-  const saved = load() || {};
+  const defaults = DEFAULTS[data.country] || DEFAULTS.us;
+  const saved = load(data.country) || {};
+  const initialLevel = avail.includes(ctx.params.level) ? ctx.params.level : avail.includes(saved.level) ? saved.level : avail.includes("metros") ? "metros" : avail[0];
   const st = {
-    level: avail.includes(ctx.params.level) ? ctx.params.level : avail.includes(saved.level) ? saved.level : "metros",
-    cols: { ...DEFAULT_COLS, ...(saved.cols || {}) },
-    xy: { ...DEFAULT_XY, ...(saved.xy || {}) },
+    level: initialLevel,
+    cols: { ...defaults.cols, ...(saved.cols || {}) },
+    xy: { ...defaults.xy, ...(saved.xy || {}) },
+    filtersByLevel: saved.filters && typeof saved.filters === "object" ? saved.filters : {},
     filters: [],
     onlySel: false,
     sel: null,
   };
-  const persist = () => save({ level: st.level, cols: st.cols, xy: st.xy });
   const L = () => data.levels[st.level];
+  const savedFilters = st.filtersByLevel[st.level];
+  st.filters = Array.isArray(savedFilters) ? savedFilters.filter((f) => f && L().field(f.key) && typeof f.op === "string") : [];
+  const persist = () => {
+    st.filtersByLevel = { ...st.filtersByLevel, [st.level]: st.filters };
+    save(data.country, { level: st.level, cols: st.cols, xy: st.xy, filters: st.filtersByLevel });
+  };
 
   // --- controls -------------------------------------------------------------------------------------------------
   const top = section(el, { title: t("explorerTitle"), note: esc(t("explorerInstructions")) });
@@ -59,7 +83,15 @@ export async function mount(ctx) {
   segmented(lvRow, {
     label: t("explorerLevel"), value: st.level,
     options: avail.map((k) => ({ value: k, label: data.levels[k].label })),
-    onChange: (v) => { st.level = v; st.filters = st.filters.filter((f) => L().field(f.key)); st.sel = null; persist(); rebuild(); },
+    onChange: (v) => {
+      st.filtersByLevel = { ...st.filtersByLevel, [st.level]: st.filters };
+      st.level = v;
+      const next = st.filtersByLevel[v];
+      st.filters = Array.isArray(next) ? next.filter((f) => f && L().field(f.key) && typeof f.op === "string") : [];
+      st.sel = null;
+      persist();
+      rebuild();
+    },
   });
   const colsBox = document.createElement("details");
   colsBox.className = "adv-cols";
@@ -124,17 +156,17 @@ export async function mount(ctx) {
       const v = val(r, f.key);
       if (numeric(fd)) {
         if (!fin(v)) return false;
-        const t = f.value;
-        if (f.op === ">" && !(v > t)) return false;
-        if (f.op === "≥" && !(v >= t)) return false;
-        if (f.op === "<" && !(v < t)) return false;
-        if (f.op === "≤" && !(v <= t)) return false;
-        if (f.op === "=" && !(Math.abs(v - t) <= Math.abs(t) * 0.005 + 1e-9)) return false;
+        const target = f.value;
+        if (f.op === ">" && !(v > target)) return false;
+        if (f.op === "≥" && !(v >= target)) return false;
+        if (f.op === "<" && !(v < target)) return false;
+        if (f.op === "≤" && !(v <= target)) return false;
+        if (f.op === "=" && !(Math.abs(v - target) <= Math.abs(target) * 0.005 + 1e-9)) return false;
       } else {
-        const s = String(v ?? "").toLowerCase(), t = String(f.value).toLowerCase();
-        if (f.op === "=" && s !== t) return false;
-        if (f.op === "≠" && s === t) return false;
-        if (f.op === t("explorerContains") && !s.includes(t)) return false;
+        const value = String(v ?? "").toLowerCase(), target = String(f.value).toLowerCase();
+        if (f.op === "=" && value !== target) return false;
+        if (f.op === "≠" && value === target) return false;
+        if (f.op === t("explorerContains") && !value.includes(target)) return false;
       }
     }
     return true;
@@ -251,7 +283,7 @@ export async function mount(ctx) {
         onHover: (r) => { link.hover(r ? rowsHighlight(L(), [r]) : null); scatter.setHot(r ? r.key : null); },
         onClick: (r) => L().focus(r),
       });
-    } else table.setColumns(cols, { key: sortKey, dir: "desc" });
+    } else table.setColumns(cols, { key: sortKey, dir: st.level === "metros" ? "asc" : "desc" });
     refreshRows();
   }
 
@@ -388,6 +420,7 @@ export async function mount(ctx) {
     summary.innerHTML = tf("explorerSummary", { shown: `<b>${int(rows.length)}</b>`, total: int(L().rows.length), level: esc(L().label.toLowerCase()), people: esc(people), selected: st.sel ? ` · <b>${int(st.sel.size)}</b> ${esc(t("selected"))}` : "" });
   }
   function refresh() {
+    persist();
     renderChips();
     st.sel = null;
     scatter.setSelected(null);

@@ -51,6 +51,40 @@ RULE = (f"The {TOP_N} largest domestic freight flows by value between FAF zones 
         "are summed. Values are FAF model estimates for the year, in million current dollars and thousand short tons.")
 PATH_NOTE = ("FAF gives a shipment's start and end zones, not its route: any line drawn between the two anchor "
              "cities is a drawing aid, not the way the goods travel.")
+SCOPE = "interregional_flow"
+
+
+def unavailable_document(country: str, reason: str, *, sources: list[str] | None = None,
+                         vintage: str = "No data") -> dict:
+    """Describe an unavailable trade layer without pretending an empty flow is zero.
+
+    Kazakhstan deliberately does not publish this file today: its country
+    capability points to no file.  The shape is nevertheless defined here so
+    a future country adapter and the existing browser boundary can use the
+    same contract without changing the UI.
+    """
+    if not isinstance(country, str) or not country:
+        raise ValueError("unavailable trade layer needs a country")
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValueError("unavailable trade layer needs a reason")
+    if not isinstance(vintage, str) or not vintage.strip():
+        raise ValueError("unavailable trade layer needs a vintage")
+    return {
+        "version": 1,
+        "country": country,
+        "vintage": vintage,
+        "sources": list(sources or []),
+        "available": False,
+        "scope": SCOPE,
+        "reason": reason,
+        "rule": None,
+        "path_note": None,
+        "units": {},
+        "modes": [],
+        "commodities": {},
+        "zones": [],
+        "routes": [],
+    }
 
 
 # ------------------------------------------------------------------ zones
@@ -223,6 +257,8 @@ def build() -> None:
     grid, owner = HexGrid(**world["grid"]), world["owner"]
     payload = load_interim_payload("faf5")
     faf = payload["data"]
+    if faf.get("country", "us") != "us" or faf.get("available", True) is not True:
+        raise ValueError("faf5: available US freight-flow interim required")
     bounds = load_interim("census_boundaries")["states"]
     abbr_of = {s["fips"]: s["abbr"] for s in bounds}
     cities = json.loads((WEB_DATA / "cities.json").read_text())
@@ -299,9 +335,13 @@ def build() -> None:
     used_zones = {r["a"] for r in routes} | {r["b"] for r in routes}
     doc = {
         "version": 1,
+        "country": "us",
         "vintage": payload["vintage"],
         "year": faf["year"],
         "sources": ["faf5"],
+        "available": True,
+        "scope": SCOPE,
+        "reason": None,
         "rule": RULE,
         "path_note": PATH_NOTE,
         "units": {"value_musd": "million current US dollars", "tons_k": "thousand short tons",
@@ -328,7 +368,41 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     if not path.exists():
         return [("NOTE", "trade.json not built (optional; run: build trade --deps)")]
     out = []
-    doc = json.loads(path.read_text())
+    try:
+        doc = json.loads(path.read_text())
+    except ValueError as exc:
+        return [("FAIL", f"trade.json is invalid JSON ({exc})")]
+    if not isinstance(doc, dict):
+        return [("FAIL", "trade.json top level must be an object")]
+
+    if doc.get("available") is False:
+        required = ("version", "country", "vintage", "sources", "available", "scope", "reason", "rule",
+                    "path_note", "units", "modes", "commodities", "zones", "routes")
+        missing = [key for key in required if key not in doc]
+        if missing:
+            return [("FAIL", f"trade.json unavailable variant lacks {missing}")]
+        problems = []
+        if doc["version"] != 1:
+            problems.append("version must be 1")
+        if not isinstance(doc["country"], str) or not doc["country"]:
+            problems.append("country must be a non-empty string")
+        if not isinstance(doc["vintage"], str) or not doc["vintage"].strip():
+            problems.append("vintage must be a non-empty string")
+        if not isinstance(doc["sources"], list) or not all(isinstance(s, str) and s for s in doc["sources"]):
+            problems.append("sources must be a list of source ids")
+        if doc["scope"] != SCOPE:
+            problems.append(f"scope must be {SCOPE!r}")
+        if not isinstance(doc["reason"], str) or not doc["reason"].strip():
+            problems.append("reason is required")
+        empty = {"rule": None, "path_note": None, "units": {}, "modes": [], "commodities": {},
+                 "zones": [], "routes": []}
+        for key, expected in empty.items():
+            if doc[key] != expected:
+                problems.append(f"{key} must be {expected!r} while unavailable")
+        if problems:
+            return [("FAIL", f"trade.json unavailable variant: {'; '.join(problems)}")]
+        return [("NOTE", f"trade.json unavailable for {doc['country']}: {doc['reason']}")]
+
     for k in ("version", "vintage", "year", "sources", "rule", "modes", "commodities", "zones", "routes"):
         if k not in doc:
             out.append(("FAIL", f"trade.json lacks '{k}'"))
@@ -336,6 +410,12 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         return out
     if doc["version"] != 1:
         out.append(("FAIL", f"trade.json version {doc['version']!r} (expected 1)"))
+    if "available" in doc and doc["available"] is not True:
+        out.append(("FAIL", "trade.json available variant must set available to true"))
+    if "country" in doc and doc["country"] != "us":
+        out.append(("FAIL", f"trade.json full FAF variant has country {doc['country']!r} (expected 'us')"))
+    if "scope" in doc and doc["scope"] != SCOPE:
+        out.append(("FAIL", f"trade.json scope {doc['scope']!r} (expected {SCOPE!r})"))
     wpath = Path(web_dir) / "world.json"
     world = json.loads(wpath.read_text()) if wpath.exists() else None
     grid = HexGrid(world["grid"]["radius"], world["grid"]["cols"], world["grid"]["rows"]) if world and "grid" in world else None

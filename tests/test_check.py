@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from pipeline import check
+from pipeline.core.country import capabilities_document
 
 YIELDS = {"food": 10, "production": 20, "gold": 3.5e9, "science": 5, "culture": None}
 ECON = {"population": 1000, "employed": 500, "yields": YIELDS, "jobs": {"agriculture": 10, "mining": None},
@@ -86,7 +87,8 @@ def dataset():
         "acs_5yr": {"data": {"geos": {"0500000US01001": {"B01003_001": 1000.0}, "0500000US01003": {"B01003_001": 2000.0}}}},
     }
     return {"world.json": world, "cities.json": cities, "states.json": states, "nation.json": nation,
-            "lenses.json": lenses, "sources.json": sources, "resources.json": resources, "counties.json": counties}, interim
+            "lenses.json": lenses, "sources.json": sources, "capabilities.json": capabilities_document("us"),
+            "resources.json": resources, "counties.json": counties}, interim
 
 
 class CheckTest(unittest.TestCase):
@@ -138,6 +140,30 @@ class CheckTest(unittest.TestCase):
         web, interim = dataset()
         web["states.json"] = None
         self.assertTrue(self.run_check(web, interim).failed)
+
+    def test_capability_registry_is_required_and_exact(self):
+        web, interim = dataset()
+        web["capabilities.json"] = None
+        rep = self.run_check(web, interim)
+        self.assertTrue(any("capabilities.json: missing" in m for m in self.levels(rep, "FAIL")))
+
+        web, interim = dataset()
+        web["capabilities.json"]["capabilities"]["trade"]["status"] = "unavailable"
+        rep = self.run_check(web, interim)
+        self.assertTrue(any("trade." in m for m in self.levels(rep, "FAIL")))
+
+    def test_country_hint_must_match_capability_document(self):
+        web, interim = dataset()
+        with tempfile.TemporaryDirectory() as tmp:
+            wd, idir = Path(tmp) / "web", Path(tmp) / "interim"
+            wd.mkdir(); idir.mkdir()
+            for name, doc in web.items():
+                if doc is not None:
+                    (wd / name).write_text(json.dumps(doc))
+            for name, doc in interim.items():
+                (idir / f"{name}.json").write_text(json.dumps(doc))
+            rep = check.run(wd, idir, quiet=True, builder_checks_=[], country_id="kz")
+        self.assertTrue(any("does not match --country" in m for m in self.levels(rep, "FAIL")))
 
     def test_v1_world_fails(self):
         web, interim = dataset()

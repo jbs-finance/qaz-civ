@@ -28,6 +28,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from .core.country import COUNTRIES, capabilities_document
 from .core.paths import INTERIM, WEB_DATA
 
 # Density lens total vs ACS county total. Tight because lenses.py uses the same
@@ -36,7 +37,7 @@ CONSERVATION_TOLERANCE = 0.005
 LENS_NULL_WARN = 0.05  # share of US cells with a null lens value
 CONUS_EXCLUDE = {"02", "15", "60", "66", "69", "72", "78"}  # AK, HI, territories
 
-REQUIRED = ["world.json", "cities.json", "states.json", "nation.json", "lenses.json", "sources.json"]
+REQUIRED = ["world.json", "cities.json", "states.json", "nation.json", "lenses.json", "sources.json", "capabilities.json"]
 OPTIONAL = ["resources.json", "counties.json"]
 
 WATER_IDS = range(0, 4)
@@ -146,7 +147,7 @@ def check_cells(r: Report, name: str, arr, n: int, lo=None, hi=None, *, kind="in
 # ---------------------------------------------------------------- validators
 
 
-def check_world(r: Report, w) -> dict | None:
+def check_world(r: Report, w, country_id: str | None = None) -> dict | None:
     """Validate world.json. Returns a small context (n, owner, states, …) for the other checks, or None."""
     if not isinstance(w, dict):
         r.fail("world.json: not an object")
@@ -214,7 +215,7 @@ def check_world(r: Report, w) -> dict | None:
                 if over:
                     r.fail(f"world.json pct: {len(over)} cells sum above 100% (cells {_sample(over)})")
                 if outside:
-                    r.fail(f"world.json pct: {len(outside)} non-US cells have non-zero land-cover shares (must be 0)")
+                    r.fail(f"world.json pct: {len(outside)} unowned cells have non-zero land-cover shares (must be 0)")
 
     tables = w.get("tables")
     if "tables" in w and need_keys(r, "world.json tables", tables, ["water", "relief", "cover"]):
@@ -237,7 +238,7 @@ def check_world(r: Report, w) -> dict | None:
         r.ok(f"world.json: {g['cols']}×{g['rows']} grid, {len(states)} states, {len(counties)} counties, {len(rivers)} rivers")
     return {
         "n": n, "grid": g, "owner": owner if owner_ok else None, "states": states, "counties": counties,
-        "width": w.get("width"), "height": w.get("height"), "rivers": rivers,
+        "width": w.get("width"), "height": w.get("height"), "rivers": rivers, "country": country_id,
     }
 
 
@@ -294,7 +295,7 @@ def check_growth(r: Report, docs: dict) -> None:
 
 
 def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> None:
-    is_kz = bool(ctx and ctx.get("states") and all(str(s.get("abbr", "")).startswith("KZ-") for s in ctx["states"]))
+    is_kz = bool(ctx and ctx.get("country") == "kz")
     if isinstance(cities, list) and not cities and is_kz:
         r.note("cities.json: города добавляются в фазе 3")
         return
@@ -358,7 +359,7 @@ def _check_city_view(r: Report, what: str, c: dict, ctx: dict | None, ids: set) 
             r.fail(f"{what}: footprint does not include the city's own cell {c.get('cell')}")
         owner = ctx["owner"] if ctx else None
         if owner and any(not 0 <= v < ctx["n"] or owner[v] < 0 for v in fp):
-            r.fail(f"{what}: footprint has cells that are not US land")
+            r.fail(f"{what}: footprint has cells that are not owned land")
     cs = c.get("counties")
     if not (isinstance(cs, list) and all(isinstance(g, str) and re.fullmatch(r"\d{5}", g) for g in cs)):
         r.fail(f"{what}: counties must be a list of 5-digit GEOID strings")
@@ -546,7 +547,7 @@ def check_lenses(r: Report, doc, ctx: dict | None, source_ids: set | None) -> No
         if ctx["owner"]:
             off = [i for i, v in enumerate(vals) if v is not None and ctx["owner"][i] < 0]
             if off:
-                r.fail(f"{what}: {len(off)} values on non-US cells (must be null)")
+                r.fail(f"{what}: {len(off)} values on unowned cells (must be null)")
         if lens["format"] == "pct" and any(is_num(v) and not -1e-9 <= v <= 1 + 1e-9 for v in vals):
             r.fail(f"{what}: format pct but some values are outside 0..1 (pct lenses are fractions)")
         if lens["format"] == "category":
@@ -682,7 +683,7 @@ def check_counties(r: Report, doc, ctx: dict | None, city_ids: set | None) -> No
         return
     fmt = {f["key"]: f["format"] for f in fields}
     errs = Counter()
-    is_kz = bool(ctx and ctx.get("states") and all(str(s.get("abbr", "")).startswith("KZ-") for s in ctx["states"]))
+    is_kz = bool(ctx and ctx.get("country") == "kz")
     for row in rows:
         rec = dict(zip(cols, row))
         for k, v in rec.items():
@@ -729,6 +730,55 @@ def check_sources(r: Report, doc) -> set | None:
     if r.count("FAIL") == fails_before:
         r.ok(f"sources.json: {len(doc)} sources, {sum(len(s['files']) for s in doc if isinstance(s, dict))} files")
     return ids
+
+
+def check_capabilities(r: Report, doc, web_dir: Path, country_hint: str | None = None) -> str | None:
+    """Validate the browser-visible country and feature registry."""
+
+    if not need_keys(r, "capabilities.json", doc, ["version", "country", "capabilities"]):
+        return None
+    country_id = doc["country"]
+    if doc["version"] != 1:
+        r.fail(f"capabilities.json: version is {doc['version']!r}, expected 1")
+    if country_id not in COUNTRIES:
+        r.fail(f"capabilities.json: unknown country {country_id!r}")
+        return None
+    if country_hint is not None and country_id != country_hint:
+        r.fail(f"capabilities.json: country {country_id!r} does not match --country {country_hint!r}")
+    expected = capabilities_document(country_id)["capabilities"]
+    rows = doc["capabilities"]
+    if not isinstance(rows, dict):
+        r.fail("capabilities.json capabilities: expected an object")
+        return country_id
+    if set(rows) != set(expected):
+        r.fail(f"capabilities.json: capability keys differ (missing {sorted(set(expected) - set(rows))}, "
+               f"extra {sorted(set(rows) - set(expected))})")
+    problems, missing_files = [], []
+    for key, want in expected.items():
+        row = rows.get(key)
+        if not isinstance(row, dict):
+            problems.append(f"{key}: expected an object")
+            continue
+        for field in ("status", "available", "scope", "files", "reason", "reason_key"):
+            if row.get(field) != want[field]:
+                problems.append(f"{key}.{field}: {row.get(field)!r} != registry")
+        for filename in row.get("files", []) if isinstance(row.get("files"), list) else []:
+            if not (web_dir / filename).is_file():
+                missing_files.append(f"{key}: declared file {filename} is missing")
+    for problem in problems[:12]:
+        r.fail(f"capabilities.json {problem}")
+    if len(problems) > 12:
+        r.fail(f"capabilities.json: and {len(problems) - 12} more registry problems")
+    for problem in missing_files[:12]:
+        (r.fail if country_hint is not None else r.note)(f"capabilities.json {problem}")
+    if len(missing_files) > 12:
+        (r.fail if country_hint is not None else r.note)(
+            f"capabilities.json: and {len(missing_files) - 12} more declared files are missing")
+    if not problems and r.count("FAIL") == 0:
+        r.ok(f"capabilities.json: {country_id}, {len(rows)} explicit feature states")
+    elif not problems:
+        r.ok(f"capabilities.json: {country_id}, registry shape is valid")
+    return country_id
 
 
 # ---------------------------------------------------------------- data quality
@@ -915,7 +965,9 @@ def quality_lens_nulls(r: Report, ctx: dict, lenses: dict) -> None:
         if not isinstance(vals, list) or len(vals) != ctx["n"] or not us:
             continue
         share = sum(1 for i in us if vals[i] is None) / len(us)
-        (r.warn if share > LENS_NULL_WARN else r.ok)(f"lens {lens.get('id')}: {share:.1%} of {len(us)} US cells are null (warn above {LENS_NULL_WARN:.0%})")
+        label = "Kazakhstan" if ctx.get("country") == "kz" else "US"
+        (r.warn if share > LENS_NULL_WARN else r.ok)(
+            f"lens {lens.get('id')}: {share:.1%} of {len(us)} {label} cells are null (warn above {LENS_NULL_WARN:.0%})")
 
 
 # ---------------------------------------------------------------- entry point
@@ -936,7 +988,7 @@ def _load(r: Report, web_dir: Path, name: str, required: bool):
 LEVELS = ("PASS", "NOTE", "WARN", "FAIL")
 
 
-def builder_checks() -> list[tuple[str, object]]:
+def builder_checks(country_id: str | None = None) -> list[tuple[str, object]]:
     """(builder module name, check function) for every pipeline/build module that defines check(web_dir).
 
     Helpers without build() count too, so a module can check a file another builder writes.
@@ -946,8 +998,22 @@ def builder_checks() -> list[tuple[str, object]]:
 
     from . import build as build_pkg
 
+    allowed = None
+    if country_id is not None:
+        from .__main__ import COUNTRY_PIPELINES
+
+        plan = COUNTRY_PIPELINES[country_id]
+        allowed = set(plan.builders)
+        # Kazakhstan compatibility helpers (not builders themselves) own checks
+        # for files still emitted by kz_scaffold, notably wonders.json.
+        if country_id == "kz":
+            allowed.update(m.name for m in pkgutil.iter_modules(build_pkg.__path__) if m.name.startswith("kz_"))
+            # Shared output-file checks: Kazakhstan emits these files too.
+            allowed.update({"infrastructure", "military", "wonders"})
     out = []
     for m in sorted(pkgutil.iter_modules(build_pkg.__path__), key=lambda m: m.name):
+        if allowed is not None and m.name not in allowed:
+            continue
         mod = importlib.import_module(f"{build_pkg.__name__}.{m.name}")
         fn = getattr(mod, "check", None)
         if callable(fn):
@@ -955,9 +1021,9 @@ def builder_checks() -> list[tuple[str, object]]:
     return out
 
 
-def run_builder_checks(r: Report, web_dir: Path, checks=None) -> None:
+def run_builder_checks(r: Report, web_dir: Path, checks=None, country_id: str | None = None) -> None:
     """Run each builder's check(web_dir) and add its lines to the report (prefixed with the builder name)."""
-    checks = builder_checks() if checks is None else checks
+    checks = builder_checks(country_id) if checks is None else checks
     if not checks:
         return
     r.section("builder checks")
@@ -980,7 +1046,8 @@ def run_builder_checks(r: Report, web_dir: Path, checks=None) -> None:
             r._add(level, f"{name}: {msg}")
 
 
-def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = False, builder_checks_=None) -> Report:
+def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = False, builder_checks_=None,
+        country_id: str | None = None) -> Report:
     """Run every check and return the report.
 
     builder_checks_: None = discover the builder check() functions (part 3); a list of (name, fn) to run those
@@ -990,8 +1057,17 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     r.section("contracts (docs/DATA_CONTRACTS.md v2)")
     docs = {name: _load(r, web_dir, name, True) for name in REQUIRED}
     docs.update({name: _load(r, web_dir, name, False) for name in OPTIONAL})
-    ctx = check_world(r, docs["world.json"]) if docs["world.json"] is not None else None
+    detected_country = check_capabilities(r, docs["capabilities.json"], web_dir, country_id) \
+        if docs["capabilities.json"] is not None else country_id
+    ctx = check_world(r, docs["world.json"], detected_country) if docs["world.json"] is not None else None
     source_ids = check_sources(r, docs["sources.json"]) if docs["sources.json"] is not None else None
+    if country_id is not None and source_ids is not None:
+        from .__main__ import COUNTRY_PIPELINES
+
+        expected_sources = set(COUNTRY_PIPELINES[country_id].sources)
+        if source_ids != expected_sources:
+            r.fail(f"sources.json: ids do not match {country_id} registry "
+                   f"(missing {sorted(expected_sources - source_ids)}, extra {sorted(source_ids - expected_sources)})")
     yield_keys = check_nation(r, docs["nation.json"]) if docs["nation.json"] is not None else YIELD_KEYS
     city_ids = None
     if docs["cities.json"] is not None:
@@ -1011,21 +1087,25 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
     r.section("data quality")
     if ctx is None:
         r.note("world.json unusable; skipping the data-quality report")
-        run_builder_checks(r, web_dir, builder_checks_)
+        run_builder_checks(r, web_dir, builder_checks_, detected_country)
         return r
-    wi = _interim(interim_dir, "_world")
+    wi = _interim(interim_dir, "_kz_world" if detected_country == "kz" else "_world")
     world_interim = wi.get("data") if wi else None
-    acs5 = _interim(interim_dir, "acs_5yr")
-    gaz = _interim(interim_dir, "census_gazetteer")
+    acs5 = _interim(interim_dir, "acs_5yr") if detected_country == "us" else None
+    gaz = _interim(interim_dir, "census_gazetteer") if detected_country == "us" else None
     geoids = [c.get("geoid") for c in ctx["counties"] if isinstance(c, dict)]
     geoids = [g for g in geoids if isinstance(g, str) and g[:2] not in CONUS_EXCLUDE]
     county_pop = county_population(acs5, geoids) if acs5 else {}
     samples = world_interim.get("county_samples") if world_interim else None
     ratio = None
     if isinstance(docs["lenses.json"], dict):
-        ratio = quality_density(r, ctx, docs["lenses.json"], samples, county_pop)
+        if detected_country == "us":
+            ratio = quality_density(r, ctx, docs["lenses.json"], samples, county_pop)
+        else:
+            r.note("density conservation: Kazakhstan district totals are validated by kz_scaffold and kz_world checks")
         quality_lens_nulls(r, ctx, docs["lenses.json"])
-    quality_counties(r, ctx, world_interim, county_pop, gaz.get("data") if gaz else None, ratio)
+    if detected_country == "us":
+        quality_counties(r, ctx, world_interim, county_pop, gaz.get("data") if gaz else None, ratio)
     if isinstance(docs["cities.json"], list):
         cities = [c for c in docs["cities.json"] if isinstance(c, dict)]
         quality_cities(r, ctx, cities)
@@ -1037,12 +1117,12 @@ def run(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, quiet: bool = Fal
         quality_growth(r, f"states ({len(states) - 1} + DC)" if any(s.get("abbr") == "DC" for s in states)
                        else "states", states)
     quality_rivers(r, ctx)
-    run_builder_checks(r, web_dir, builder_checks_)
+    run_builder_checks(r, web_dir, builder_checks_, detected_country)
     return r
 
 
-def main(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM) -> int:
-    r = run(web_dir, interim_dir)
+def main(web_dir: Path = WEB_DATA, interim_dir: Path = INTERIM, country_id: str | None = None) -> int:
+    r = run(web_dir, interim_dir, country_id=country_id)
     print(f"\ncheck: {r.count('PASS')} pass, {r.count('WARN')} warn, {r.count('FAIL')} fail")
     return 1 if r.failed else 0
 

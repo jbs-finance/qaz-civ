@@ -10,6 +10,7 @@
 import { esc, int, pct } from "../../format.js";
 import { compact } from "./fmt.js";
 import { CATEGORY_COLOR, figureCanvas, loadPainter } from "./figures.js";
+import { t, tf } from "../../i18n/ru.js";
 
 const ROWS = [
   { id: "workforce", title: "Workforce", sub: "by occupation", noun: ["worker", "workers"], n: null },
@@ -120,10 +121,54 @@ function specMap(city) {
   return m;
 }
 
+function regionalAge(m, data) {
+  const code = m.regionalContext?.id;
+  const state = code ? data?.states?.[code] : null;
+  return state?.context === "regional" ? state.age : null;
+}
+
+/** Kazakhstan's published age chart is regional context, never a city row. */
+function regionalCitizensHtml(m, data) {
+  const age = regionalAge(m, data);
+  if (!age?.counts || !age?.shares) {
+    return `<p class="muted cv-note">${esc(t("cityViewAgeEmpty"))}</p>`;
+  }
+  const groups = data.groups?.age || [];
+  const keys = groups.map((group) => group.key);
+  const labelKeys = {
+    child: "cityViewAgeChild", young: "cityViewAgeYoung",
+    midlife: "cityViewAgeMidlife", elder: "cityViewAgeElder",
+  };
+  const labels = new Map(groups.map((group) => [group.key, labelKeys[group.key] ? t(labelKeys[group.key]) : group.label]));
+  const n = 10;
+  const figs = largestRemainder(age.counts, keys, n);
+  const national = data.national?.age || null;
+  const cells = keys.flatMap((key) => Array.from({ length: figs?.[key] || 0 }, (_, index) =>
+    `<span class="cv-fig" tabindex="${index ? -1 : 0}" role="img" data-k="${esc(key)}" aria-label="${esc(labels.get(key) || key)}"></span>`)).join("");
+  const nationalBar = national?.shares ? `<div class="cv-cz-us" title="${esc(t("country"))}"><span>${esc(t("countryShort"))}</span><div>${keys.map((key) => {
+    const share = national.shares[key] || 0;
+    return share > 0 ? `<i style="flex:${share};background:${esc(CATEGORY_COLOR.age?.[key] || "#888")}" title="${esc(labels.get(key) || key)}: ${pct(share, 1)}"></i>` : "";
+  }).join("")}</div></div>` : "";
+  const legend = keys.map((key) => `<span class="cv-cz-k${figs?.[key] ? "" : " zero"}" data-k="${esc(key)}">
+    <i style="background:${esc(CATEGORY_COLOR.age?.[key] || "#888")}"></i>${esc(labels.get(key) || key)}
+    <small>${pct(age.shares[key], 1)} · ${int(age.counts[key])}</small>
+  </span>`).join("");
+  return `<p class="cv-context">${esc(tf("cityViewRegion", { name: m.regionalContext?.name || t("noData") }))}. ${esc(t("cityRegionalContextNote"))}</p>
+    <div class="cv-cz cv-cz-regional"><div class="cv-cz-row" data-row="age" data-regional="true" style="--n:${n}">
+      <div class="cv-cz-h"><b>${esc(t("cityViewLifecycle"))}</b><span>${esc(t("cityViewRegionalOnly"))}</span></div>
+      <div class="cv-figs" role="group" aria-label="${esc(t("cityViewPopulationStrata"))}">${cells}</div>
+      ${nationalBar}
+      <div class="cv-cz-out" data-default="${esc(t("cityRegionalContextNote"))}">${esc(t("cityRegionalContextNote"))}</div>
+      <div class="cv-cz-legend">${legend}</div>
+    </div></div>
+    <p class="cv-note">${esc(data.vintage || "")}. ${esc(t("cityViewRegionalFooter"))}</p>`;
+}
+
 /** The Citizens rows. data = citizens.json (or null / undefined while loading). */
 export function citizensHtml(m, data) {
   const c = m.city;
   if (data === undefined) return `<p class="muted cv-note">Loading the citizen mix…</p>`;
+  if (data?.country === "kz") return regionalCitizensHtml(m, data);
   if (!data || !data.cities) return `<p class="muted cv-note">The citizen mix is not available.</p>`;
   const row0 = data.cities[c.id];
   if (!row0) {
@@ -205,8 +250,9 @@ export function citizensHtml(m, data) {
 
 /** Paint the figure canvases and wire the read-outs. */
 export function mountCitizens(host, m, data) {
-  if (!host || !data?.cities?.[m.city.id]) return;
-  const row0 = data.cities[m.city.id];
+  const regional = data?.country === "kz";
+  const row0 = regional ? regionalAge(m, data) && { age: regionalAge(m, data) } : data?.cities?.[m.city.id];
+  if (!host || !row0) return;
   const nat = data.national || {};
   const dpr = Math.min(3, Math.max(1, Math.round((devicePixelRatio || 1) * 2) / 2));
   const paintAll = () => {
@@ -235,6 +281,11 @@ export function mountCitizens(host, m, data) {
   paintAll();
   // Once the citizen painter (render/art/people.js) loads, repaint the figures.
   loadPainter().then(() => { if (host.isConnected) paintAll(); });
+
+  // Kazakhstan exposes only a regional age row. The figures are a chart of
+  // that published distribution, not simulated city residents, so the US
+  // city-specific hover sentences and specialist logic do not apply.
+  if (regional) return;
 
   host.querySelectorAll(".cv-cz-row[data-row]").forEach((rowEl) => {
     const rid = rowEl.dataset.row;

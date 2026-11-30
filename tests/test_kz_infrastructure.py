@@ -1,4 +1,7 @@
 import unittest
+import json
+import tempfile
+from pathlib import Path
 
 from pipeline.build import infrastructure as common
 from pipeline.build import kz_infrastructure as infra
@@ -59,3 +62,23 @@ class KazakhstanInfrastructureTest(unittest.TestCase):
         main = {"nodes": [1, 2, 3]}
         points = [(0, 0), (5, 0), (10, 0)]
         self.assertEqual(infra._simplify_topology(main, points, {2}), points)
+
+    def test_kz_check_requires_vintage_and_exact_corridors(self):
+        anchors = lambda names: [{"name": name, "cell": i, "distance_km": 1, "component": 0}
+                                 for i, name in enumerate(names)]
+        corridors = {name: {"anchors": anchors(names), "gaps_km": [0] * (len(names) - 1),
+                            "max_gap_km": 0, "connected": True}
+                     for name, names in infra.CORRIDORS}
+        doc = {"version": 1, "country": "kz",
+               "vintage": {"roads": "OSM 2026", "rail": "OSM 2026", "ports": "Нет данных", "airports": "Нет данных"},
+               "sources": ["kz_osm_places"], "rules": infra.RULES,
+               "road_classes": infra.ROAD_CLASSES, "rail_tiers": infra.RAIL_TIERS,
+               "hubs": {}, "roads": [], "rail": [], "ports": [], "airports": [],
+               "network_validation": {"max_gap_km": 5, "corridors": corridors}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "infrastructure.json"
+            path.write_text(json.dumps(doc))
+            self.assertNotIn("FAIL", {level for level, _ in infra.check(Path(tmp))})
+            doc["vintage"]["roads"] = None
+            path.write_text(json.dumps(doc))
+            self.assertIn("FAIL", {level for level, _ in infra.check(Path(tmp))})

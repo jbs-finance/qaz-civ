@@ -572,8 +572,10 @@ export const MAX_CALLOUT_HEX_RADII = 1.5;
 /** Junior cities in one agglomeration wait for a closer zoom and keep a smaller plate. */
 export function cityBannerTier(city, cities, scale, pinned = false) {
   if (pinned) return "full";
-  const nearLarger = cities.some((other) => other !== city && other.population > city.population
-    && Math.hypot(other.x - city.x, other.y - city.y) < NEARBY_CITY_KM);
+  const nearLarger = Number.isFinite(city?.x) && Number.isFinite(city?.y)
+    && cities.some((other) => other !== city && other.population > city.population
+      && Number.isFinite(other.x) && Number.isFinite(other.y)
+      && Math.hypot(other.x - city.x, other.y - city.y) < NEARBY_CITY_KM);
   if (!nearLarger) return "full";
   if (scale < 0.96) return "hidden";
   return scale < 2.8 ? "compact" : "full";
@@ -586,8 +588,9 @@ export function bannerCalloutOffsets(Rpx) {
     [-.75 * r, .75 * r], [.75 * r, .75 * r]];
 }
 
-export function bannerLeaderDistance(Rpx, lift = 0, dot = true) {
-  return Math.max(10, Rpx * (dot ? 0.55 : 0.75)) - POINTER + lift;
+export function bannerLeaderDistance(Rpx, lift = 0, dot = true, offsetX = 0) {
+  const dy = Math.max(10, Rpx * (dot ? 0.55 : 0.75)) - POINTER + lift;
+  return Math.hypot(offsetX, dy);
 }
 
 /**
@@ -620,7 +623,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   const sel = state.selectedCity || null;
   const hov = state.hoverCell >= 0 ? w.cityByCell?.get(state.hoverCell) ?? null : null;
   const focus = state.bannerFocus || null;
-  const cities = state.cities;
+  const cities = state.cities || w.cities || [];
   // Horizontal room for plates: the screen, or state.bannerBounds {x0, x1} (css px) beside an open dock.
   const bx0 = state.bannerBounds?.x0 ?? 0, bx1 = state.bannerBounds?.x1 ?? cam.w;
   const badges = state.cityBadges || null; // Map id → {label, color}: the city-type tab on tiered banners
@@ -639,6 +642,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     if (bannerTier === "hidden") continue;
     const L = bannerTier === "compact" ? LAYOUTS.compact : baseL;
     const [ax, ay] = cityXY(city, grid);
+    if (!Number.isFinite(ax) || !Number.isFinite(ay)) continue;
     const [sx, sy] = cam.toScreen(ax, ay);
     if (sx < -200 || sy < -80 || sx > cam.w + 200 || sy > cam.h + 100) continue;
 
@@ -648,7 +652,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     const tierOk = pinned || city === hov || (focus != null ? focused : tiers < tierMax);
     let tiered = showYields && m.parts.length > 0 && tierOk;
     const badge0 = badges && showYields ? badgeFor(badges, city) : null;
-    let width, height, x, y, rect, ptr, tab, leader = false;
+    let width, height, x, y, box, ptr, tab, leader = false;
     const layout = (offsetX = 0, lift = 0) => {
       width = Math.ceil(tiered ? Math.max(m.plateW, m.tierW + 12) : m.plateW);
       height = L.h + (tiered ? L.yieldH - 2 : 0);
@@ -666,27 +670,31 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       // Full city tiles (towers, the capitol dome) stand taller than a dot: lift the plate clear of them.
       y = Math.round(sy - Math.max(10, Rpx * (cityIsDot(city, Rpx) ? 0.55 : 0.75)) - height - lift);
       tab = tiered && badge0 ? TAB_H : 0;
-      rect = { x: x - GAP_X, y: y - GAP_Y - tab, w: width + 2 * GAP_X, h: height + POINTER + 2 * GAP_Y + tab };
+      box = rect(x, y - tab, width, height + POINTER + tab, GAP_X, GAP_Y);
       leader = Math.abs(offsetX) > 1 || lift > 1;
     };
     layout();
-    if (blocked(rect) && tiered) {
+    if (blocked(box) && tiered) {
       tiered = false; // no room for the yield row: try the one-line plate
       layout();
     }
-    if (blocked(rect)) {
+    let reserved = false;
+    if (blocked(box)) {
       // Cartographic callouts: move only the plate, never the city. Prefer a short horizontal
       // displacement, then a higher row, and keep the leader aimed at the true x,y point.
-      let found = false;
       for (const [offsetX, lift] of bannerCalloutOffsets(Rpx)) {
         layout(offsetX, lift);
         const tipX = x + (ptr == null ? width / 2 : ptr), tipY = y + height + POINTER;
         if (Math.hypot(tipX - sx, tipY - sy) > Rpx * MAX_CALLOUT_HEX_RADII) continue;
-        if (!blocked(rect)) { found = true; break; }
+        if (declutter.place(box)) { reserved = true; break; }
       }
+      // Never accept the last candidate merely because it was free: it may
+      // have been rejected above for exceeding the 1.5R leader limit.
+      if (!reserved) continue;
+    } else {
+      reserved = declutter.place(box);
     }
-    if (blocked(rect)) continue;
-    declutter.place(rect);
+    if (!reserved) continue;
     const onScreen = x + width > 0 && x < cam.w && y + height > 0 && y < cam.h;
     if (!pinned && onScreen) {
       shown++;

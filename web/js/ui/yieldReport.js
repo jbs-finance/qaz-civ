@@ -3,11 +3,11 @@
 //
 // The first half is pure data (statDefs, buildReport): plain objects from nation.json, states.json, cities.json and
 // lenses.json, no DOM, so it is easy to check from the console (`window.__app.reports`). The second half renders.
-import { compact, dollars, esc, int, money, pct, tenge, unitPerPerson, unitValue } from "../format.js";
+import { compact, esc, int, pct, tenge, unitPerPerson, unitValue } from "../format.js";
 import { hasIcon } from "../icons.js";
 import { icon, glyph } from "./icon.js";
 import { DISTRICT_ICON } from "./infoPanel.js";
-import { localizedYieldName, t, tf } from "../i18n/ru.js";
+import { localizedName, localizedYieldName, t, tf } from "../i18n/ru.js";
 
 export const METRO_MIN = 250000; // metros in growth / specialisation / per-person rankings
 export const BIG_METRO_MIN = 500000; // metros in the unemployment rankings
@@ -54,6 +54,12 @@ export function fmtStat(def, v) {
 }
 
 // Every top-bar stat in display order: population, the yields from nation.json, unemployment.
+const nationalSource = (nation, key, fallback = "") => {
+  const ref = nation?.nation?.source_refs?.[key];
+  if (!Array.isArray(ref)) return fallback;
+  return [ref[0], ref[1]].filter(Boolean).join(" · ") || fallback;
+};
+
 export function statDefs(nation) {
   const n = nation?.nation || {};
   const yields = (nation?.yields || []).map((y) => {
@@ -66,19 +72,21 @@ export function statDefs(nation) {
       yield: y,
       unit: y.unit,
       description: y.description || "",
-      source: y.key === "gold" ? nation.gdp_vintage || nation.vintage || "" : nation.vintage || "",
+      source: y.key === "gold"
+        ? nation.gdp_vintage || nation.vintage || ""
+        : nationalSource(nation, "employed", nation.vintage || ""),
       value: y.key === "gold" ? n.gdp ?? n.yields?.gold ?? null : n.yields?.[y.key] ?? null,
     };
   });
   return [
     {
       key: "population", label: t("population"), name: t("population"), color: "#e8dcc0", iconId: "pop", emoji: "👥", unit: "people",
-      description: t("populationDescription"), source: nation?.vintage || "", value: n.population ?? null,
+      description: t("populationDescription"), source: nationalSource(nation, "population", nation?.vintage || ""), value: n.population ?? null,
     },
     ...yields,
     {
       key: "unemployment", label: t("unemployment"), name: t("unemploymentRate"), color: "#e8dcc0", iconId: "unemployment", emoji: "😐",
-      unit: "rate", description: t("unemploymentDescription"), source: nation?.vintage || "", value: n.unemployment ?? null,
+      unit: "rate", description: t("unemploymentDescription"), source: nationalSource(nation, "unemployment", nation?.vintage || ""), value: n.unemployment ?? null,
     },
   ];
 }
@@ -91,12 +99,16 @@ const industryIcon = (k) => (hasIcon(`i-${k}`) ? `i-${k}` : k === "government" &
 
 // Areas the leaderboards rank: states (index into states.json = world.json states) and metro areas.
 function areas(states, cities) {
+  const kz = (states || []).some((row) => /^KZ-/.test(row?.abbr || ""));
   const st = (Array.isArray(states) ? states : [])
-    .map((o, i) => (o ? { kind: "state", ref: i, name: o.name || o.abbr || "?", sub: o.abbr || "", o } : null))
+    .map((o, i) => (o ? { kind: "state", ref: i, name: localizedName(o, o.name || o.abbr || "?"), sub: o.abbr || "", o } : null))
     .filter(Boolean);
   const metros = (Array.isArray(cities) ? cities : [])
-    .filter((c) => c && c.metro !== false)
-    .map((c) => ({ kind: "city", ref: c.id, name: c.name, sub: (c.states || []).join("–"), o: c }));
+    .filter((c) => c && (kz || c.metro !== false))
+    .map((c) => ({
+      kind: "city", ref: c.id, name: localizedName(c, c.name),
+      sub: [(c.states || []).join(", "), kz ? c.population_year ?? c.year ?? c.source?.as_of : null].filter(Boolean).join(" · "), o: c,
+    }));
   return { st, metros };
 }
 
@@ -116,12 +128,13 @@ function rank(list, valueOf, { asc = false, min = 0, fmt = count3, exact = int, 
 // includes people outside them (Alaska and Hawaii are not on the map), say so rather than imply all 50 are ranked.
 function stateScope(n, st) {
   const abbrs = new Set(st.map((r) => r.o.abbr).filter(Boolean));
+  const kz = [...abbrs].some((abbr) => /^KZ-/.test(abbr));
   const hasDC = abbrs.has("DC");
   const sum = st.reduce((a, r) => a + (fin(r.o.population) ? r.o.population : 0), 0);
   const gap = fin(n.population) && n.population > 0 ? (n.population - sum) / n.population : 0;
   const label = t(hasDC ? "reportStatesAndCapital" : "reportStates");
   if (!st.length || gap < 0.001) return { label, note: "" };
-  const missing = ["AK", "HI"].filter((abbr) => !abbrs.has(abbr));
+  const missing = kz ? [] : ["AK", "HI"].filter((abbr) => !abbrs.has(abbr));
   const outside = missing.length ? missing.join(t("reportAnd")) : tf("reportScopeResidents", { value: compact(n.population - sum) });
   const what = tf("reportScopeMap", {
     count: st.length - (hasDC ? 1 : 0), capital: hasDC ? t("reportCapitalSuffix") : "",
@@ -199,7 +212,9 @@ function reportPopulation(rep, n, st, metros) {
   if (groups.length) rep.breakdown = { title: yrs ? tf("populationChangeYears", { from: yrs[0], to: yrs[1] }) : t("populationChange"), note: rep.scope.note, groups };
 
   rep.boards.modes = [
-    { id: "abs", label: t("largest"), states: rank(st, (o) => o.population), metros: rank(metros, (o) => o.population) },
+    { id: "abs", label: t("largest"), states: rank(st, (o) => o.population), metros: rank(metros, (o) => o.population, { subOf: (o) => [
+      (o.states || []).join(", "), o.population_year ?? o.year ?? o.source?.as_of,
+    ].filter(Boolean).join(" · ") }) },
     {
       id: "rel", label: t("fastestGrowing"), hint: tf("populationChangeHint", { since, value: compact(METRO_MIN) }),
       states: rank(st, g, { fmt: signedPct, exact: (v) => signedPct(v, 2) }), metros: rank(metros, g, { fmt: signedPct, exact: (v) => signedPct(v, 2), min: METRO_MIN }),
@@ -273,10 +288,12 @@ function reportJobs(rep, def, nation, n, st, metros) {
   if (per1k != null) rep.context.push(tf("perThousandResidents", { value: Math.round(per1k * 1000) }));
 
   const inds = Array.isArray(def.yield?.industries) ? def.yield.industries : [];
+  const gdpUnit = nation.yields?.find((row) => row.key === "gold")?.unit || "usd";
+  const gdpText = (value) => unitValue(gdpUnit, value);
   const gdpOf = inds.map((k) => n.gdp_by_industry?.[k]);
   if (inds.length && gdpOf.every(fin) && fin(n.gdp)) {
     const sum = gdpOf.reduce((a, b) => a + b, 0);
-    rep.context.push(`${t("regionalProductShort")}: ${money(sum)} (${pct(sum / n.gdp)}${n.gdp_year ? `, ${n.gdp_year}` : ""})`);
+    rep.context.push(`${t("regionalProductShort")}: ${gdpText(sum)} (${pct(sum / n.gdp)}${n.gdp_year ? `, ${n.gdp_year}` : ""})`);
   }
   // Worker counts are ACS (where people live); the GDP figures are BEA (where the work is done): credit both.
   if (inds.some((k) => fin(n.gdp_by_industry?.[k])) && nation.gdp_vintage && nation.gdp_vintage !== rep.source) {
@@ -289,7 +306,7 @@ function reportJobs(rep, def, nation, n, st, metros) {
       const { label, full } = industryLabel(nation, k);
       const s = ratio(v, n.employed);
       const g = n.gdp_by_industry?.[k];
-      const sub = [s != null ? tf("jobsShare", { share: pct(s) }) : "", fin(g) ? `${t("regionalProductShort")} ${money(g)}` : ""].filter(Boolean).join(" · ");
+      const sub = [s != null ? tf("jobsShare", { share: pct(s) }) : "", fin(g) ? `${t("regionalProductShort")} ${gdpText(g)}` : ""].filter(Boolean).join(" · ");
       return { label, full, iconId: industryIcon(k), emoji: DISTRICT_ICON[k] || "•", value: v, text: compact(v), sub };
     })
     .filter(Boolean)

@@ -7,6 +7,13 @@ from ..core.source import Source, SourceInfo
 
 DATASET_URL = "https://data.egov.kz/datasets/view?index=kazakstan_respublikasy_aumagyn5"
 PASSPORT = "passport.html"
+COUNTRY = "kz"
+SCOPE = "district"
+VINTAGE = "Паспорт набора обновлён 2025-12-30"
+UNAVAILABLE_REASON = (
+    "Прямой машиночитаемый файл и лицензия не опубликованы. "
+    "API data.egov.kz требует ключ и без него возвращает 403."
+)
 
 
 class KazakhstanEmergency(Source):
@@ -30,9 +37,11 @@ class KazakhstanEmergency(Source):
         if "kazakstan_respublikasy_aumagyn5" not in page:
             raise ValueError("data.egov.kz hazard passport returned unexpected content")
         return {
-            "vintage": "Паспорт набора обновлён 2025-12-30",
+            "vintage": VINTAGE,
             "_files": [PASSPORT],
+            "country": COUNTRY,
             "available": False,
-            "reason": "Прямой машиночитаемый файл и лицензия не опубликованы. API data.egov.kz требует ключ и без него возвращает 403.",
+            "scope": SCOPE,
+            "reason": UNAVAILABLE_REASON,
             "dataset_url": DATASET_URL,
         }

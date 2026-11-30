@@ -59,8 +59,15 @@ export function metroSpill(w) {
   if (out) return out;
   out = new Map();
   const { grid } = w, dev = w.pct?.developed;
-  for (const [cell, city] of w.cityByCell) {
+  // cityByCell intentionally exposes only the largest city in a shared cell.
+  // Iterate the complete list so a metro is not lost merely because another
+  // settlement shares its ownership hex.
+  const cities = (w.cities || [...w.cityByCell.values()]).slice()
+    .sort((a, b) => (b.population ?? 0) - (a.population ?? 0) || String(a.id).localeCompare(String(b.id)));
+  for (const city of cities) {
     if (!(city.population >= SPILL_MIN_POP)) continue;
+    const cell = city.cell;
+    if (!Number.isInteger(cell) || cell < 0 || cell >= grid.size) continue;
     const cand = [];
     for (let d = 0; d < 6; d++) {
       const j = grid.neighbour(cell, d);
