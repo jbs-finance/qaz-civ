@@ -1,5 +1,5 @@
 // Shared building blocks for the city and state panels (both render into #city-panel).
-import { compact, dollars, esc, int, money, pct, yieldValue } from "../format.js";
+import { compact, dollars, esc, int, pct, unitPerPerson, unitValue, yieldValue } from "../format.js";
 import { icon, glyph } from "./icon.js";
 import { t, tf, localizedYieldName } from "../i18n/ru.js";
 
@@ -86,11 +86,13 @@ export function industries(o, nation, limit = 0) {
     .join("");
 }
 
-export const gdpRow = (o) =>
-  o.gdp != null
-    ? `<div class="stat-row"><span class="sl">${icon("y-gold", "💰", { size: 14 })}${t("regionalProductShort")}${o.gdp_year ? ` (${o.gdp_year})` : ""}</span><span><b>${money(o.gdp)}</b>${
-        o.population ? `<span class="cmp">${money(o.gdp / o.population)} ${t("perPerson")}</span>` : ""}</span></div>`
+export const gdpRow = (o, nation) => {
+  const unit = nation?.yields?.find((y) => y.key === "gold")?.unit || "usd";
+  return o.gdp != null
+    ? `<div class="stat-row"><span class="sl">${icon("y-gold", "💰", { size: 14 })}${t("regionalProductShort")}${o.gdp_year ? ` (${o.gdp_year})` : ""}</span><span><b>${unitValue(unit, o.gdp)}</b>${
+        o.population ? `<span class="cmp">${unitPerPerson(unit, o.gdp, o.population)} ${t("perPerson")}</span>` : ""}</span></div>`
     : "";
+};
 
 // " · ▲ 3.4% since 2021" from growth / growth_years (cities and states), compared with the U.S. in the tooltip.
 // Empty when growth is missing (null means "not measured", never zero).
@@ -107,7 +109,8 @@ export function growthSpan(o, n = null) {
 }
 
 export const popLine = (o, extra = "") =>
-  `<div class="cp-pop">${icon("pop", "👥", { size: 16 })} <b>${o.population == null ? t("noDataLower") : int(o.population)}</b> ${t("population").toLowerCase()} · ${o.employed == null ? t("noDataLower") : int(o.employed)} ${t("employed").toLowerCase()}${extra}</div>`;
+  `<div class="cp-pop">${icon("pop", "👥", { size: 16 })} <b>${o.population == null ? t("noDataLower") : int(o.population)}</b> ${t("population").toLowerCase()}${
+    o.population_year ? ` (${esc(o.population_year)})` : ""} · ${o.employed == null ? t("noDataLower") : int(o.employed)} ${t("employed").toLowerCase()}${extra}</div>`;
 
 /**
  * Fill and show the panel.

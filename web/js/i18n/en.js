@@ -287,6 +287,11 @@ export const EN = Object.freeze({
   shareAtlasSubtitle: "A strategy map of the real economy",
   shareCredit: "Data: open sources listed in the Almanac",
   shareTerrain: "Land cover, relief, rivers and resources",
+  // P0 fidelity: city values and regional context.
+  cityRegionalContext: "Regional context",
+  cityRegionalContextNote: "The indicators below describe the whole region, not the city.",
+  cityPopulationSourceLink: "population source link",
+  cityPopulationSourceMissing: "population source link unavailable",
 });
 
 export const HELP_EN = Object.freeze({

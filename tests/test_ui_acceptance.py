@@ -53,6 +53,19 @@ class UiAcceptanceTests(unittest.TestCase):
             cwd=ROOT, check=True, capture_output=True, text=True,
         )
 
+    def test_unicode_search_and_tenge_formatters(self):
+        script = r"""
+          import { normalizeSearch } from './web/js/app/search.js';
+          import { millionKzt, unitPerPerson, yieldValue } from './web/js/format.js';
+          const cases = [['Алматы', 'алматы'], ['АҚМӨЛА', 'ақмөла'], ['Семёновка', 'семеновка'], ['Жетісу', 'жетісу']];
+          for (const [input, expected] of cases) if (normalizeSearch(input) !== expected) throw new Error(`${input}: ${normalizeSearch(input)}`);
+          if (millionKzt(2626326.7).includes('$')) throw new Error('million_kzt rendered as dollars');
+          if (!millionKzt(2626326.7).includes('трлн ₸')) throw new Error('million_kzt scale missing');
+          if (!unitPerPerson('million_kzt', 2, 4).includes('₸')) throw new Error('per-person tenge missing');
+          if (yieldValue({unit: 'million_kzt'}, 2).includes('$')) throw new Error('yield rendered as dollars');
+        """
+        subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
+
     def test_known_upstream_shell_strings_are_not_hardcoded(self):
         known = (
             "Search cities & states",
