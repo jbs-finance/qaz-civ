@@ -1,7 +1,7 @@
 import { css } from "../color.js";
 import { esc, popShort } from "../format.js";
 import { isCapital } from "../world.js";
-import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, showPanel } from "./infoPanel.js";
+import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, ranksHtml, sourcesHtml, showPanel } from "./infoPanel.js";
 import { t, tf, localizedName } from "../i18n/ru.js";
 
 /**
@@ -40,11 +40,15 @@ export function openStatePanel(idx, ctx) {
     sub: `${esc(abbr)}${geo.fips ? ` · ${t("kato")} ${esc(geo.fips)}` : ""}`,
     headExtra: hasEcon ? popLine(st, growthSpan(st, n)) : "",
     sections: [
-      st.yields && { title: t("stateYields"), html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>` },
-      hasEcon && { title: t("stateLiving"), html: amenities(st, n) + gdpRow(st, nation) },
+      st.yields && { title: t("panelEconomy"), html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>${gdpRow(st, nation)}` },
+      hasEcon && { title: t("panelHousing"), html: `${amenities(st, n)}${st.housing_level ? `<p class="muted">${t("housingMajorCityLevel")}</p>` : ""}` },
       st.support_coverage != null && { title: t("stateSupport"), html: `<p>${tf("stateSupportValue", { value: st.support_coverage })}</p>` },
-      st.jobs && { title: t("stateIndustries"), html: industries(st, nation, 8) },
+      st.jobs && { title: t("panelIndustries"), html: industries(st, nation, 8) },
+      { title: t("panelRanking"), html: ranksHtml(st, nation, count) },
       { title: t("stateCities"), html: cityRows },
+      { title: t("panelSources"), html: sourcesHtml(st, st.gdp != null ? [{
+        label: t("regionalProductShort"), source: nation.gdp_vintage || null, period: st.gdp_year || null,
+      }] : []) },
       !hasEcon && { title: t("stateData"), html: `<p class="muted">${t("stateMissing")}</p>` },
     ],
     foot: `${t("stateSource")}: ${esc(nation.vintage)}. ${tf("stateRanks", { count })}`,

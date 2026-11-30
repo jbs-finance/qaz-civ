@@ -445,6 +445,7 @@ export const EN = Object.freeze({
   panelCityValues: "City indicators",
   panelRegionalValues: "Regional indicators",
   panelUnavailable: "No comparable published data is available for this section.",
+  housingMajorCityLevel: "Level: major city in the region. This is not the housing price for the whole region or a land price.",
   pediaLensesTab: "Lenses",
   pediaResourcesTab: "Resources and layers",
   pediaDataFilesTab: "Data files",

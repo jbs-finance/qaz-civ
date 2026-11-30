@@ -1,7 +1,7 @@
 import { css } from "../color.js";
 import { esc, safeHttpUrl } from "../format.js";
 import { isCapital } from "../world.js";
-import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, showPanel, hidePanel } from "./infoPanel.js";
+import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, ranksHtml, sourcesHtml, showPanel, hidePanel } from "./infoPanel.js";
 import { t, localizedName } from "../i18n/ru.js";
 
 /**
@@ -28,6 +28,19 @@ export function openCityPanel(city, ctx) {
   const source = sourceUrl
     ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">${t("cityPopulationSourceLink")}</a>`
     : t("cityPopulationSourceMissing");
+  const citySources = sourcesHtml(city, [{
+    label: t("population"),
+    source: city.source?.id || null,
+    period: city.population_year ?? city.year ?? city.source?.as_of ?? null,
+  }]);
+  const cityEconomy = `<div class="yield-grid">${yieldGrid(nation, city.yields)}</div>${gdpRow(city, nation)}`;
+  const regionalHousingNote = region?.housing_level ? `<p class="muted">${t("housingMajorCityLevel")}</p>` : "";
+  const regionalSources = region ? sourcesHtml(region, region.gdp != null ? [{
+    label: t("regionalProductShort"), source: nation.gdp_vintage || null, period: region.gdp_year || null,
+  }] : []) : "";
+  const regionalEconomy = region
+    ? `<p class="muted">${t("cityRegionalContextNote")}</p>${amenities(region, n)}${regionalHousingNote}${gdpRow(region, nation)}${industries(region, nation, 8)}<h4>${t("panelSources")}</h4>${regionalSources}`
+    : `<p class="muted">${t("panelUnavailable")}</p>`;
 
   showPanel({
     kind: "city",
@@ -37,9 +50,12 @@ export function openCityPanel(city, ctx) {
     sub: `${esc(city.full || "")}${states ? `<div class="chips">${states}</div>` : ""}`,
     headExtra: popLine(city, growth),
     sections: [
-      { title: t("cityYields"), html: `<div class="yield-grid">${yieldGrid(nation, city.yields)}</div>` },
-      region && { title: t("cityRegionalContext"), html: `<p class="muted">${t("cityRegionalContextNote")}</p>${amenities(region, n)}${gdpRow(region, nation)}` },
-      { title: t("cityIndustries"), html: industries(city, nation) },
+      { title: t("panelEconomy"), html: cityEconomy },
+      { title: t("panelHousing"), html: amenities(city, n) },
+      { title: t("panelIndustries"), html: industries(city, nation) },
+      { title: t("panelRanking"), html: ranksHtml(city, nation, ctx.cities?.length || 0) },
+      { title: t("panelRegionalValues"), html: regionalEconomy },
+      { title: t("panelSources"), html: citySources },
     ],
     foot: `${t("stateSource")}: ${source}.`,
     onClose: ctx.onClose,

@@ -505,6 +505,7 @@ export const RU = Object.freeze({
   panelCityValues: "Показатели города",
   panelRegionalValues: "Показатели региона",
   panelUnavailable: "Для этого раздела нет сопоставимых опубликованных данных.",
+  housingMajorCityLevel: "Уровень: крупный город региона. Значение не является ценой жилья всего региона или ценой земли.",
   pediaLensesTab: "Линзы",
   pediaResourcesTab: "Ресурсы и слои",
   pediaDataFilesTab: "Файлы данных",
