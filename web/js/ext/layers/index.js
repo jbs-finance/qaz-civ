@@ -101,7 +101,8 @@ export function install(app) {
     if (ready) refreshToggles();
     app.requestDraw();
   };
-  const names = ["infrastructure", "wonders", "power_grid", "military", "disasters", "capabilities"]  // trade: toggle is disabled, no KZ data;
+  const names = ["infrastructure", "wonders", "power_grid", "military", "disasters", "capabilities"];
+  if (app.data.capabilities?.capabilities?.trade?.available !== false) names.push("trade");
   const loads = [];
   for (const name of names) {
     if (app.data[name] !== undefined) apply(name, app.data[name]);
