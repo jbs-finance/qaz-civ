@@ -68,9 +68,16 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
   },
   "states":   [{"fips": "10", "abbr": "KZ-10", "name": "Абайская область"}],
   "counties": [{"geoid": "osm-123456", "name": "Название района"}],
-  "rivers":   [{"name": "Mississippi", "rank": 1, "pts": [x0, y0, x1, y1, ...]}]   // clipped to the map; no lake centerlines
+  "rivers":   [{"name": "Mississippi", "rank": 1, "pts": [x0, y0, x1, y1, ...]}],  // clipped to the map; no lake centerlines
+  "lakes":    [{"name": "Балхаш", "source_name": "Lake Balkhash",
+                 "rings": [[x0, y0, x1, y1, ...]], "hexes": 11,
+                 "water_share": 0.35, "sample_points": 1617}] // optional; projected Natural Earth rings, about 0.5 km simplification
 }
 ```
+
+Kazakhstan lake vectors are the visible shoreline and are drawn over terrain at every zoom. A hex is classified as
+lake water only when at least 35% of its 1 km lattice samples are inside the polygon. Narrower polygons still render
+from `lakes[].rings`. City icons and labels remain at their true `x`, `y`, regardless of the containing hex class.
 
 Cover ids (fixed): 0 none · 1 forest_deciduous · 2 forest_evergreen · 3 forest_mixed · 4 scrub (scrub & desert) ·
 5 grassland · 6 pasture · 7 cropland · 8 wetland · 9 urban · 10 barren · 11 ice.

@@ -40,6 +40,51 @@ export const WATER_OCEAN = 1, WATER_COAST = 2, WATER_LAKE = 3;
 export const LAKE_RGB = [21, 150, 154];
 const LAKE_CSS = `rgb(${LAKE_RGB.join(",")})`;
 
+let vectorLakeCache = null;
+
+/** Exact Natural Earth lake polygons, painted above the hex terrain at every zoom. The raster lake cells remain
+ *  useful for gameplay and hit logic, while this pass preserves long narrow outlines that a 25 km grid cannot. */
+export function drawLakeVectors(ctx, vp, w, opts = {}) {
+  const rows = w.raw?.lakes;
+  if (!Array.isArray(rows) || !rows.length || typeof Path2D === "undefined") return;
+  if (!vectorLakeCache || vectorLakeCache.rows !== rows) {
+    const lakes = [];
+    for (const lake of rows) {
+      const path = new Path2D();
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const ring of lake.rings || []) {
+        if (!Array.isArray(ring) || ring.length < 8) continue;
+        path.moveTo(ring[0], ring[1]);
+        x0 = Math.min(x0, ring[0]); y0 = Math.min(y0, ring[1]);
+        x1 = Math.max(x1, ring[0]); y1 = Math.max(y1, ring[1]);
+        for (let i = 2; i + 1 < ring.length; i += 2) {
+          path.lineTo(ring[i], ring[i + 1]);
+          x0 = Math.min(x0, ring[i]); y0 = Math.min(y0, ring[i + 1]);
+          x1 = Math.max(x1, ring[i]); y1 = Math.max(y1, ring[i + 1]);
+        }
+        path.closePath();
+      }
+      if (Number.isFinite(x0)) lakes.push({ path, bbox: [x0, y0, x1, y1] });
+    }
+    vectorLakeCache = { rows, lakes };
+  }
+  const visible = vectorLakeCache.lakes.filter(({ bbox: b }) =>
+    b[2] >= vp.x0 && b[0] <= vp.x1 && b[3] >= vp.y0 && b[1] <= vp.y1);
+  if (!visible.length) return;
+  const s = opts.s ?? vp.s;
+  ctx.save();
+  ctx.fillStyle = LAKE_CSS;
+  ctx.strokeStyle = opts.lens ? "rgba(218,244,239,.62)" : "rgba(226,248,237,.74)";
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.lineWidth = Math.max(0.7, 1.4 / s);
+  for (const { path } of visible) {
+    ctx.fill(path, "evenodd");
+    ctx.stroke(path);
+  }
+  ctx.restore();
+}
+
 let pendingShore = null; // {w, cells, opts}: queued by drawWater, drawn by the next drawRivers (or drawShore)
 
 const worldT = (ctx, vp) =>

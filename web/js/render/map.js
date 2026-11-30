@@ -15,7 +15,7 @@ import { cityXY, LABEL_SPACING, stateIndex, stateOutline } from "../world.js";
 import { drawIcon, hasIcon } from "../icons.js";
 import { drawTerrainGlyphs, GLYPHS_MIN_RPX } from "./art/terrain.js";
 import { drawCityTile, cityTileVisible, cityIsDot, metroSpill } from "./art/city.js";
-import { drawWater, drawRivers, strokeSegs } from "./art/water.js";
+import { drawWater, drawLakeVectors, drawRivers, strokeSegs } from "./art/water.js";
 import { lodFor } from "./art/lod.js";
 
 export const OCEAN_BG = OCEAN_DEEP_CSS;
@@ -197,6 +197,7 @@ export function drawStatic(ctx, vp, w, opts) {
   ctx.beginPath();
   ctx.rect(0, 0, W, H);
   ctx.clip();
+  drawLakeVectors(ctx, vp, w, { s, Rpx, lod, lens: !!opts.lens });
   drawRivers(ctx, w, { s, Rpx, lod, lens: !!opts.lens });
   drawBorders(ctx, w, s, Rpx, !!opts.lens);
   ctx.restore();

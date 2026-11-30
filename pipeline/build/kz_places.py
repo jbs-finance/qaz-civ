@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..core.geo import MapProjection
+from ..core.geo import MapProjection, Shape, ShapeIndex
 from ..core.hexgrid import HexGrid
 from ..core.store import load_interim, load_interim_payload, write_web
 
 
-REQUIRES = ["_kz_world", "kz_osm_places"]
+REQUIRES = ["_kz_world", "kz_osm_places", "kz_boundaries"]
 PRODUCES = ["places.json"]
 
 
@@ -20,11 +20,15 @@ def build():
     payload = load_interim_payload("kz_osm_places")
     proj = MapProjection(**world["projection"])
     grid = HexGrid(**world["grid"])
+    regions = load_interim("kz_boundaries")["states"]
+    kz_index = ShapeIndex([Shape([[proj(lon, lat) for lon, lat in r] for r in s["rings"]]) for s in regions])
     places = []
     for row in source["places"]:
         x, y = proj(row["lon"], row["lat"])
         cell = grid.cell_at(x, y)
-        if cell < 0:
+        # The Geofabrik extract includes border strips of China, Russia and others: keep points inside
+        # Kazakhstan's own region polygons (a 25 km border hex alone would still admit the neighbour's side).
+        if cell < 0 or kz_index.locate(x, y) < 0:
             continue
         places.append({
             "id": row["id"], "type": row["type"],

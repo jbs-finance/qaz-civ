@@ -55,8 +55,36 @@ class KazakhstanProjectionTest(unittest.TestCase):
         root = Path(__file__).parents[1]
         world = json.loads((root / "web/data/world.json").read_text())
         lakes = {lake["source_name"]: lake["hexes"] for lake in world["tables"]["lakes"]}
-        self.assertGreater(lakes["Lake Balkhash"], 9)
-        self.assertGreater(lakes["South Aral Sea"] + lakes["North Aral Sea"], 3)
+        self.assertGreater(lakes["Lake Balkhash"], 10)  # old seven-point majority produced 10
+        self.assertGreater(lakes["South Aral Sea"] + lakes["North Aral Sea"], 2)
+
+    def test_balkhash_vector_extent_and_shore_cities(self):
+        root = Path(__file__).parents[1]
+        world = json.loads((root / "web/data/world.json").read_text())
+        lake = next(row for row in world["lakes"] if row["source_name"] == "Lake Balkhash")
+        self.assertEqual(lake["water_share"], 0.35)
+        self.assertGreaterEqual(lake["sample_points"], 19)
+        # Horizontal travel of one shoreline, divided between its eastbound and westbound halves. This preserves
+        # the roughly 600 km long form even though the rotated Albers x bounding box itself is only about 432 km.
+        x_travel = max(sum(abs(ring[i + 2] - ring[i]) for i in range(0, len(ring) - 2, 2)) / 2
+                       for ring in lake["rings"])
+        self.assertGreaterEqual(x_travel, 550)
+
+        def segment_distance(point, a, b):
+            x, y = point; x0, y0 = a; x1, y1 = b
+            dx, dy = x1 - x0, y1 - y0
+            t = max(0.0, min(1.0, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy))) if dx or dy else 0.0
+            return math.hypot(x - (x0 + t * dx), y - (y0 + t * dy))
+
+        segments = []
+        for flat in lake["rings"]:
+            points = list(zip(flat[::2], flat[1::2]))
+            segments.extend(zip(points, points[1:]))
+        cities = {city["name"]: city for city in json.loads((root / "web/data/cities.json").read_text())}
+        for name in ("Балхаш", "Приозёрск"):
+            city = cities[name]
+            self.assertEqual(world["water"][city["cell"]], 0, name)
+            self.assertLess(min(segment_distance((city["x"], city["y"]), a, b) for a, b in segments), 5, name)
 
     def test_python_browser_projection_cell_and_city_icon_calibration(self):
         root = Path(__file__).parents[1]

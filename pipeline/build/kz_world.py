@@ -22,7 +22,7 @@ WATER_TABLE = [
     {"id": LAND, "name": "Суша", "rule": "Большинство из семи точек гекса находится в границах региона или соседней страны."},
     {"id": OCEAN, "name": "Море", "color": "#1b4266", "rule": "Каспийское море глубже 200 м и не у берега."},
     {"id": COAST, "name": "Побережье", "color": "#2d6d97", "rule": "Каспийское море рядом с сушей или глубиной до 200 м."},
-    {"id": LAKE, "name": "Озеро", "color": "#3a80b0", "rule": "Большинство точек находится в контуре озера Natural Earth."},
+    {"id": LAKE, "name": "Озеро", "color": "#3a80b0", "rule": "Не менее 35% точек площади гекса находится в контуре озера Natural Earth."},
 ]
 RELIEF_TABLE = [
     {"id": FLAT, "name": "Равнина", "rule": "Стандартное отклонение высоты менее 85 м."},
@@ -50,6 +50,8 @@ CLASS_TO_COVER = {10: 3, 20: 4, 30: 5, 100: 5, 40: 7, 90: 8, 95: 8, 50: 9, 60: 1
 PCT_CLASSES = {"forest": (10,), "crop": (40,), "pasture": (), "grass": (30, 100), "shrub": (20,),
                "wetland": (90, 95), "developed": (50,)}
 BARE_VISIBILITY_PCT = 20
+LAKE_WATER_SHARE = 0.35
+LAKE_SIMPLIFY_KM = 0.5
 
 
 def majority(values, centre=None):
@@ -78,6 +80,43 @@ def clip_segment(p, q, w, h):
     return (x0 + a * dx, y0 + a * dy), (x0 + b * dx, y0 + b * dy)
 
 
+def _simplify_open(points, tolerance):
+    """Douglas Peucker for an open projected line."""
+    if len(points) <= 2:
+        return points[:]
+    keep = [False] * len(points)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(points) - 1)]
+    while stack:
+        a, b = stack.pop()
+        x0, y0 = points[a]; x1, y1 = points[b]
+        dx, dy = x1 - x0, y1 - y0
+        norm = math.hypot(dx, dy)
+        best, at = -1.0, -1
+        for i in range(a + 1, b):
+            x, y = points[i]
+            distance = (abs(dy * (x - x0) - dx * (y - y0)) / norm
+                        if norm else math.hypot(x - x0, y - y0))
+            if distance > best:
+                best, at = distance, i
+        if at >= 0 and best > tolerance:
+            keep[at] = True
+            stack.extend(((a, at), (at, b)))
+    return [point for point, retain in zip(points, keep) if retain]
+
+
+def simplify_ring(points, tolerance=LAKE_SIMPLIFY_KM):
+    """Simplify a closed projected ring without collapsing it through its shared endpoint."""
+    points = points[:-1] if len(points) > 1 and points[0] == points[-1] else points[:]
+    if len(points) < 4:
+        return points + points[:1]
+    split = max(range(1, len(points)), key=lambda i: math.dist(points[0], points[i]))
+    first = _simplify_open(points[:split + 1], tolerance)
+    second = _simplify_open(points[split:] + [points[0]], tolerance)
+    ring = first + second[1:]
+    return ring if ring[-1] == ring[0] else ring + [ring[0]]
+
+
 def build():
     country = get("kz"); bounds = load_interim("kz_boundaries"); ne = load_interim("kz_natural_earth")
     etopo = load_interim("kz_etopo"); wc = load_interim("kz_worldcover")
@@ -94,7 +133,6 @@ def build():
     county_idx = ShapeIndex([shape(c["rings"]) for c in counties], cell_km=60)
     foreign_idx = ShapeIndex([shape(c["rings"]) for c in ne["countries"]], cell_km=200)
     lake_shapes = [(l, shape(l["rings"])) for l in ne["lakes"]]
-    lake_idx = ShapeIndex([s for _, s in lake_shapes])
 
     offsets = [(0.0, 0.0)] + [(0.6 * grid.radius * math.cos(math.radians(60 * k - 30)),
                                 0.6 * grid.radius * math.sin(math.radians(60 * k - 30))) for k in range(6)]
@@ -104,15 +142,13 @@ def build():
         cx, cy = grid.center(*grid.col_row(i)); kinds = []
         for dx, dy in offsets:
             x, y = cx + dx, cy + dy
-            if lake_idx.locate(x, y) >= 0: kinds.append("lake")
-            elif (s := state_idx.locate(x, y)) >= 0: kinds.append(s)
+            if (s := state_idx.locate(x, y)) >= 0: kinds.append(s)
             elif foreign_idx.locate(x, y) >= 0: kinds.append(FOREIGN)
             else: kinds.append("sea")
         land = [v for v in kinds if isinstance(v, int)]
         if len(land) >= 4:
             kz = [v for v in land if v >= 0]; owner[i] = majority(kz, kinds[0]) if len(kz) >= len(land) / 2 else FOREIGN
             water[i] = LAND
-        elif kinds.count("lake") > kinds.count("sea"): water[i] = LAKE
         if owner[i] >= 0:
             smp = [county_idx.locate(cx + dx, cy + dy) for dx, dy in offsets]; county_samples[i] = smp
             valid = [v for v in smp if v >= 0]; county[i] = majority(valid, smp[0]) if valid else -1
@@ -131,22 +167,22 @@ def build():
         county_samples[cell] = smp; valid = [v for v in smp if v >= 0]; county[cell] = majority(valid, smp[0]) if valid else -1
         claimed.add(s)
 
-    # Rasterise the detailed 1:10m lake contours by the hex centre. This preserves Balkhash's long, narrow shape
-    # instead of reducing it to a point marker. Kapchagay is narrower than the spacing between 25 km hex centres,
-    # so its two cells are selected from real polygon overlap (at least 20% of 2 km sample points), not a fake oval.
-    lake_lattice = [(x, y) for y in range(-24, 25, 2) for x in range(-24, 25, 2)
+    # The vector is authoritative for the visible shoreline. The raster classification is deliberately stricter:
+    # a cell becomes lake only when at least 35% of its sampled area is inside the real 1:10m polygon. Narrow water
+    # bodies such as Kapchagay can therefore have no water hex while remaining fully visible as vectors.
+    lake_lattice = [(x, y) for y in range(-25, 26) for x in range(-25, 26)
                     if abs(x) <= math.sqrt(3) * grid.radius / 2
                     and abs(y) + abs(x) / math.sqrt(3) <= grid.radius]
     lake_cells = {}
     for meta, lake_shape in lake_shapes:
         selected = []
+        x0, y0, x1, y1 = lake_shape.bbox
         for i in range(grid.size):
             cx, cy = grid.center(*grid.col_row(i))
-            centre = lake_shape.contains(cx, cy)
-            overlap = 0
-            if meta["name"] == "Kapchagay Reservoir":
-                overlap = sum(lake_shape.contains(cx + dx, cy + dy) for dx, dy in lake_lattice)
-            if centre or overlap >= math.ceil(0.20 * len(lake_lattice)):
+            if cx + grid.radius < x0 or cx - grid.radius > x1 or cy + grid.radius < y0 or cy - grid.radius > y1:
+                continue
+            overlap = sum(lake_shape.contains(cx + dx, cy + dy) for dx, dy in lake_lattice)
+            if overlap >= math.ceil(LAKE_WATER_SHARE * len(lake_lattice)):
                 owner[i], county[i], county_samples[i], water[i] = WATER, -1, [], LAKE
                 selected.append(i)
         lake_cells[meta["name"]] = selected
@@ -213,6 +249,17 @@ def build():
                 flat.extend(seg[1])
         if len(flat) >= 4: rivers.append({"name": river_names[rv["name"]], "rank": int(rv.get("rank", 10)), "pts": [round(v, 1) for v in flat]})
 
+    lakes = []
+    for meta, lake_shape in lake_shapes:
+        rings = []
+        for raw_ring in meta["rings"]:
+            ring = simplify_ring([proj(lon, lat) for lon, lat in raw_ring])
+            if len(ring) >= 4:
+                rings.append([round(value, 1) for point in ring for value in point])
+        lakes.append({"name": meta.get("name_ru") or meta["name"], "source_name": meta["name"],
+                      "rings": rings, "hexes": len(lake_cells[meta["name"]]),
+                      "water_share": LAKE_WATER_SHARE, "sample_points": len(lake_lattice)})
+
     tables = {"water": WATER_TABLE, "relief": RELIEF_TABLE, "cover": COVER,
               "lakes": [{"name": meta.get("name_ru") or meta["name"], "source_name": meta["name"],
                          "hexes": len(lake_cells[meta["name"]])} for meta, _ in lake_shapes],
@@ -226,7 +273,7 @@ def build():
            "width": round(width, 1), "height": round(height, 1),
            "margin": country.margin_km, "owner": owner, "county": county, "elev": elev, "elev_max": elev_max,
            "water": water, "relief": relief, "cover": cover, "pct": pct, "tables": tables,
-           "states": public_states, "counties": public_counties, "rivers": rivers}
+           "states": public_states, "counties": public_counties, "rivers": rivers, "lakes": lakes}
     write_web("world.json", out)
     interim = {"grid": grid.to_dict(), "projection": proj.to_dict(), "owner": owner, "county": county,
                "county_samples": county_samples, "states": [s["fips"] for s in states],
@@ -251,8 +298,14 @@ def check(web_dir):
     lake_counts = {lake.get("source_name"): lake.get("hexes", 0) for lake in w.get("tables", {}).get("lakes", [])}
     balkhash = lake_counts.get("Lake Balkhash", 0)
     aral = lake_counts.get("South Aral Sea", 0) + lake_counts.get("North Aral Sea", 0)
-    rows.append(("PASS" if balkhash > 9 and aral > 3 else "FAIL",
+    vector_lakes = {lake.get("source_name"): lake for lake in w.get("lakes", [])}
+    balkhash_rings = vector_lakes.get("Lake Balkhash", {}).get("rings", [])
+    horizontal_travel = max((sum(abs(ring[i + 2] - ring[i]) for i in range(0, len(ring) - 2, 2)) / 2
+                             for ring in balkhash_rings), default=0)
+    rows.append(("PASS" if balkhash > 10 and aral > 2 and horizontal_travel >= 550 else "FAIL",
                  f"водные гексы по контурам: Балхаш {balkhash}; Арал {aral}"))
+    rows.append(("PASS" if horizontal_travel >= 550 else "FAIL",
+                 f"горизонтальный ход контура Балхаша: {horizontal_travel:.0f} км"))
     missing = [s["name"] for i, s in enumerate(w.get("states", [])) if i not in set(w.get("owner", []))]
     rows.append(("FAIL" if missing else "PASS", "все регионы владеют гексами" if not missing else f"нет гексов: {', '.join(missing)}"))
     return rows
