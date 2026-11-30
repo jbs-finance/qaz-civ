@@ -40,7 +40,7 @@ class KazakhstanBoundaries(Source):
         title="Административные границы Казахстана",
         publisher="OpenStreetMap contributors, dataset by Tolegen Akynzhanov",
         homepage="https://www.arcgis.com/home/item.html?id=e7c6ab14781c4729a1cb20ffef9cde0d",
-        license="Open Data Commons Open Database License 1.0 (ODbL), © OpenStreetMap contributors",
+        license="Open Data Commons Open Database License 1.0 (ODbL), © участники OpenStreetMap; производные данные карты (границы, пункты) распространяются под ODbL: https://www.openstreetmap.org/copyright",
         description="Границы из OpenStreetMap, опубликованные как GeoJSON с названиями на казахском, английском и русском. Набор содержит реформированные в 2022 году регионы.",
         used_for=["Границы 20 регионов", "Границы районов и городов областного значения", "Владение гексами"],
     )

@@ -491,7 +491,7 @@ class KazakhstanOsmPlaces(Source):
         title="OpenStreetMap Kazakhstan settlements, Geofabrik free shapefile export",
         publisher="Geofabrik GmbH and OpenStreetMap contributors",
         homepage="https://download.geofabrik.de/asia/kazakhstan.html",
-        license="Open Data Commons Open Database License 1.0 (ODbL), © OpenStreetMap contributors",
+        license="Open Data Commons Open Database License 1.0 (ODbL), © участники OpenStreetMap; производные данные карты (границы, пункты) распространяются под ODbL: https://www.openstreetmap.org/copyright",
         description="Точки OSM place=city, town, village, актуальные контуры крупных водоёмов и линии основных "
         "рек из свободной выгрузки Geofabrik, а также опубликованный "
         "контур жилого района Восточный Коунрад из слоя landuse=residential. "

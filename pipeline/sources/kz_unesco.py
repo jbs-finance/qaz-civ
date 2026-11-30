@@ -16,7 +16,7 @@ class KazakhstanUnesco(Source):
     info = SourceInfo(
         id="kz_unesco", title="UNESCO DataHub: World Heritage List (whc001)",
         publisher="UNESCO", homepage="https://data.unesco.org/explore/dataset/whc001/",
-        license="CC BY-SA 4.0, атрибуция: UNESCO",
+        license="CC BY-SA 4.0, © UNESCO World Heritage Centre; производный слой чудес распространяется под той же лицензией CC BY-SA 4.0",
         description="Записи Всемирного наследия, отфильтрованные по ISO KZ, с координатами, годом включения, категорией и критериями. Набор whc001 обновляется ежегодно.",
         used_for=["Чудеса: объекты Всемирного наследия ЮНЕСКО в Казахстане"],
     )
