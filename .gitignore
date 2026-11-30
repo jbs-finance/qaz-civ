@@ -7,3 +7,5 @@ data/interim/
 upstream/usaciv/data/
 upstream/usaciv/.venv/
 upstream/usaciv/usaciv.zip
+.worktrees/
+.playwright-mcp/
