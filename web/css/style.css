@@ -52,7 +52,7 @@ svg.icon { display: inline-block; flex: none; }
   font-variant-numeric: tabular-nums;
 }
 .brand { font-family: var(--serif); font-weight: bold; letter-spacing: .14em; text-transform: uppercase; color: var(--gold-bright); white-space: nowrap; display: flex; align-items: center; flex: none; }
-.brand-emblem { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #2a4d8f; border: 1px solid var(--gold); color: #fff; font-size: 13px; margin-right: 6px; box-shadow: 0 0 0 2px rgba(0,0,0,.4); }
+.brand-emblem { display: block; width: 30px; height: 30px; margin-right: 6px; flex: none; }
 .yields { display: flex; gap: 14px; flex: none; }
 .yield {
   position: relative; display: flex; align-items: center; gap: 5px; font-weight: 600; font-size: 14px; white-space: nowrap; cursor: pointer; border-radius: 4px;
@@ -581,9 +581,7 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 }
 .brand { font-weight: 750; letter-spacing: .11em; color: #fff2c9; }
 .brand-emblem {
-  width: 30px; height: 30px; margin-right: 9px; border-radius: 3px 50% 3px 50%; transform: rotate(45deg);
-  background: linear-gradient(135deg, #20a29b, #0a6669); border: 1px solid #f0c85f; color: #fff3c7;
-  box-shadow: 0 0 0 2px rgba(4,29,30,.8);
+  width: 30px; height: 30px; margin-right: 9px;
 }
 .yield { border-radius: 2px; }
 .yield:hover { background: rgba(41,170,163,.14); border-color: rgba(117,213,202,.45); }
