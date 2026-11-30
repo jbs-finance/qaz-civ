@@ -241,8 +241,8 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
                 problems.append(f"{key}: неверный класс или дубль {link[:3]}")
             seen.add((a, b))
     resources = _load(web_dir, "resources.json")
-    if not isinstance(resources, dict) or resources.get("items") != [] or not resources.get("summary", {}).get("note"):
-        problems.append("resources.json должен явно объяснять пустое покрытие")
+    if not isinstance(resources, dict) or not isinstance(resources.get("items"), list) or not resources.get("summary", {}).get("note"):
+        problems.append("resources.json должен содержать список объектов и оговорку покрытия")
     wonders = _load(web_dir, "wonders.json")
     rows = wonders.get("wonders") if isinstance(wonders, dict) else None
     if not isinstance(rows, list) or any(not isinstance(x.get("cell"), int) or owner[x["cell"]] < 0 for x in rows):
@@ -253,7 +253,8 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     return [
         ("PASS", f"infrastructure.json: {len(infra['roads'])} связей дорог, {len(infra['rail'])} связей железных дорог"),
         ("NOTE", "аэропорты и порты: нет открытых показателей пассажиропотока и грузооборота"),
-        ("NOTE", "ресурсы: пустое покрытие документировано, значения не выдуманы"),
+        (("PASS" if resources.get("items") else "NOTE"),
+         f"ресурсы: {len(resources.get('items', []))} объектов по опубликованным порогам"),
         ("PASS", f"wonders.json: {len(rows)} объектов по опубликованному правилу"),
         ("PASS", f"файлы фазы 4: {size / 1000:.1f} кБ"),
     ]

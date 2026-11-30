@@ -105,6 +105,7 @@ export function createModel(w) {
   const m = {
     w, version: 0, data: {},
     net: null, ports: [], airports: [], installations: [], ranges: [], parks: [], wonders: [], routes: [],
+    powerLines: [], substations: [],
     rangeById: new Map(),
     _vis: new Map(),
   };
@@ -122,6 +123,9 @@ export function createModel(w) {
         const tier = airportTier(a);
         return { kind: "airport", data: a, cell: a.cell, tier, prio: 400 + tier * 1000 + k, minRpx: SITE_RULES.airport.minRpx(tier), pref: towards(w, a, 30) };
       });
+    } else if (name === "power_grid") {
+      m.powerLines = (data?.lines || []).filter((line) => Array.isArray(line.pts) && line.pts.length >= 4 && line.pts.length % 2 === 0);
+      m.substations = (data?.substations || []).filter(okCell(w));
     } else if (name === "military") {
       m.installations = (data?.installations || []).filter(okCell(w)).map((f, k) => ({
         kind: "fort", data: f, cell: f.cell, tier: f.tier, fort: fortKind(f.component), prio: 200 + k,

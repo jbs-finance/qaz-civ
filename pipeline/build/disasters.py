@@ -158,6 +158,10 @@ def check(web_dir) -> list[tuple[str, str]]:
     out = []
     fail = lambda m: out.append(("FAIL", f"disasters.json: {m}"))
     doc = json.loads(path.read_text())
+    if doc.get("country") == "kz" and doc.get("available") is False:
+        if not doc.get("reason") or doc.get("regions") != {} or doc.get("types") != []:
+            return [("FAIL", "disasters.json: malformed Kazakhstan unavailable variant")]
+        return [("NOTE", f"disasters.json: Kazakhstan unavailable variant: {doc['reason']}")]
     for k in ("version", "vintage", "sources", "fema", "noaa"):
         if k not in doc:
             fail(f"missing key {k!r}")

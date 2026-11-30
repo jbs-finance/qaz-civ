@@ -21,6 +21,7 @@ import hashlib
 import http.client
 import itertools
 import json
+import os
 import time
 import urllib.error
 import urllib.request
@@ -241,3 +242,27 @@ def discard(source_id: str, rel_path: str) -> None:
     manifest = read_manifest(source_id)
     if manifest.pop(rel_path, None) is not None:
         atomic_write_text(manifest_path(source_id), json.dumps(manifest, indent=2, sort_keys=True))
+
+
+def reuse_cached(source_id: str, rel_path: str, other_source_id: str, other_rel_path: str | None = None) -> Path:
+    """Reuse exact cached bytes from another source and copy their provenance.
+
+    A hard link avoids storing the same large publisher file twice.  Each
+    source still gets its own manifest entry for catalog attribution.
+    """
+    other_rel_path = other_rel_path or rel_path
+    source = RAW / other_source_id / other_rel_path
+    entry = read_manifest(other_source_id).get(other_rel_path)
+    if not source.exists() or not entry:
+        raise FileNotFoundError(f"cached source missing: {other_source_id}/{other_rel_path}")
+    dest = RAW / source_id / rel_path
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(dest.name + ".reuse")
+        tmp.unlink(missing_ok=True)
+        os.link(source, tmp)
+        tmp.replace(dest)
+    manifest = read_manifest(source_id)
+    manifest[rel_path] = {**entry, "reused_from": f"{other_source_id}/{other_rel_path}"}
+    atomic_write_text(manifest_path(source_id), json.dumps(manifest, indent=2, sort_keys=True))
+    return dest
