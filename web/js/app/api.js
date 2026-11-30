@@ -405,9 +405,10 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
   const glyph = (ic, size) => (ic ? (hasIcon(ic) ? icon(ic, "•", { size }) : `<span class="emoji" aria-hidden="true">${esc(ic)}</span>`) : "");
 
   // URL: layers=a,b (the ones on) while anything differs from its default; "none" = every toggle off.
+  const enabled = () => [...toggles.values()].filter((toggle) => !toggle.disabled);
   const pending = () => (wanted ? [...wanted].filter((id) => id !== "none" && !toggles.has(id)) : []);
   function hashGet() {
-    const list = [...toggles.values()];
+    const list = enabled();
     const waiting = pending();
     if (!waiting.length && list.every((t) => isOn(t) === t.def)) return wanted && !list.length ? [...wanted].join(",") : null;
     const on = [...list.filter(isOn).map((t) => t.id), ...waiting];
@@ -416,13 +417,16 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
   const parse = (v) => new Set(String(v).split(",").map((s) => s.trim()).filter(Boolean));
   function hashSet(v) {
     wanted = v == null ? null : parse(v);
-    for (const t of toggles.values()) setOn(t, wanted ? wanted.has(t.id) : t.def);
+    for (const toggle of toggles.values()) {
+      if (toggle.disabled) wanted?.delete(toggle.id);
+      else setOn(toggle, wanted ? wanted.has(toggle.id) : toggle.def);
+    }
     render();
     onChange?.();
   }
   // After a change in the menu the URL follows the switches (plus ids still waiting for their toggle).
   const syncWanted = () => {
-    if (wanted) wanted = new Set([...[...toggles.values()].filter(isOn).map((t) => t.id), ...pending()]);
+    if (wanted) wanted = new Set([...enabled().filter(isOn).map((toggle) => toggle.id), ...pending()]);
   };
   hash.register("layers", { get: hashGet, set: hashSet });
 
@@ -474,7 +478,7 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
     if (!btn) return;
     const list = [...toggles.values()];
     btn.hidden = !list.length;
-    const nOn = list.filter(isOn).length;
+    const nOn = list.filter((toggle) => !toggle.disabled && isOn(toggle)).length;
     btn.classList.toggle("active", nOn > 0);
     btn.setAttribute("aria-label", tf("mapLayersStatus", { on: nOn, total: list.length }));
     btn.innerHTML = `${glyph("terrain", 15)}<span>${t("mapLayers")}</span>${nOn ? `<b class="ml-count">${nOn}</b>` : ""}`;
@@ -493,7 +497,7 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
     pop.hidden = false;
     btn.setAttribute("aria-expanded", "true");
     render();
-    pop.querySelector("[data-toggle]")?.focus();
+    pop.querySelector("[data-toggle]:not([disabled])")?.focus();
   }
   function close(restore = true) {
     if (!pop || pop.hidden) return false;
@@ -509,9 +513,14 @@ export function createMapToggles({ dock, after, area, hash, onChange }) {
     t.def = def === undefined ? isOn(t) : !!def;
     toggles.set(t.id, t);
     ensureDom();
-    if (wanted && !t.disabled) {
-      setOn(t, wanted.has(t.id));
-      onChange?.();
+    if (wanted) {
+      if (t.disabled) {
+        wanted.delete(t.id);
+        hash.update();
+      } else {
+        setOn(t, wanted.has(t.id));
+        onChange?.();
+      }
     }
     render();
     return () => {
