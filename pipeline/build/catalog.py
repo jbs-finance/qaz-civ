@@ -4,21 +4,22 @@ Each source cites only the raw files its latest process() used (interim "files")
 or every manifest entry if it did not say.
 """
 
-import os
-
+from ..core.country import capabilities_document
 from ..core.fetch import read_manifest
 from ..core.store import load_interim_payload, write_web
 from ..sources import SOURCES
 
 REQUIRES: list[str] = []
-PRODUCES = ["sources.json"]
+PRODUCES = ["sources.json", "capabilities.json"]
 RUN_LAST = True
 
 
-def build() -> None:
+def build(country_id: str = "kz", source_ids=None) -> None:
     out = []
-    country = os.environ.get("QAZ_CIV_COUNTRY", "kz")
-    sources = [s for s in SOURCES if (s.id.startswith("kz_")) == (country == "kz")]
+    selected = set(source_ids) if source_ids is not None else None
+    sources = [s for s in SOURCES if s.id in selected] if selected is not None else [
+        s for s in SOURCES if (s.id.startswith("kz_")) == (country_id == "kz")
+    ]
     for s in sources:
         try:
             payload = load_interim_payload(s.id)
@@ -37,3 +38,4 @@ def build() -> None:
         vintage = payload.get("vintage")
         out.append({**s.info.to_dict(), "vintage": vintage, "files": files})
     write_web("sources.json", out)
+    write_web("capabilities.json", capabilities_document(country_id))

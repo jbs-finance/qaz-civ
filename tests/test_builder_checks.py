@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from pipeline import check
+from pipeline import __main__ as cli
 
 from test_check import dataset
 
@@ -75,6 +76,35 @@ class BuilderChecksTest(unittest.TestCase):
 
         for name, _ in found:
             self.assertTrue(callable(getattr(__import__(f"{b.__name__}.{name}", fromlist=["check"]), "check")))
+
+    def test_country_filtered_discovery_keeps_only_relevant_checks(self):
+        kz = {name for name, _ in check.builder_checks("kz")}
+        us = {name for name, _ in check.builder_checks("us")}
+        self.assertIn("kz_phase4", kz)
+        self.assertIn("kz_disasters", kz)
+        self.assertNotIn("military", kz)
+        self.assertIn("military", us)
+        self.assertNotIn("kz_territorial", us)
+
+    def test_country_pipeline_registries_are_explicit_and_disjoint(self):
+        kz = cli.COUNTRY_PIPELINES["kz"]
+        us = cli.COUNTRY_PIPELINES["us"]
+        self.assertFalse(set(kz.sources) & set(us.sources))
+        self.assertEqual(kz.builders[-1], "catalog")
+        self.assertEqual(us.builders[-1], "catalog")
+        self.assertIn("timeline", kz.builders)
+        self.assertNotIn("timeline", us.builders)
+        kz_sources, kz_builders = cli.country_registries("kz")
+        self.assertEqual(set(kz_sources), set(kz.sources))
+        self.assertEqual(set(kz_builders), set(kz.builders))
+
+    def test_browser_bootstrap_loads_capabilities_before_extensions(self):
+        source = (Path(__file__).resolve().parents[1] / "web/js/main.js").read_text()
+        load_at = source.index('loadJSON("capabilities")')
+        expose_at = source.index("capabilities, counties: null")
+        extensions_at = source.index("installExtensions(app)")
+        self.assertLess(load_at, expose_at)
+        self.assertLess(expose_at, extensions_at)
 
     def test_real_builder_checks_do_not_fail_on_a_dataset_without_their_files(self):
         # A builder's check() must report its missing output as a NOTE, never a FAIL or WARN (see check.py).
