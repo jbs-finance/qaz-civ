@@ -261,10 +261,6 @@ class UiAcceptanceTests(unittest.TestCase):
             cwd=ROOT, check=True, capture_output=True, text=True,
         )
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_region_and_city_cards_follow_kazakhstan_contract(self):
         info = (ROOT / "web/js/ui/infoPanel.js").read_text()
         state = (ROOT / "web/js/ui/statePanel.js").read_text()
@@ -285,3 +281,7 @@ if __name__ == "__main__":
           if (tengePerSquareMeter(475000) !== '₸475K/m²') throw new Error(`EN square metre format: ${tengePerSquareMeter(475000)}`);
         """
         subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
+
+
+if __name__ == "__main__":
+    unittest.main()
