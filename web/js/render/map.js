@@ -17,7 +17,7 @@ import { drawTerrainGlyphs, GLYPHS_MIN_RPX } from "./art/terrain.js";
 import { drawCityTile, cityTileVisible, cityIsDot, metroSpill } from "./art/city.js";
 import { drawWater, drawLakeVectors, drawRivers, strokeSegs } from "./art/water.js";
 import { lodFor } from "./art/lod.js";
-import { LabelDeclutter, rect } from "./declutter.js";
+import { LabelDeclutter, rotatedRect } from "./declutter.js";
 import { t } from "../i18n/ru.js";
 
 export const OCEAN_BG = OCEAN_DEEP_CSS;
@@ -257,11 +257,12 @@ function drawCityTiles(ctx, w, Rpx, s, lod, selectedCity, vp) {
   // Only cities near the viewport: every tile is a cached sprite, and painting sprites for the whole country at a
   // new zoom is what made the first render at each zoom slow. 3R covers the tallest skyline and the capital dome.
   const m = 3 * R;
-  for (const city of w.cities) {
+  for (const city of w.cities || [...w.cityByCell.values()]) {
     if (!cityTileVisible(city, s)) continue;
     const cell = city.cell;
     if (cell == null) continue;
     const [x, y] = cityXY(city, grid);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     if (vp) {
       if (x < vp.x0 - m || x > vp.x1 + m || y < vp.y0 - m || y > vp.y1 + m) continue;
     }
@@ -398,7 +399,11 @@ function drawNeighbourBoundaries(ctx, w, s, lens) {
 
 
 export function hexPath(ctx, grid, i, f = 1) {
-  const x = grid.cx(i), y = grid.cy(i);
+  hexPathAt(ctx, grid, grid.cx(i), grid.cy(i), f);
+}
+
+/** Hex-shaped marker around an arbitrary true map point, not an ownership cell. */
+export function hexPathAt(ctx, grid, x, y, f = 1) {
   ctx.beginPath();
   ctx.moveTo(x + grid.corners[0][0] * f, y + grid.corners[0][1] * f);
   for (let k = 1; k < 6; k++) ctx.lineTo(x + grid.corners[k][0] * f, y + grid.corners[k][1] * f);
@@ -690,9 +695,9 @@ function drawNeighbourLabels(ctx, vp, w, Rpx, placed = new LabelDeclutter()) {
     const widths = [...text].map((ch) => ctx.measureText(ch).width);
     const gap = px * 0.2;
     const total = widths.reduce((a, b) => a + b, 0) + gap * (widths.length - 1);
-    // A curved label is slightly taller than its font box. The conservative
-    // axis-aligned envelope is enough to prevent collisions with region names.
-    if (!placed.place(rect(sx - total / 2, sy - px * 0.95, total, px * 1.9, 3))) { ctx.restore(); continue; }
+    // A curved label is slightly taller than its font box. Reserve its rotated
+    // screen envelope so it cannot cross a region label at diagonal angles.
+    if (!placed.place(rotatedRect(sx, sy, total, px * 1.9, label.angle, 3))) { ctx.restore(); continue; }
     let x = -total / 2;
     const bend = Math.min(px * 0.42, total * 0.025) * (label.index % 2 ? -1 : 1);
     for (let k = 0; k < widths.length; k++) {
@@ -753,11 +758,9 @@ function drawStateLabels(ctx, vp, w, Rpx, placed = new LabelDeclutter()) {
     }
     const sx = (lbl.x - vp.x0) * s, sy = (lbl.y - vp.y0) * s;
     if (sx < -600 || sy < -200 || sx > vp.cssW + 600 || sy > vp.cssH + 200) continue;
-    // Axis-aligned box of the rotated text (approximate width from the em estimate).
+    // Rotated screen envelope from the same em estimate used to draw the text.
     const tw = px * (lbl.text.length * 0.78 + LABEL_SPACING * (lbl.text.length - 1)), th = px * 0.8;
-    const c = Math.abs(Math.cos(lbl.angle)), sn = Math.abs(Math.sin(lbl.angle));
-    const bw = (tw * c + th * sn) / 2, bh = (tw * sn + th * c) / 2;
-    if (!placed.place(rect(sx - bw, sy - bh, bw * 2, bh * 2, 2))) continue;
+    if (!placed.place(rotatedRect(sx, sy, tw, th, lbl.angle, 2))) continue;
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(lbl.angle);
@@ -821,15 +824,17 @@ export function drawOverlay(ctx, cam, w, state, now = performance.now()) {
   const t = now && !reducedMotion.matches && si >= 0 ? Math.min(SELECT_ANIM_MS, Math.max(0, now - selAnim.t0)) : -1;
   if (si >= 0) drawSelectedState(ctx, cam, w, si, t);
   if (state.selectedCity && state.selectedCity.cell != null) {
-    const i = state.selectedCity.cell;
-    hexPath(ctx, grid, i, 1.0);
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = `rgba(255,214,110,.5)`;
-    ctx.lineWidth = Math.max(5 / s, grid.R * 0.16);
-    ctx.stroke();
-    ctx.strokeStyle = "#ffe9a8";
-    ctx.lineWidth = Math.max(2 / s, grid.R * 0.05);
-    ctx.stroke();
+    const [x, y] = cityXY(state.selectedCity, grid);
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      hexPathAt(ctx, grid, x, y, 1.0);
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = `rgba(255,214,110,.5)`;
+      ctx.lineWidth = Math.max(5 / s, grid.R * 0.16);
+      ctx.stroke();
+      ctx.strokeStyle = "#ffe9a8";
+      ctx.lineWidth = Math.max(2 / s, grid.R * 0.05);
+      ctx.stroke();
+    }
   }
   if (state.hoverCell >= 0) {
     hexPath(ctx, grid, state.hoverCell);

@@ -9,8 +9,9 @@ export const FOREIGN = -2;
 
 /** True projected city point; the containing cell is never a drawing coordinate. */
 export function cityXY(city, grid) {
-  return [Number.isFinite(city?.x) ? city.x : grid.cx(city.cell),
-    Number.isFinite(city?.y) ? city.y : grid.cy(city.cell)];
+  const cell = Number.isInteger(city?.cell) ? city.cell : null;
+  return [Number.isFinite(city?.x) ? city.x : cell == null ? NaN : grid.cx(cell),
+    Number.isFinite(city?.y) ? city.y : cell == null ? NaN : grid.cy(cell)];
 }
 
 // pct group → the cover id whose colour represents it (for blending mixed cells).
@@ -100,12 +101,24 @@ export function prepareWorld(world, cities, extras = {}) {
     }
   }
 
-  const cityByCell = new Map();
-  for (const c of cities) if (c.cell != null && !cityByCell.has(c.cell)) cityByCell.set(c.cell, c);
+  // A cell remains a data/ownership lookup, never a drawing coordinate. Keep
+  // every city because nearby settlements may legitimately share one coarse
+  // hex; the compatibility map points at the largest city deterministically.
+  const citiesByCell = new Map(), cityByCell = new Map();
+  for (const city of cities) {
+    if (!Number.isInteger(city.cell) || city.cell < 0 || city.cell >= n) continue;
+    let bucket = citiesByCell.get(city.cell);
+    if (!bucket) citiesByCell.set(city.cell, (bucket = []));
+    bucket.push(city);
+    const current = cityByCell.get(city.cell);
+    if (!current || (city.population ?? -Infinity) > (current.population ?? -Infinity)
+      || ((city.population ?? -Infinity) === (current.population ?? -Infinity)
+        && String(city.id) < String(current.id))) cityByCell.set(city.cell, city);
+  }
 
   const prepared = {
     raw: world, version: v2 ? 2 : 1, grid, water, relief, cover, pct, tables, shadeK, stateColor, bands,
-    stateLines, nationLines, coastLines, foreignCoast, cities, cityByCell, coverRGB: null, stateLabels: null,
+    stateLines, nationLines, coastLines, foreignCoast, cities, citiesByCell, cityByCell, coverRGB: null, stateLabels: null,
     resources: null, terrainColors: null, colors: null, rgb: null, dim: null,
   };
   prepared.coverRGB = tables.cover.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
