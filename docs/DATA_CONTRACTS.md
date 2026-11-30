@@ -953,7 +953,20 @@ scale 2.8, and then uses the normal plate.
 
 states.json follows world.states order and contains identifiers, population, available MacroRadar measures, yields, jobs, ranks, land and label. GRP uses million_kzt, never usd. nation.json has vintage, year, nation, yields, industries. For Kazakhstan, `nation.source_refs` cites the BNS publication and its own period for employment/unemployment, salary and housing; national values come from the publication's `Republic of Kazakhstan` row, never a regional aggregate. lenses.json has groups and per hex values or null, metadata, source and optional caveat. Categorical lenses use integer category indices.
 
+Kazakhstan state rows also contain `religion` and `culture` profiles from the 2021 census. A profile is
+`{year, total, groups: {id: {persons, share}}, dominant, pdf_page, source}`; `share` is a 0..1 fraction and the groups
+sum to `total` within 0.5 percent. `culture` means the published national or ethnic composition, not the employment
+yield of the same English word. The source predates the 2022 regional reform: the old Almaty, Karaganda and East
+Kazakhstan aggregates are retained in the source CSV as `19+33`, `35+62` and `63+10` and are never split. Therefore
+both profiles are null for current KATO 10, 19, 33, 35, 62 and 63, with the explanation in
+`census2021_profile_reason`; the other 14 current regions have exact source rows.
+
 The Kazakhstan `housing_new_m2` lens uses the 20 BNS rows for major cities. Each published city value is repeated over the land hexes of its owning region so the lens has regional map coverage. Its description must begin with the level marker `Уровень: крупный город региона` and state that the value is neither the price of the whole region nor land value. The corresponding state row carries `home_value`, `housing_level`, `housing_as_of` and a `source_refs.housing` citation. No city value is inferred or averaged.
+
+The categorical Kazakhstan lenses `faith_tradition` and `culture_group` repeat each exact region's largest published
+religious response category and ethnic group over its owned land hexes. They use `kz_census2021_religion`, preserve
+all response categories, and remain null on the same six post-reform regions. A largest category is descriptive and
+does not imply unanimity, identity, belief, or an evaluation of a region.
 
 resources.json is core eager data with types, items, summary, coverage. In this release types and items are empty; summary and coverage explain why. Empty arrays do not claim zero sites. An alternative unavailable schema may set available false with reason, sources, types and items; readers must show the reason and treat every absent value as null.
 
