@@ -23,6 +23,14 @@ const HUB_NAME = { L: "Large hub", M: "Medium hub", S: "Small hub", N: "Nonhub p
 const PORT_TYPE = { coastal: "Coastal port", great_lakes: "Great Lakes port", inland: "Inland river port" };
 
 export const tips = {
+  power(it, m) {
+    const row = it.data || {};
+    const name = row.name || row.id || t("mapPowerGrid");
+    const kind = it.kind === "substation" ? "▣" : "↯";
+    const lines = [`<b>${kind} ${esc(name)}</b>`, `<b>${num(row.voltage_kv)} kV</b>`];
+    if (m.data.power_grid?.rule) lines.push(muted(esc(m.data.power_grid.rule)));
+    return lines.join("<br>");
+  },
   port(p, m) {
     const yr = p.year ?? "";
     const lines = [

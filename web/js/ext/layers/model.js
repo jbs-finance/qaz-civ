@@ -33,6 +33,7 @@ export function normalizeInfrastructure(data, grid) {
       if (typeof cls === "string") cls = byId.get(cls);
       if (!Number.isInteger(a) || !Number.isInteger(b) || !Number.isInteger(cls)) continue;
       if (grid && (a < 0 || b < 0 || a >= grid.size || b >= grid.size)) continue;
+      if (grid && !Array.from({ length: 6 }, (_, d) => grid.neighbour(a, d)).includes(b)) continue;
       if (classes.length && (cls < 0 || cls >= classes.length)) continue;
       // Preserve an old optional name for compatibility, but never require it.
       out.push(row.length > 3 && row[3] != null ? [a, b, cls, row[3]] : [a, b, cls]);
@@ -44,6 +45,45 @@ export function normalizeInfrastructure(data, grid) {
     roads: normalizeLinks("roads", "road_classes"),
     rail: normalizeLinks("rail", "rail_tiers"),
   };
+}
+
+/** Validate the optional power-grid file at the browser data boundary. */
+export function normalizePowerGrid(data, grid) {
+  if (!data || typeof data !== "object" || data.available === false) return null;
+  const lines = [];
+  for (const row of Array.isArray(data.lines) ? data.lines : []) {
+    const pts = row?.pts;
+    if (!Number.isFinite(row?.voltage_kv) || row.voltage_kv <= 0) continue;
+    if (!Array.isArray(pts) || pts.length < 4 || pts.length % 2 || !pts.every(Number.isFinite)) continue;
+    let length2 = 0;
+    for (let k = 2; k < pts.length; k += 2) length2 += (pts[k] - pts[k - 2]) ** 2 + (pts[k + 1] - pts[k - 1]) ** 2;
+    if (!(length2 > 0)) continue;
+    const xs = [], ys = [];
+    for (let k = 0; k < pts.length; k += 2) { xs.push(pts[k]); ys.push(pts[k + 1]); }
+    lines.push({ ...row, pts: [...pts], _bbox: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+  }
+  const substations = (Array.isArray(data.substations) ? data.substations : []).filter((row) =>
+    okCell(grid)(row) && Number.isFinite(row.x) && Number.isFinite(row.y) &&
+    Number.isFinite(row.voltage_kv) && row.voltage_kv > 0
+  );
+  return { ...data, lines, substations };
+}
+
+/** Keep only resource types and items that the common renderer can display truthfully. */
+export function normalizeResources(data, grid) {
+  if (!data || typeof data !== "object" || data.available === false) return null;
+  const types = [];
+  const ids = new Set();
+  for (const row of Array.isArray(data.types) ? data.types : []) {
+    if (!row || typeof row.id !== "string" || !row.id || ids.has(row.id)) continue;
+    ids.add(row.id);
+    types.push(row);
+  }
+  const items = (Array.isArray(data.items) ? data.items : []).filter((row) =>
+    row && ids.has(row.type) && okCell(grid)(row) &&
+    (row.value == null || Number.isFinite(row.value))
+  );
+  return { ...data, types, items };
 }
 
 /**
@@ -105,7 +145,7 @@ export function createModel(w) {
   const m = {
     w, version: 0, data: {},
     net: null, ports: [], airports: [], installations: [], ranges: [], parks: [], wonders: [], routes: [],
-    powerLines: [], substations: [],
+    powerLines: [], substations: [], resources: null, linkCounts: { roads: 0, rail: 0 },
     rangeById: new Map(),
     _vis: new Map(),
   };
@@ -115,6 +155,7 @@ export function createModel(w) {
       const infra = normalizeInfrastructure(data, w.grid);
       m.data[name] = infra;
       m.net = infra ? prepareNetwork(w, infra) : null;
+      m.linkCounts = { roads: infra?.roads?.length || 0, rail: infra?.rail?.length || 0 };
       m.ports = (infra?.ports || []).filter(okCell(w)).map((p) => ({
         kind: "port", data: p, cell: p.cell, tier: portTier(p), prio: 300 + (p.rank || 999),
         minRpx: SITE_RULES.port.minRpx(p), pref: waterAngle(w, p),
@@ -124,14 +165,20 @@ export function createModel(w) {
         return { kind: "airport", data: a, cell: a.cell, tier, prio: 400 + tier * 1000 + k, minRpx: SITE_RULES.airport.minRpx(tier), pref: towards(w, a, 30) };
       });
     } else if (name === "power_grid") {
-      m.powerLines = (data?.lines || []).filter((line) => Array.isArray(line.pts) && line.pts.length >= 4 && line.pts.length % 2 === 0);
-      m.substations = (data?.substations || []).filter(okCell(w));
+      const power = normalizePowerGrid(data, w.grid);
+      m.data[name] = power;
+      m.powerLines = power?.lines || [];
+      m.substations = power?.substations || [];
+    } else if (name === "resources") {
+      m.resources = normalizeResources(data, w.grid);
+      m.data[name] = m.resources;
     } else if (name === "military") {
       m.installations = (data?.installations || []).filter(okCell(w)).map((f, k) => ({
         kind: "fort", data: f, cell: f.cell, tier: f.tier, fort: fortKind(f.component), prio: 200 + k,
         minRpx: SITE_RULES.fort.minRpx(f), pref: 150, muted: f.status && f.status !== "act", coastal: nearWater(w, f.cell), airfield: isAirfieldName(f.name),
       }));
-      m.ranges = (data?.ranges || []).filter((r) => Array.isArray(r.cells) && r.cells.length).map((r) => ({ range: r, ...prepareCellSet(w, r.cells) }));
+      m.ranges = (data?.ranges || []).filter((r) => Array.isArray(r.cells) && r.cells.some((cell) => Number.isInteger(cell) && cell >= 0 && cell < w.grid.size))
+        .map((r) => ({ range: r, ...prepareCellSet(w, r.cells.filter((cell) => Number.isInteger(cell) && cell >= 0 && cell < w.grid.size)) }));
       m.rangeById = new Map(m.ranges.map((r) => [r.range.id, r]));
     } else if (name === "wonders") {
       m.wonders = (data?.wonders || []).filter(okCell(w)).map((x, k) => ({
@@ -150,7 +197,41 @@ export function createModel(w) {
   return m;
 }
 
-const okCell = (w) => (x) => x && Number.isInteger(x.cell) && x.cell >= 0 && x.cell < w.grid.size;
+const okCell = (worldOrGrid) => (x) => {
+  const grid = worldOrGrid?.grid || worldOrGrid;
+  return x && grid && Number.isInteger(x.cell) && x.cell >= 0 && x.cell < grid.size;
+};
+
+const segmentDistance2 = (x, y, ax, ay, bx, by) => {
+  const dx = bx - ax, dy = by - ay;
+  const den = dx * dx + dy * dy;
+  const u = den ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / den)) : 0;
+  const qx = ax + u * dx, qy = ay + u * dy;
+  return (x - qx) ** 2 + (y - qy) ** 2;
+};
+
+/** Return the topmost validated substation or line under a map point. */
+export function hitPowerGrid(m, x, y, Rpx) {
+  const kmPerPx = m.w.grid.R / Math.max(1, Rpx);
+  const subRadius2 = (8 * kmPerPx) ** 2;
+  for (let k = m.substations.length - 1; k >= 0; k--) {
+    const row = m.substations[k];
+    if ((row.x - x) ** 2 + (row.y - y) ** 2 <= subRadius2) return { kind: "substation", data: row };
+  }
+  const lineRadius2 = (6 * kmPerPx) ** 2;
+  const pad = Math.sqrt(lineRadius2);
+  for (let k = m.powerLines.length - 1; k >= 0; k--) {
+    const row = m.powerLines[k], pts = row.pts;
+    const [x0, y0, x1, y1] = row._bbox;
+    if (x < x0 - pad || x > x1 + pad || y < y0 - pad || y > y1 + pad) continue;
+    for (let j = 2; j < pts.length; j += 2) {
+      if (segmentDistance2(x, y, pts[j - 2], pts[j - 1], pts[j], pts[j + 1]) <= lineRadius2) {
+        return { kind: "power_line", data: row };
+      }
+    }
+  }
+  return null;
+}
 
 function hashStr(s) {
   let h = 2166136261;

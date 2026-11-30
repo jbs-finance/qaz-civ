@@ -9,7 +9,7 @@
 // routes 85 (above resources, under state names). Everything is drawn into the cached static map; nothing animates.
 import { drawRoads, drawRail, drawPort, drawAirport, drawTradeRoutes, hitRoute, networkLod } from "../../render/art/improvements.js";
 import { drawFort, drawRestricted, drawProtected, drawWonder, drawPlaque } from "../../render/art/sites.js";
-import { visibleSites, siteSize, hitSites } from "./model.js";
+import { visibleSites, siteSize, hitSites, hitPowerGrid } from "./model.js";
 import { esc } from "../../format.js";
 import { LabelDeclutter, rect } from "../../render/declutter.js";
 
@@ -51,6 +51,8 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
       const alpha = o.lens ? 0.42 : 0.72;
       ctx.lineCap = "round";
       for (const line of m.powerLines) {
+        const [x0, y0, x1, y1] = line._bbox;
+        if (x1 < vp.x0 || x0 > vp.x1 || y1 < vp.y0 || y0 > vp.y1) continue;
         const pts = line.pts;
         ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
         for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
@@ -66,6 +68,8 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
         ctx.beginPath(); ctx.rect(sub.x - size / 2, sub.y - size / 2, size, size); ctx.fill(); ctx.stroke();
       }
     },
+    hit: (x, y, Rpx) => hitPowerGrid(m, x, y, Rpx),
+    tooltip: (it) => tips.power?.(it, m) ?? null,
   };
 
   const roads = {
