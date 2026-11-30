@@ -376,7 +376,9 @@ def build():
         row = {column: None for column in columns}; row.update(record)
         rows.append([row[column] for column in columns])
     write_web("counties.json", {"vintage": "БНС: население на начало 2025 года; площади OSM", "fields": fields, "columns": columns, "rows": rows})
-    build_phase4()
+    # Transport is built separately from the OSM PBF by kz_infrastructure.
+    # Keep phase-4's documented empty resources and published wonders here.
+    build_phase4(infrastructure=False)
     save_interim("_kz_scaffold", {"version": 2, "regions": len(states), "cities": len(cities), "macro_rows": len(macro)})
 
 
