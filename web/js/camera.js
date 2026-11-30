@@ -36,7 +36,7 @@ export class Camera {
     if (!(s > 0) || !Number.isFinite(s)) return false;
     this.scale = s;
     this.fitScale = s;
-    this.minScale = s * 0.6;
+    this.minScale = s; // zoom-out stops at the whole country in view (owner, 30.11.2026)
     this.x = (x0 + x1) / 2;
     this.y = (y0 + y1) / 2;
     this.stop();

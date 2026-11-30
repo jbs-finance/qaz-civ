@@ -62,6 +62,7 @@ class KazakhstanCitiesTest(unittest.TestCase):
 class ShortRegionNameTest(unittest.TestCase):
     def test_drops_oblast_word(self):
         from pipeline.core.kz_regions import short_region_name
-        self.assertEqual(short_region_name("Акмолинская область"), "Акмолинская")
+        self.assertEqual(short_region_name("Акмолинская область"), "Ақмола")
+        self.assertEqual(short_region_name("Западно-Казахстанская область"), "Батыс Қазақстан")
         self.assertEqual(short_region_name("Область Ұлытау"), "Ұлытау")
         self.assertEqual(short_region_name("Астана"), "Астана")

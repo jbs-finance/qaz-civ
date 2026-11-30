@@ -327,7 +327,7 @@ async function main() {
   // The furthest zoom-out allowed: a bit beyond the home view, and always far enough that the whole country fits
   // beside open docks (an advisor dashboard at 1024 px leaves only ~560 px of map).
   function updateMinScale(fs = fitScale()) {
-    const base = fs * (isPortraitPhone() ? 0.9 : 0.6);
+    const base = fs; // zoom-out stops at the whole country in view (owner, 30.11.2026)
     const d = dockState();
     const docked = d.open ? fitIn(visibleArea(false, d), 0.08) * 0.9 : Infinity;
     cam.minScale = Math.min(base, docked);

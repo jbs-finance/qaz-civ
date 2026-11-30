@@ -43,6 +43,9 @@ def kato(value: str | None) -> str | None:
 
 
 def short_region_name(name: str) -> str:
-    """Map label without the word «область» (owner's decision 30.11.2026)."""
-    words = [w for w in name.split() if w.lower() != "область"]
+    """Map label: the Kazakh name without «облысы» (owner's decision 30.11.2026), e.g. Ақтөбе, Батыс Қазақстан."""
+    for row in REGIONS:
+        if row[2] == name:
+            return row[3].replace(" облысы", "")
+    words = [w for w in name.split() if w.lower() not in {"область", "облысы"}]
     return " ".join(words) or name
