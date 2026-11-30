@@ -10,6 +10,7 @@ import { esc, int, pct } from "../../format.js";
 import { compact, money } from "./fmt.js";
 import { icon } from "../../ui/icon.js";
 import { hasIcon } from "../../icons.js";
+import { t } from "../../i18n/ru.js";
 
 // Icons the district catalog names (d-*) are not drawn yet; until they are, a near icon from the set stands in,
 // and canvas plaques without any icon get the letter in `mark`.
@@ -24,7 +25,7 @@ const SHORT = {
   entertainment_complex: "Leisure", aerodrome: "Aerodrome", government_plaza: "Gov. plaza", encampment: "Encampment",
   aqueduct: "Aqueduct",
 };
-const TIER = { garrison: "Garrison", fortress: "Fortress" };
+const TIER = { garrison: t("usGarrison"), fortress: t("usFortress") };
 
 const catCache = new WeakMap();
 function catalog(ddata) {
@@ -93,7 +94,7 @@ export function badgeOf(ddata, id) {
 export function badgeHtml(m, ddata) {
   const b = badgeOf(ddata, m.city.id);
   if (!b) return "";
-  return `<span class="cv-type${b.district ? "" : " plain"}" style="--tc:${esc(b.color)}" title="City type: ${esc(b.text || b.label)} (BLS QCEW ${esc(String(ddata.year || ""))})">
+  return `<span class="cv-type${b.district ? "" : " plain"}" style="--tc:${esc(b.color)}" title="${esc(t("usCityType"))}: ${esc(b.text || b.label)} (${esc(String(ddata.year || ""))})">
     <span class="cv-type-ic">${icon(b.icon, b.emoji || "◆", { size: 13 })}</span>${esc(b.label)}</span>`;
 }
 

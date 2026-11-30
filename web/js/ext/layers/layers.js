@@ -11,6 +11,7 @@ import { drawRoads, drawRail, drawPort, drawAirport, drawTradeRoutes, hitRoute, 
 import { drawFort, drawRestricted, drawProtected, drawWonder, drawPlaque } from "../../render/art/sites.js";
 import { visibleSites, siteSize, hitSites } from "./model.js";
 import { esc } from "../../format.js";
+import { LabelDeclutter, rect } from "../../render/declutter.js";
 
 const inVp = (it, vp, padKm) => it.x > vp.x0 - padKm && it.x < vp.x1 + padKm && it.y > vp.y0 - padKm && it.y < vp.y1 + padKm;
 
@@ -41,6 +42,31 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
   const grid = () => m.w.grid;
   // While a lens colours the map, roads and rail fade so the data stays readable.
   const lensAlpha = (o) => (o.lens ? 0.55 : 1);
+
+  const powerGrid = {
+    id: "power_grid", z: 54, minRpx: 4,
+    visible: () => !!on.power && (m.powerLines.length > 0 || m.substations.length > 0),
+    sig: ver,
+    draw(ctx, vp, w, o) {
+      const alpha = o.lens ? 0.42 : 0.72;
+      ctx.lineCap = "round";
+      for (const line of m.powerLines) {
+        const pts = line.pts;
+        ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+        for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+        ctx.strokeStyle = line.voltage_kv >= 500 ? `rgba(128,55,145,${alpha})` : `rgba(166,82,150,${alpha})`;
+        ctx.lineWidth = (line.voltage_kv >= 500 ? 2.1 : 1.25) / vp.s;
+        ctx.stroke();
+      }
+      const size = Math.max(5, Math.min(10, o.Rpx * 0.3)) / vp.s;
+      ctx.fillStyle = `rgba(238,206,89,${Math.min(1, alpha + 0.2)})`;
+      ctx.strokeStyle = "rgba(70,45,25,.9)"; ctx.lineWidth = 1 / vp.s;
+      for (const sub of m.substations) {
+        if (!inVp(sub, vp, size)) continue;
+        ctx.beginPath(); ctx.rect(sub.x - size / 2, sub.y - size / 2, size, size); ctx.fill(); ctx.stroke();
+      }
+    },
+  };
 
   const roads = {
     id: "roads", z: 55, minRpx: networkMinRpx,
@@ -194,14 +220,14 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
   function plaques(ctx, vp, o, list) {
     o.screen();
     const busy = districtCells();
-    const placed = bannerRects(o, vp);
+    const placed = new LabelDeclutter(bannerRects(o, vp).map(([x0, y0, x1, y1]) => rect(x0, y0, x1 - x0, y1 - y0)));
     // In the City View, the open metro's hexes carry district plaques, yield chips and site labels (drawn over the
     // map each frame), so no fort or wonder plate may stand on them: the dock lists those sites instead.
     const mm = app?.cityView?.city ? app.cityView.model : null;
     for (const t of mm?.tiles || []) {
       if (t?.x == null || t?.y == null) continue;
       const [hx, hy] = o.toScreen(t.x, t.y);
-      placed.push([hx - o.Rpx * 0.95, hy - o.Rpx, hx + o.Rpx * 0.95, hy + o.Rpx * 1.05]);
+      placed.place(rect(hx - o.Rpx * 0.95, hy - o.Rpx, o.Rpx * 1.9, o.Rpx * 2.05));
     }
     const scale = Math.min(1.2, 0.85 + o.Rpx / 200);
     const g = m.w.grid;
@@ -215,12 +241,11 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
       const kind = it.kind === "fort" ? "fort" : it.wkind;
       const y = sy + size * 0.42;
       const box = drawPlaque(ctx, text, sx, y, { kind, scale, measureOnly: true });
-      if (placed.some((p) => box[0] < p[2] && p[0] < box[2] && box[1] < p[3] && p[1] < box[3])) continue;
-      placed.push(box);
+      if (!placed.place(rect(box[0], box[1], box[2] - box[0], box[3] - box[1], 2))) continue;
       drawPlaque(ctx, text, sx, y, { kind, scale });
     }
     o.world();
   }
 
-  return [roads, rail, protectedLand, restricted, hubs, forts, wonders, plates, trade];
+  return [powerGrid, roads, rail, protectedLand, restricted, hubs, forts, wonders, plates, trade];
 }

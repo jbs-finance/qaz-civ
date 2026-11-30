@@ -23,6 +23,7 @@ import { drawIcon, hasIcon } from "../icons.js";
 import { compact, popShort } from "../ext/cityView/fmt.js"; // format.js plus a 1000K → 1.0M roll-over fix
 import { cityXY, isCapital } from "../world.js";
 import { cityIsDot } from "./art/city.js";
+import { LabelDeclutter, rect } from "./declutter.js";
 
 const SERIF = '"Segoe UI Variable Display", "Aptos Display", "Trebuchet MS", system-ui, sans-serif';
 const SANS = '"Segoe UI Variable Text", Aptos, "Segoe UI", system-ui, sans-serif';
@@ -558,9 +559,11 @@ function badgeFor(badges, city) {
 }
 
 /** Population floor for map scale in screen px/km: independent of the configured hex radius. */
-function popFloor(scale) {
+export function bannerPopulationFloor(scale) {
   return scale < 0.2 ? 2e6 : scale < 0.32 ? 7e5 : scale < 0.56 ? 2.5e5
-    : scale < 0.96 ? 1.5e5 : scale < 1.6 ? 1e5 : scale < 2.8 ? 4e4 : 0;
+    // A medium close-up is where regional centres become legible.  Балхаш
+    // (73,785 in the published city directory) must join at this step.
+    : scale < 0.96 ? 1.5e5 : scale < 1.6 ? 6e4 : scale < 2.8 ? 4e4 : 0;
 }
 
 /**
@@ -579,7 +582,7 @@ function popFloor(scale) {
 export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   const { grid } = w;
   const Rpx = grid.R * cam.scale;
-  const minPop = popFloor(cam.scale);
+  const minPop = bannerPopulationFloor(cam.scale);
   const showYields = cam.scale > BANNER_YIELDS_MIN_SCALE;
   const L = cam.scale < 0.32 ? LAYOUTS.compact : LAYOUTS.full;
   // count budget: about 0.3 plates per plate-sized patch of screen (the plates themselves stay well under that)
@@ -588,7 +591,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   const tierMax = Math.max(3, Math.min(TIER_MAX, Math.round((cam.w * cam.h) / TIER_AREA)));
   const t = typeof ctx.getTransform === "function" ? ctx.getTransform() : null;
   const scale = t ? Math.max(0.5, Math.round(Math.hypot(t.a, t.b) * 4) / 4) : 1;
-  const placed = [];
+  const declutter = new LabelDeclutter();
   const hits = [];
   const sel = state.selectedCity || null;
   const hov = state.hoverCell >= 0 ? w.cityByCell?.get(state.hoverCell) ?? null : null;
@@ -597,7 +600,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   // Horizontal room for plates: the screen, or state.bannerBounds {x0, x1} (css px) beside an open dock.
   const bx0 = state.bannerBounds?.x0 ?? 0, bx1 = state.bannerBounds?.x1 ?? cam.w;
   const badges = state.cityBadges || null; // Map id → {label, color}: the city-type tab on tiered banners
-  const blocked = (r) => placed.some((p) => r.x < p.x + p.w && p.x < r.x + r.w && r.y < p.y + p.h && p.y < r.y + r.h);
+  const blocked = (r) => declutter.blocked(r);
   let shown = 0, tiers = 0;
 
   for (let k = sel ? -1 : 0; k < cities.length; k++) {
@@ -658,7 +661,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       }
     }
     if (blocked(rect)) continue;
-    placed.push(rect);
+    declutter.place(rect);
     const onScreen = x + width > 0 && x < cam.w && y + height > 0 && y < cam.h;
     if (!pinned && onScreen) {
       shown++;

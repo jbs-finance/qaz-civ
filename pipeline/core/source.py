@@ -62,6 +62,10 @@ class Source:
         """Forget a bad cached file (and its manifest entry) so the next fetch retries it."""
         fetch.discard(self.id, rel_path)
 
+    def reuse_cached(self, rel_path: str, other_source_id: str, other_rel_path: str | None = None) -> Path:
+        """Reuse exact bytes and provenance already cached by another source."""
+        return fetch.reuse_cached(self.id, rel_path, other_source_id, other_rel_path)
+
     def fetch(self, force: bool = False) -> None:
         raise NotImplementedError
 

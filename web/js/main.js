@@ -42,8 +42,7 @@ async function loadJSON(name, optional = false) {
 
 // Optional data files (docs/DATA_CONTRACTS.md). Small map-layer files are fetched right after the first frame; the
 // others only when something asks for them (app.loadData(name)). A missing file (404) loads as null.
-// military and trade have no open Kazakhstan source (DECISIONS.md), so they are not requested up front.
-const EAGER_DATA = ["infrastructure", "wonders", "places"];
+const EAGER_DATA = ["infrastructure", "wonders", "places", "power_grid", "military", "disasters"];
 const DATA_NAME = /^[a-z0-9_-]+$/;
 
 // render/snapshot.js draws a whole view into any canvas; optional, with a local fallback.

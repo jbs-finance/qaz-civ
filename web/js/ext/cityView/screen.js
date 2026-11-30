@@ -22,12 +22,81 @@ const TABS = [
   ["compare", "Compare", "layers"],
 ];
 
-// Казахстан не подменяет перепись ACS американскими категориями.  Это
-// компактный City View с реально опубликованным населением и явными пустыми
-// состояниями для не принятых таблиц БНС.
+const KZ_TABS = [
+  ["citizens", "cityViewTabResidents", "pop"],
+  ["districts", "cityViewTabDistricts", "l-developed"],
+  ["economy", "cityViewTabEconomy", "y-gold"],
+  ["workforce", "cityViewTabWorkforce", "y-production"],
+  ["resources", "cityViewTabResources", "resources"],
+  ["peers", "cityViewTabPeers", "layers"],
+  ["compare", "cityViewTabCompare", "layers"],
+];
+
+const kzMissing = () => esc(t("noDataLower"));
+const kzValue = (value, format) => Number.isFinite(value) ? esc(format(value)) : kzMissing();
+
+function kzAge(data, fips) {
+  const age = data?.states?.[fips]?.age;
+  if (!age?.counts || !age?.shares) return `<p class="muted cv-note">${esc(data?.reason || t("cityViewAgeEmpty"))}</p>`;
+  const labels = { child: t("cityViewAgeChild"), young: t("cityViewAgeYoung"), midlife: t("cityViewAgeMidlife"), elder: t("cityViewAgeElder") };
+  const keys = ["child", "young", "midlife", "elder"];
+  return `<div class="cv-kz-age">${keys.map((key) => `<div class="cv-kz-age-row">
+    <span>${esc(labels[key])}</span><b>${pct(age.shares[key], 1)}</b><small>${int(age.counts[key])}</small>
+    <i><em style="width:${Math.max(0, Math.min(100, age.shares[key] * 100))}%"></em></i>
+  </div>`).join("")}</div><p class="cv-note">${esc(data.note || t("cityRegionalContextNote"))}</p>`;
+}
+
+function kzDistricts(data, fips) {
+  const row = data?.states?.[fips];
+  if (!row?.groups) return `<p class="muted cv-note">${esc(data?.reason || t("cityViewSpecializationEmpty"))}</p>`;
+  const names = { food: t("yieldFood"), production: t("yieldProduction"), science: t("yieldScience"), culture: t("yieldCulture") };
+  const groups = Object.entries(row.groups).filter(([, value]) => value?.lq != null)
+    .sort((a, b) => b[1].lq - a[1].lq);
+  return `<p class="cv-lead">${esc(t("cityViewRegionalDistrictLead"))}</p><div class="cv-kz-lq">${groups.map(([key, value]) => `<div>
+    <span>${esc(names[key] || key)}</span><b>×${value.lq.toFixed(2)}</b><small>${value.employed == null ? kzMissing() : int(value.employed)}</small>
+  </div>`).join("")}</div><p class="cv-note">${esc(data.rule || "")}</p>`;
+}
+
+function kzPeerRows(m) {
+  const peers = m.peers || [];
+  if (!peers.length) return `<p class="muted cv-note">${esc(t("cityViewPeersEmpty"))}</p>`;
+  return `<div class="cv-kz-peers">${peers.map((peer) => `<button type="button" data-peer="${esc(peer.id)}">
+    <span><b>${esc(peer.name)}</b><small>${esc((peer.states || []).join(", "))}</small></span>
+    <strong>${int(peer.population)}</strong><i aria-hidden="true">›</i>
+  </button>`).join("")}</div>`;
+}
+
+function kzCompare(m) {
+  const rows = [m.city, ...(m.peers || [])];
+  const max = Math.max(...rows.map((city) => city.population || 0), 1);
+  return `<div class="cv-kz-compare" role="table" aria-label="${esc(t("cityViewComparePopulation"))}">${rows.map((city, index) => `<div role="row"${index ? "" : ' class="me"'}>
+    <span role="cell">${esc(city.name)}</span><b role="cell">${int(city.population)}</b>
+    <i role="cell"><em style="width:${Math.max(0, (city.population || 0) / max * 100)}%"></em></i>
+  </div>`).join("")}</div><p class="cv-note">${esc(t("cityViewComparePopulationNote"))}</p>`;
+}
+
+function wireKzTabs(el) {
+  const buttons = [...(el.querySelectorAll?.("[data-tab]") || [])];
+  const sections = [...(el.querySelectorAll?.("[data-sec]") || [])];
+  buttons.forEach((button) => {
+    button.onclick = () => goToSection(el, button.dataset.tab);
+  });
+  const update = () => {
+    const top = el.scrollTop + (el.querySelector(".cv-tabs")?.offsetHeight || 0) + 12;
+    let active = sections[0]?.dataset.sec;
+    for (const section of sections) if (section.offsetTop <= top) active = section.dataset.sec;
+    buttons.forEach((button) => button.classList.toggle("on", button.dataset.tab === active));
+  };
+  el.onscroll = update;
+  update();
+}
+
+// Kazakhstan keeps city values and regional context separate. Regional age and
+// employment data are never copied into a city row.
 export function renderKazakhstan(el, m, handlers = {}) {
   const c = m.city, state = m.states.find((s) => s.index >= 0);
   const region = m.region || {};
+  const fips = region.fips || String(state?.abbr || "").replace(/^KZ-/, "");
   const first = (keys) => keys.map((key) => region[key]).find((value) => value != null) ?? null;
   const value = (v, format) => v == null || !Number.isFinite(v) ? t("noDataLower") : format(v);
   const kzt = (v) => value(v, (x) => `${int(x)} ${t("tenge")}`);
@@ -41,15 +110,49 @@ export function renderKazakhstan(el, m, handlers = {}) {
     ["l-home", "🏠", t("housingPriceSqm"), kzt(first(["housing_price_sqm", "housing_price", "home_price_sqm", "home_value"]))],
     ["l-homeownership", "🔑", t("rent"), kzt(first(["rent_price_sqm", "average_rent", "rent", "median_rent"]))],
   ];
+  const gdp = region.gdp ?? region.yields?.gold ?? null;
+  const jobs = region.employed ?? region.jobs?.total ?? null;
   el.innerHTML = `<div class="sheet-grip cv-grip" aria-hidden="true"></div><header class="cv-head">
     <button class="icon-btn cv-close" data-close aria-label="${esc(t("cityViewClose"))}" title="${esc(t("cityViewClose"))}">${icon("close", "✕", { size: 13 })}</button>
     <div class="cv-kind">${esc(t("city"))}</div><div class="cv-title"><div class="cv-tt"><h2 class="cv-name" tabindex="-1">${esc(c.name)}</h2><div class="cv-full">${esc(c.full || c.name)}</div></div></div>
     <div class="cv-headline"><div class="cv-big"><span class="lbl">${esc(t("cityViewPopulation"))}</span><b>${int(c.population)}</b><span class="cv-sub">${esc(tf("cityViewAsOf", { year: c.population_year || c.year || t("noData") }))}</span></div></div>
     <p class="cv-note">${source}</p></header>
-    <section class="cv-sec"><h3>${esc(t("cityRegionalContext"))}</h3><p>${esc(tf("cityViewRegion", { name: state?.name || t("noData") }))}</p><p class="cv-note">${esc(t("cityRegionalContextNote"))}</p><div class="cv-stats">${metrics.map(([ic, fb, label, v]) => `<div class="cv-stat"><div class="cv-stat-top"><span class="sl">${icon(ic, fb, { size: 14 })}${esc(label)}</span><span class="sv"><b>${esc(v)}</b></span></div></div>`).join("")}</div></section>
-    <section class="cv-sec"><h3>${esc(t("advisorRolePeople"))}</h3><p class="muted cv-note">${esc(t("cityViewCensusEmpty"))}</p></section>
-    <section class="cv-sec"><h3>${esc(t("stateIndustries"))}</h3><p class="muted cv-note">${esc(t("cityViewSpecializationEmpty"))}</p></section>`;
+    <nav class="cv-tabs" aria-label="${esc(t("cityViewSections"))}">${KZ_TABS.map(([id, key, ic]) => `<button type="button" data-tab="${id}">${icon(ic, "•", { size: 14 })}<span>${esc(t(key))}</span></button>`).join("")}</nav>
+    <section class="cv-sec" id="cv-citizens" data-sec="citizens"><h3>${esc(t("cityViewResidents"))}</h3>
+      <h4 class="cv-h4">${esc(t("cityViewPopulationStrata"))}</h4><div data-kz-age><p class="muted cv-note">${esc(t("loading"))}</p></div>
+      <h4 class="cv-h4">${esc(t("cityViewLifecycle"))}</h4><p class="muted cv-note">${esc(t("cityViewLifecycleRegional"))}</p>
+      <h4 class="cv-h4">${esc(t("cityViewEducationWorkforce"))}</h4><p class="muted cv-note">${esc(t("cityViewEducationEmpty"))}</p>
+      <h4 class="cv-h4">${esc(t("cityViewAgentInspection"))}</h4><p class="muted cv-note">${esc(t("cityViewAgentEmpty"))}</p>
+    </section>
+    <section class="cv-sec" id="cv-districts" data-sec="districts"><h3>${esc(t("cityViewTabDistricts"))}</h3><div data-kz-districts><p class="muted cv-note">${esc(t("loading"))}</p></div></section>
+    <section class="cv-sec" id="cv-economy" data-sec="economy"><h3>${esc(t("cityViewTabEconomy"))}</h3>
+      <p class="cv-context">${esc(tf("cityViewRegion", { name: state?.name || t("noData") }))}. ${esc(t("cityRegionalContextNote"))}</p>
+      <div class="cv-stats"><div class="cv-stat"><div class="cv-stat-top"><span class="sl">${icon("y-gold", "💰", { size: 14 })}${esc(t("regionalProductShort"))}</span><span class="sv"><b>${kzValue(gdp, (x) => unitValue("million_kzt", x))}</b></span></div></div>${metrics.map(([ic, fb, label, v]) => `<div class="cv-stat"><div class="cv-stat-top"><span class="sl">${icon(ic, fb, { size: 14 })}${esc(label)}</span><span class="sv"><b>${esc(v)}</b></span></div></div>`).join("")}</div>
+    </section>
+    <section class="cv-sec" id="cv-workforce" data-sec="workforce"><h3>${esc(t("cityViewTabWorkforce"))}</h3><p class="cv-context">${esc(t("cityRegionalContextNote"))}</p><div class="cv-big"><span class="lbl">${esc(t("employed"))}</span><b>${jobs == null ? kzMissing() : int(jobs)}</b></div><p class="cv-note">${esc(t("cityViewWorkforceNote"))}</p></section>
+    <section class="cv-sec" id="cv-resources" data-sec="resources"><h3>${esc(t("cityViewTabResources"))}</h3><p class="muted cv-note">${esc(m.sites?.length ? t("cityViewResourceThresholdNote") : t("phase4NoResources"))}</p></section>
+    <section class="cv-sec" id="cv-peers" data-sec="peers"><h3>${esc(t("cityViewTabPeers"))}</h3><p class="cv-note">${esc(t("cityViewPeersNote"))}</p>${kzPeerRows(m)}</section>
+    <section class="cv-sec" id="cv-compare" data-sec="compare"><h3>${esc(t("cityViewTabCompare"))}</h3>${kzCompare(m)}</section>
+    <div class="cv-foot">${esc(t("cityViewRegionalFooter"))}</div>`;
   el.querySelector("[data-close]")?.addEventListener("click", handlers.onClose);
+  el.querySelectorAll?.("[data-peer]").forEach((button) => button.addEventListener("click", () => handlers.onPeer?.(button.dataset.peer)));
+  wireKzTabs(el);
+  const citizensPromise = handlers.loadData?.("citizens");
+  if (citizensPromise) citizensPromise.then((data) => {
+      const host = el.querySelector("[data-kz-age]");
+      if (host) host.innerHTML = kzAge(data, fips);
+    }).catch(() => {
+      const host = el.querySelector("[data-kz-age]");
+      if (host) host.innerHTML = `<p class="muted cv-note">${esc(t("cityViewAgeEmpty"))}</p>`;
+    });
+  const districtsPromise = handlers.loadData?.("districts");
+  if (districtsPromise) districtsPromise.then((data) => {
+      const host = el.querySelector("[data-kz-districts]");
+      if (host) host.innerHTML = kzDistricts(data, fips);
+    }).catch(() => {
+      const host = el.querySelector("[data-kz-districts]");
+      if (host) host.innerHTML = `<p class="muted cv-note">${esc(t("cityViewSpecializationEmpty"))}</p>`;
+    });
 }
 
 const signed = (g, d = 1) => (g == null ? "–" : `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(d)}%`);

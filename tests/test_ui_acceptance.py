@@ -24,8 +24,10 @@ class UiAcceptanceTests(unittest.TestCase):
         layers = (ROOT / "web/js/ext/layers/index.js").read_text()
         for field in ("f.url", "f.retrieved", "f.sha256", "f.bytes"):
             self.assertIn(field, pedia)
-        for subject in ("trade", "military", "disasters", "resources"):
+        for subject in ("trade", "disasters"):
             self.assertRegex(layers, rf'id: "{subject}".*disabled: true')
+        for subject in ("military", "resources", "power"):
+            self.assertRegex(layers, rf'id: "{subject}"(?![^\n]*disabled: true)')
 
     def test_negative_share_zoom_is_rejected(self):
         script = r"""
@@ -177,6 +179,46 @@ class UiAcceptanceTests(unittest.TestCase):
             "Rent ÷ income", ">GDP<",
         ):
             self.assertNotIn(phrase, all_ui)
+
+    def test_subject_advisors_and_full_explorer_are_connected(self):
+        index = (ROOT / "web/js/ext/advisors/index.js").read_text()
+        explorer = (ROOT / "web/js/ext/advisors/views/explorer.js").read_text()
+        for advisor in ("economy", "people", "prosperity", "knowledge", "land", "energy", "commerce", "military", "explorer"):
+            self.assertIn(f'id: "{advisor}"', index)
+        self.assertIn('import("./views/explorer.js")', index)
+        for feature in ("createTable", "createScatter", "onBrush", "renderCols", "drawScatter", "rowsHighlight"):
+            self.assertIn(feature, explorer)
+
+    def test_advisor_model_has_all_kazakhstan_levels_without_city_metric_leakage(self):
+        script = r"""
+          import fs from 'node:fs';
+          import { buildData, extendData } from './web/js/ext/advisors/core/data.js';
+          const read = name => JSON.parse(fs.readFileSync(`./web/data/${name}.json`, 'utf8'));
+          const world = read('world');
+          const app = {
+            data: {cities: read('cities'), states: read('states'), nation: read('nation'), counties: read('counties'),
+                   resources: read('resources'), sources: read('sources'), specialization: read('specialization'),
+                   military: read('military'), districts: read('districts'), citizens: read('citizens')},
+            w: {raw: world, grid: {size: world.owner.length, R: world.grid.radius, cx() { return 0; }, cy() { return 0; }}},
+            selectState() {}, selectCity() {}, loadData(name) { return Promise.resolve(this.data[name]); },
+          };
+          const data = buildData(app);
+          for (const [level, expected] of [['states', 20], ['metros', 112], ['counties', 227]]) {
+            if (data.levels[level].rows.length !== expected) throw new Error(`${level}: ${data.levels[level].rows.length}`);
+          }
+          if (!data.levels.states.field('lq_science')) throw new Error('regional specialization missing');
+          if (!data.levels.counties.field('density')) throw new Error('district density missing');
+          if (data.levels.metros.field('gdp')) throw new Error('regional GDP leaked into city rows');
+          await extendData(data, ['military', 'districts', 'citizens']);
+          const forbidden = ['Garrison', 'Installations', 'City type', 'Jobs (QCEW)', 'Average pay (QCEW)',
+                             'Executives & managers', 'Engineers & scientists'];
+          const labels = Object.values(data.levels).flatMap(level => level ? level.fields.map(field => field.label) : []);
+          for (const label of forbidden) if (labels.includes(label)) throw new Error(`US Explorer column leaked: ${label}`);
+        """
+        subprocess.run(
+            ["node", "--no-warnings", "--input-type=module", "-e", script],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+        )
 
 
 if __name__ == "__main__":

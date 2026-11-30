@@ -21,14 +21,21 @@ export const ADVISORS = [
   { id: "knowledge", roleKey: "advisorRoleKnowledge", blurbKey: "advisorBlurbKnowledge", color: "#4a86d6", dark: "#0a1c3a" },
   { id: "land", roleKey: "advisorRoleLand", blurbKey: "advisorBlurbLand", color: "#6e9a3c", dark: "#18280a" },
   { id: "energy", roleKey: "advisorRoleEnergy", blurbKey: "advisorBlurbEnergy", color: "#d98a2b", dark: "#3a1f08" },
+  { id: "commerce", roleKey: "advisorRoleCommerce", blurbKey: "advisorBlurbCommerce", color: "#5fbfbf", dark: "#0b2e2e" },
+  { id: "military", roleKey: "advisorRoleMilitary", blurbKey: "advisorBlurbMilitary", color: "#8b8070", dark: "#29241d" },
   { id: "explorer", roleKey: "advisorRoleExplorer", blurbKey: "advisorBlurbExplorer", color: "#9a7bc9", dark: "#1e1236" },
-].map((a) => ({ ...a, name: t(a.roleKey), role: t(a.roleKey), blurb: t(a.blurbKey), load: () => import("./views/kazakhstan.js") }));
+].map((a) => ({
+  ...a,
+  name: t(a.roleKey), role: t(a.roleKey), blurb: t(a.blurbKey),
+  load: () => a.id === "explorer" ? import("./views/explorer.js") : import("./views/kazakhstan.js"),
+}));
 const byId = new Map(ADVISORS.map((a) => [a.id, a]));
 // The council picker groups its advisors (any advisor not listed here is added to the last group).
 const COUNCIL = (() => {
   const g = [
-    { label: t("advisorRoleEconomy"), ids: ["economy", "prosperity", "energy"] },
+    { label: t("advisorRoleEconomy"), ids: ["economy", "prosperity", "energy", "commerce"] },
     { label: t("advisorRolePeople"), ids: ["people", "knowledge", "land"] },
+    { label: t("advisorRoleMilitary"), ids: ["military"] },
     { label: t("explorerTitle"), ids: ["explorer"] },
   ];
   const listed = new Set(g.flatMap((x) => x.ids));
@@ -62,7 +69,10 @@ export function install(app) {
   const tip = createMapTip();
   const canvas = document.getElementById("map");
 
-  const ensureData = () => (dataP ??= app.loadCounties().catch(() => null).then(() => (data = buildData(app))));
+  const ensureData = () => (dataP ??= Promise.all([
+    app.loadCounties().catch(() => null),
+    app.loadData("specialization").catch(() => null),
+  ]).then(() => (data = buildData(app))));
 
   // --- top-bar button ---------------------------------------------------------------------------------------------
   const btn = app.ui.addTopButton({

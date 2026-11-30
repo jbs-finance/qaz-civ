@@ -1,6 +1,7 @@
 // Geographic reference layers: OSM settlement labels and a toggleable 1 degree graticule.
 import { makeProjection } from "../../geo.js";
 import { getLanguage, t, tf } from "../../i18n/ru.js";
+import { LabelDeclutter, rect } from "../../render/declutter.js";
 
 const BBOX = [46, 40.5, 88, 55.5];
 const inside = (p, vp, pad = 0) => p[0] >= vp.x0 - pad && p[0] <= vp.x1 + pad && p[1] >= vp.y0 - pad && p[1] <= vp.y1 + pad;
@@ -65,11 +66,15 @@ function placesLayer(app, on, model) {
       if (vp.s < 0.88) return;
       const village = vp.s >= 2.08;
       const rows = model.rows.filter((p) => (village || !["village", "locality"].includes(p.type)) && inside([p.x, p.y], vp, 20 / vp.s)
-        && !major.some(([x, y]) => Math.hypot(x - p.x, y - p.y) < 8));
+        && !major.some(([x, y]) => Math.hypot(x - p.x, y - p.y) < 8))
+        // City, town, village and locality are the published hierarchy. Within
+        // it the only available numeric priority is the OSM population tag.
+        .sort((a, b) => ({ city: 4, town: 3, village: 2, locality: 1 }[b.type] - ({ city: 4, town: 3, village: 2, locality: 1 }[a.type])) ||
+          ((b.population || 0) - (a.population || 0)) || a.name.localeCompare(b.name, "ru"));
       o.screen();
       ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
       ctx.textBaseline = "middle";
-      const placed = [];
+      const placed = new LabelDeclutter();
       for (const p of rows) {
         const [x, y] = o.toScreen(p.x, p.y);
         const radius = p.type === "city" ? 3.2 : p.type === "town" ? 2.6 : 2;
@@ -79,11 +84,10 @@ function placesLayer(app, on, model) {
         const locale = getLanguage() === "en" ? "en-US" : "ru-RU";
         const text = p.population == null ? p.name : `${p.name} · ${p.population.toLocaleString(locale)}`;
         const width = ctx.measureText(text).width;
-        const box = [x + radius + 3, y - 7, x + radius + 7 + width, y + 7];
-        if (placed.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
-        placed.push(box);
+        const box = rect(x + radius + 3, y - 7, width + 4, 14, 2);
+        if (!placed.place(box)) continue;
         ctx.textAlign = "left"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(9,24,28,0.92)";
-        ctx.strokeText(text, box[0] + 2, y); ctx.fillStyle = "#f8efd3"; ctx.fillText(text, box[0] + 2, y);
+        ctx.strokeText(text, box.x + 4, y); ctx.fillStyle = "#f8efd3"; ctx.fillText(text, box.x + 4, y);
       }
       o.world();
     },

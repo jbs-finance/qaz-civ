@@ -916,6 +916,8 @@ cities.json is population descending dated settlement data: true x, y, containin
 
 states.json follows world.states order and contains identifiers, population, available MacroRadar measures, yields, jobs, ranks, land and label. GRP uses million_kzt, never usd. nation.json has vintage, year, nation, yields, industries. lenses.json has groups and per hex values or null, metadata, source and optional caveat. Categorical lenses use integer category indices.
 
+The Kazakhstan `housing_new_m2` lens uses the 20 BNS rows for major cities. Each published city value is repeated over the land hexes of its owning region so the lens has regional map coverage. Its description must begin with the level marker `Уровень: крупный город региона` and state that the value is neither the price of the whole region nor land value. The corresponding state row carries `home_value`, `housing_level`, `housing_as_of` and a `source_refs.housing` citation. No city value is inferred or averaged.
+
 resources.json is core eager data with types, items, summary, coverage. In this release types and items are empty; summary and coverage explain why. Empty arrays do not claim zero sites. An alternative unavailable schema may set available false with reason, sources, types and items; readers must show the reason and treat every absent value as null.
 
 ## Eager map files
@@ -930,13 +932,31 @@ places.json is eager close zoom support only: version, vintage, source ids and O
 
 specialization.json has version, country kz, vintage, period, sources, available, catalog, rule, national, states and cities. Regional LQ uses regional and national OKED employment shares. City rows are null because the available export is regional.
 
-citizens.json and districts.json are lazy. They always contain version, country, sources, available, reason, maps keyed by city id, and their other documented metadata. With available false, every city value is null. This is a deliberate visible empty state, not a failed load. counties.json is lazy and absent fields are null.
+citizens.json and districts.json are lazy. They always contain version, country, sources, available, reason, maps keyed by city id, and their other documented metadata. Kazakhstan files use `available: true` and `scope: "regional"` when a verified regional BNS table exists. `citizens.states` then contains four published age groups and `districts.states` contains regional OKED location quotients. Every `cities` value remains null: regional values are displayed only with a regional context label and are never assigned to a city. With no verified regional table, `available` is false and every city value is null. This is a deliberate visible empty state, not a failed load. counties.json is lazy and absent fields are null.
 
-Kazakhstan has no trade.json, military.json or disasters.json. The map menu shows disabled items with translated reason: no publishable interregional flow dataset, military objects excluded from the public map, and no comparable district disaster dataset.
+Kazakhstan has no trade.json. Its `military.json` is a narrow public OSM variant: `sources`, `rule`, `rules`,
+`caveats`, `components`, `installations` and `ranges` are present, while `states`, `national` and `cities` are empty.
+An installation is an OSM `landuse=military` polygon of at least 1 km². It has a source name or null, centroid,
+area, containing cell and covered cells. It contains no personnel, purpose, readiness or importance claim. The same
+rows appear in `ranges` so the public polygon is hatched. `disasters.json` is an explicit unavailable variant with
+`version`, `country`, `sources`, `vintage`, `available:false`, `reason`, empty `regions` and `types`, and `rule:null`.
+
+`power_grid.json` is eager and has `version`, `vintage`, `sources`, a published `rule`, `lines` and `substations`.
+A line is `{id, voltage_kv, pts}` where `pts` is a flat map kilometre polyline. A substation is
+`{id, name|null, voltage_kv, x, y, cell, state}`. Only OSM objects with a parseable published voltage of at least
+220 kV appear. The file is map graphics, not a power flow, capacity or network balance model.
+
+Kazakhstan `resources.json` uses the common resource shape plus `version`, `vintage` and `sources`. Power plants enter
+only when `plant:output:electricity` or `generator:output:electricity` parses to at least 100 MW. Quarries and mines
+enter from polygon area at least 1 km². A `man_made=mineshaft` point has the factual value 1 and unit `объект`.
+Every item therefore has a non-null value and the type supplies its unit. Missing OSM capacity is never estimated.
 
 ## Browser API, language and URL
 
-Core data (world, cities, states, nation, lenses, resources, sources) loads before start. infrastructure, wonders, places load eagerly after first frame. citizens, districts, specialization, counties load when needed. app.loadData(name) caches a promise and resolves missing optional data as null.
+Core data (world, cities, states, nation, lenses, resources, sources) loads before start. infrastructure, wonders,
+places, power_grid and military load eagerly after first frame. Disasters loads only to expose its unavailable reason.
+citizens, districts, specialization and counties load when needed. app.loadData(name) caches a promise and resolves
+missing optional data as null.
 
 UI strings come only from web/js/i18n/ru.js and en.js; their keys are identical. #lang=ru or #lang=en selects language; Russian is default.
 
