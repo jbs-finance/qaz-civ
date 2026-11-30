@@ -1,0 +1,6 @@
+.f6-btn { border: 1px solid #52736c; background: #163f3d; color: #f0e6c6; border-radius: 5px; padding: 5px 8px; font: 12px inherit; text-decoration: none; cursor: pointer; }
+.f6-panel { position: fixed; z-index: 30; top: 48px; right: 12px; width: min(390px, calc(100vw - 24px)); max-height: calc(100vh - 70px); overflow: auto; padding: 14px; }
+.f6-panel h2 { margin: 0 0 10px; font-size: 17px; }
+.f6-panel p { line-height: 1.4; }
+.f6-panel label, .f6-panel output { display: block; margin-top: 10px; }
+.f6-panel input { width: 100%; }
