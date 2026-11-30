@@ -32,9 +32,44 @@ export const LAND_COLOR = {
 };
 export { LAND_KEYS };
 
+/**
+ * Resolve the country from explicit data contracts. Kazakhstan adapters publish
+ * `country: "kz"`; the unmodified upstream files are the legacy US contract.
+ * Currency and units are deliberately not country signals.
+ */
+export function advisorCountry(app) {
+  const data = app?.data || {};
+  const declared = [
+    data.capabilities?.country,
+    data.specialization?.country,
+    data.citizens?.country,
+    data.districts?.country,
+    data.infrastructure?.country,
+  ].filter(Boolean);
+  const unique = [...new Set(declared)];
+  if (unique.length > 1) throw new Error(`advisors: conflicting country contracts: ${unique.join(", ")}`);
+  return unique[0] || "us";
+}
+
+function capabilityAccess(app, country) {
+  const document = app.data.capabilities;
+  const valid = document?.version === 1 && document.country === country && document.capabilities && typeof document.capabilities === "object";
+  const capabilities = valid ? document.capabilities : {};
+  return {
+    capabilities,
+    capability(id) {
+      const row = capabilities[id];
+      return row && ["available", "partial", "unavailable"].includes(row.status) ? row : null;
+    },
+  };
+}
+
 export function buildData(app) {
   const { cities = [], states = [], nation = {}, counties, resources, sources = [] } = app.data;
-  if (nation.yields?.some((y) => y.unit === "million_kzt")) return buildKazakhstanData(app);
+  const country = advisorCountry(app);
+  if (country === "kz") return buildKazakhstanData(app);
+  if (country !== "us") throw new Error(`advisors: unsupported country contract: ${country}`);
+  const capabilityModel = capabilityAccess(app, country);
   const w = app.w;
   const grid = w.grid;
   const owner = w.raw.owner;
@@ -278,7 +313,7 @@ export function buildData(app) {
 
   const countiesOffMap = counties_ ? counties_.rows.filter((r) => !counties_.cellsOf(r).length).length : 0; // no hex, not even a stand-in
   return {
-    app, nation, nat, vintage, countyVintage, countiesOffMap,
+    app, country, ...capabilityModel, nation, nat, vintage, countyVintage, countiesOffMap,
     levels: { states: states_, metros, counties: counties_ },
     stateCells, countyCells, cellMetro, metroByCity,
     items, typeById,
@@ -292,6 +327,7 @@ function buildKazakhstanData(app) {
   const { cities = [], states = [], nation = {}, counties, resources, sources = [], specialization } = app.data;
   const w = app.w, grid = w.grid, owner = w.raw.owner, countyOf = w.raw.county || [];
   const stateCells = new Map(), countyCells = new Map(), cellCity = new Map();
+  const capabilityModel = capabilityAccess(app, "kz");
   for (let cell = 0; cell < grid.size; cell++) {
     const state = owner[cell], county = countyOf[cell];
     if (state >= 0) {
@@ -409,7 +445,8 @@ function buildKazakhstanData(app) {
     });
   }
   return {
-    app, nation, nat: nation.nation || {}, vintage: nation.vintage || "", countyVintage: counties?.vintage || "",
+    app, country: "kz", ...capabilityModel,
+    nation, nat: nation.nation || {}, vintage: nation.vintage || "", countyVintage: counties?.vintage || "",
     countiesOffMap: countiesLevel ? countiesLevel.rows.filter((r) => !countiesLevel.cellsOf(r).length).length : 0,
     levels: { states: statesLevel, metros: citiesLevel, counties: countiesLevel }, stateCells, countyCells,
     cellMetro: cellCity, metroByCity: cityByObject, items: resources?.items || [],
@@ -483,10 +520,9 @@ export async function extendData(data, names) {
     if (data.extended.has(n) || !files[n] || files[n].available === false) continue;
     data.extended.add(n);
     try {
-      const kz = data.nation?.yields?.some((y) => y.unit === "million_kzt");
-      if (!kz && n === "military") extendMilitary(data, files[n]);
-      if (!kz && n === "districts") extendDistricts(data, files[n]);
-      if (!kz && n === "citizens") extendCitizens(data, files[n]);
+      if (data.country === "us" && n === "military") extendMilitary(data, files[n]);
+      if (data.country === "us" && n === "districts") extendDistricts(data, files[n]);
+      if (data.country === "us" && n === "citizens") extendCitizens(data, files[n]);
     } catch (err) {
       console.error(`advisors: could not add the ${n} columns`, err);
     }

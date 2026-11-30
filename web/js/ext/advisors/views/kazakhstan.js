@@ -22,6 +22,12 @@ export async function mount(ctx) {
   return mountMetrics(ctx, CONFIG[id] || CONFIG.economy);
 }
 
+function capabilityReason(data, id, fallback = "") {
+  const capability = data.capability?.(id);
+  if (!capability) return fallback;
+  return capability.reason_key ? t(capability.reason_key) : capability.reason || fallback;
+}
+
 function mountUnavailable({ el }, reason) {
   el.innerHTML = `<section class="adv-sec adv-explicit-empty"><h3>${esc(t("advisorNoComparableData"))}</h3><p class="adv-empty">${esc(reason)}</p><p class="adv-note">${esc(t("advisorNullPolicy"))}</p></section>`;
   return {};
@@ -31,6 +37,11 @@ async function mountEnergy(ctx) {
   const { app, data, el } = ctx;
   await Promise.all([app.loadData("infrastructure"), app.loadData("power_grid")]);
   const resources = app.data.resources || {}, infrastructure = app.data.infrastructure || {}, powerGrid = app.data.power_grid || {};
+  const resourceCapability = data.capability?.("resources");
+  const gridCapability = data.capability?.("power_grid");
+  if (resourceCapability?.status === "unavailable" && gridCapability?.status === "unavailable") {
+    return mountUnavailable(ctx, capabilityReason(data, "resources", t("phase4NoResources")));
+  }
   const items = resources.items || [], roads = infrastructure.roads || [], rail = infrastructure.rail || [];
   const body = section(el, { title: t("advisorEnergyInfrastructure"), note: esc(t("advisorEnergyNote")) });
   body.insertAdjacentHTML("beforeend", tiles([
@@ -59,25 +70,30 @@ async function mountCommerce({ app, data, el }) {
   const infrastructure = app.data.infrastructure || {};
   const roads = infrastructure.roads || [], rail = infrastructure.rail || [];
   const ports = infrastructure.ports || [], airports = infrastructure.airports || [];
+  const tradeReason = capabilityReason(data, "trade", t("advisorCommerceEmpty"));
+  const portReason = capabilityReason(data, "ports", infrastructure.rules?.ports || t("phase4NoTraffic"));
+  const airportReason = capabilityReason(data, "airports", infrastructure.rules?.airports || t("phase4NoTraffic"));
   const body = section(el, { title: t("advisorCommerceInfrastructure"), note: esc(t("advisorCommerceNote")) });
   body.insertAdjacentHTML("beforeend", tiles([
     { label: t("mapRoads"), value: int(roads.length), sub: t("advisorMapLinks") },
     { label: t("mapRail"), value: int(rail.length), sub: t("advisorMapLinks") },
-    { label: t("ports"), value: ports.length ? int(ports.length) : t("noDataLower"), sub: infrastructure.rules?.ports || t("phase4NoTraffic") },
-    { label: t("airports"), value: airports.length ? int(airports.length) : t("noDataLower"), sub: infrastructure.rules?.airports || t("phase4NoTraffic") },
+    { label: t("ports"), value: ports.length ? int(ports.length) : t("noDataLower"), sub: portReason },
+    { label: t("airports"), value: airports.length ? int(airports.length) : t("noDataLower"), sub: airportReason },
   ]));
-  body.insertAdjacentHTML("beforeend", `<p class="adv-callout">${esc(t("advisorCommerceEmpty"))}</p>`);
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, infrastructure.sources || [], [t("advisorEnergyTopologyNote"), t("advisorCommerceEmpty")]));
+  body.insertAdjacentHTML("beforeend", `<p class="adv-callout">${esc(tradeReason)}</p>`);
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, infrastructure.sources || [], [t("advisorEnergyTopologyNote"), tradeReason]));
   return {};
 }
 
 async function mountMilitary({ app, data, el, link }) {
+  const capability = data.capability?.("military");
+  if (capability?.status === "unavailable") return mountUnavailable({ el }, capabilityReason(data, "military", t("advisorMilitaryEmpty")));
   const military = await app.loadData("military");
   if (!military) return mountUnavailable({ el }, t("advisorMilitaryEmpty"));
   const installations = military.installations || [];
   const totalArea = installations.reduce((sum, item) => sum + (fin(item.area_km2) ? item.area_km2 : 0), 0);
   const named = installations.filter((item) => item.name).length;
-  const body = section(el, { title: t("advisorMilitaryPublished"), note: esc(t("osmMilitaryCaveat")) });
+  const body = section(el, { title: t("advisorMilitaryPublished"), note: esc(capabilityReason(data, "military", t("osmMilitaryCaveat"))) });
   body.insertAdjacentHTML("beforeend", tiles([
     { label: t("advisorMilitaryObjects"), value: int(installations.length), sub: t("advisorPublishedObjects") },
     { label: t("advisorMilitaryArea"), value: `${int(totalArea)} ${t("squareKilometresUnit")}`, sub: t("advisorMilitaryGeometry") },
@@ -154,7 +170,7 @@ function mountMetrics(ctx, config) {
       onHover: (row) => link.hover(row ? rowsHighlight(level, [row]) : null), onClick: (row) => level.focus(row),
     });
     const ids = [...new Set(fields.map((field) => field.source).filter(Boolean).concat(config.source || []))];
-    footer.innerHTML = sourcesHtml(data, ids, [t("advisorNullPolicy")]);
+    footer.innerHTML = sourcesHtml(data, ids, [capabilityReason(data, "advisors", t("advisorNullPolicy")), t("advisorNullPolicy")]);
   }
   render();
   return {
