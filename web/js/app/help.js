@@ -1,25 +1,25 @@
 // Keyboard & mouse cheat-sheet.
 import { icon } from "../ui/icon.js";
-import { HELP_RU } from "../i18n/ru.js";
+import { getHelpStrings } from "../i18n/ru.js";
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 const MOD = isMac ? "⌘" : "Ctrl";
 
-const ROWS = HELP_RU.groups.map(([group, rows]) => [group, rows.map(([keys, text]) => [keys.replace("Ctrl", MOD).split(", "), text])]);
-
 export function initHelp() {
+  const help = getHelpStrings();
+  const rows = help.groups.map(([group, items]) => [group, items.map(([keys, text]) => [keys.replace("Ctrl", MOD).split(", "), text])]);
   const modal = document.getElementById("help");
   if (!modal) return { open() {}, close() {}, get isOpen() { return false; } };
   const card = modal.querySelector(".help-card");
   let restore = null;
   card.innerHTML = `
-    <button class="icon-btn help-close" data-close aria-label="${HELP_RU.close}">${icon("close", "✕", { size: 13 })}</button>
-    <h2 id="help-title">${icon("help", "?", { size: 22 })}<span>${HELP_RU.title}</span></h2>
-    <div class="help-cols">${ROWS.map(([title, rows]) => `
-      <section><h3>${title}</h3>${rows.map(([keys, what]) => `
+    <button class="icon-btn help-close" data-close aria-label="${help.close}">${icon("close", "✕", { size: 13 })}</button>
+    <h2 id="help-title">${icon("help", "?", { size: 22 })}<span>${help.title}</span></h2>
+    <div class="help-cols">${rows.map(([title, items]) => `
+      <section><h3>${title}</h3>${items.map(([keys, what]) => `
         <div class="help-row"><span class="keys">${keys.map((k) => `<kbd>${k}</kbd>`).join("")}</span><span>${what}</span></div>`).join("")}
       </section>`).join("")}</div>
-    <p class="help-foot">${HELP_RU.foot}</p>`;
+    <p class="help-foot">${help.foot}</p>`;
 
   const close = () => {
     if (modal.hidden) return;

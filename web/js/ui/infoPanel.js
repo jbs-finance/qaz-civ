@@ -1,7 +1,7 @@
 // Shared building blocks for the city and state panels (both render into #city-panel).
 import { compact, dollars, esc, int, money, pct, yieldValue } from "../format.js";
 import { icon, glyph } from "./icon.js";
-import { t } from "../i18n/ru.js";
+import { t, tf, localizedYieldName } from "../i18n/ru.js";
 
 // Industry → a "district" glyph: SVG icons i-<key> from icons.js; these emoji are only the fallback.
 export const DISTRICT_ICON = {
@@ -19,13 +19,13 @@ export function yieldGrid(nation, yields, ranks = null, rankOf = 0) {
     .map((y) => {
       const v = yields?.[y.key];
       const r = ranks?.[y.key];
-      const label = y.key === "gold" ? "GDP" : y.label;
+      const label = localizedYieldName(y.key, y.label);
       const detail = v == null ? t("noDataLower") : y.description || "";
       return `<div class="yield-tile" title="${esc(y.label)}${y.key === "gold" ? ` (${t("regionalProductShort")})` : ""}: ${esc(detail)}">
         <div class="ico" style="color:${esc(y.color)}">${glyph(y, 20)}</div>
         <div class="val" style="color:${esc(y.color)}">${yieldValue(y, v)}</div>
         <div class="lbl">${esc(label)}</div>
-        ${r ? `<div class="rank" title="Rank among the ${rankOf} mapped states (1 = largest)">#${r} of ${rankOf}</div>` : ""}</div>`;
+        ${r ? `<div class="rank" title="${esc(tf("rankAmongRegions", { count: rankOf, rank: r }))}">#${r} / ${rankOf}</div>` : ""}</div>`;
     })
     .join("");
 }
@@ -43,13 +43,21 @@ export function statRow(ic, fallback, label, v, nv, fmt, higherIsGood) {
   return `<div class="stat-row"><span class="sl">${icon(ic, fallback, { size: 14 })}${esc(label)}</span><span><b>${fmt(v)}</b>${cmp}</span></div>`;
 }
 
-export function amenities(o, n) {
+const firstValue = (o, keys) => keys.map((key) => o?.[key]).find((value) => value != null) ?? null;
+const kzt = (value) => value == null || !Number.isFinite(value) ? t("noDataLower") : `${int(value)} ${t("tenge")}`;
+
+// Kazakhstan regional indicators. City cards pass their owning region because
+// MacroRadar publishes these values by region, not by city.
+export function amenities(o) {
+  const unemployment = firstValue(o, ["unemployment"]);
+  const salary = firstValue(o, ["average_salary", "salary", "avg_salary", "median_income"]);
+  const housing = firstValue(o, ["housing_price_sqm", "housing_price", "home_price_sqm", "home_value"]);
+  const rent = firstValue(o, ["rent_price_sqm", "average_rent", "rent", "median_rent"]);
   return `
-    ${statRow("unemployment", "😐", "Unemployment", o.unemployment, n.unemployment, (x) => pct(x), false)}
-    ${statRow("l-income", "💵", "Median household income", o.median_income, n.median_income, dollars, true)}
-    ${statRow("l-home", "🏠", "Median home value", o.home_value, n.home_value, dollars, null)}
-    ${statRow("l-homeownership", "🔑", "Median gross rent / mo", o.median_rent, n.median_rent, dollars, false)}
-    ${statRow(null, "⚖️", "Rent ÷ income", o.rent_burden, n.rent_burden, (x) => pct(x), false)}`;
+    ${statRow("unemployment", "😐", t("unemployment"), unemployment, null, (x) => x == null ? t("noDataLower") : pct(x), false)}
+    ${statRow("l-income", "💵", t("averageSalary"), salary, null, kzt, true)}
+    ${statRow("l-home", "🏠", t("housingPriceSqm"), housing, null, kzt, null)}
+    ${statRow("l-homeownership", "🔑", t("rent"), rent, null, kzt, false)}`;
 }
 
 // Workforce by industry with location quotients vs. the nation ("specialisation"). limit = max rows (0 = all).
@@ -61,7 +69,7 @@ export function industries(o, nation, limit = 0) {
     .filter(([, v]) => v > 0)
     .sort((a, b) => b[1] - a[1]);
   if (limit) rows = rows.slice(0, limit);
-  if (!rows.length) return `<p class="muted">No industry data.</p>`;
+  if (!rows.length) return `<p class="muted">${t("noIndustryData")}</p>`;
   const maxShare = rows[0][1] / total;
   return rows
     .map(([k, v]) => {
@@ -80,8 +88,8 @@ export function industries(o, nation, limit = 0) {
 
 export const gdpRow = (o) =>
   o.gdp != null
-    ? `<div class="stat-row"><span class="sl">${icon("y-gold", "💰", { size: 14 })}GDP${o.gdp_year ? ` (${o.gdp_year})` : ""}</span><span><b>${money(o.gdp)}</b>${
-        o.population ? `<span class="cmp">${money(o.gdp / o.population)} per person</span>` : ""}</span></div>`
+    ? `<div class="stat-row"><span class="sl">${icon("y-gold", "💰", { size: 14 })}${t("regionalProductShort")}${o.gdp_year ? ` (${o.gdp_year})` : ""}</span><span><b>${money(o.gdp)}</b>${
+        o.population ? `<span class="cmp">${money(o.gdp / o.population)} ${t("perPerson")}</span>` : ""}</span></div>`
     : "";
 
 // " · ▲ 3.4% since 2021" from growth / growth_years (cities and states), compared with the U.S. in the tooltip.
@@ -99,7 +107,7 @@ export function growthSpan(o, n = null) {
 }
 
 export const popLine = (o, extra = "") =>
-  `<div class="cp-pop">${icon("pop", "👥", { size: 16 })} <b>${int(o.population)}</b> people · ${int(o.employed)} employed${extra}</div>`;
+  `<div class="cp-pop">${icon("pop", "👥", { size: 16 })} <b>${o.population == null ? t("noDataLower") : int(o.population)}</b> ${t("population").toLowerCase()} · ${o.employed == null ? t("noDataLower") : int(o.employed)} ${t("employed").toLowerCase()}${extra}</div>`;
 
 /**
  * Fill and show the panel.

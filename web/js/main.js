@@ -22,9 +22,10 @@ import { install as installBizlens } from "./ext/bizlens/index.js";
 import { install as installSupport } from "./ext/support/index.js";
 import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
-import { applyDocumentStrings, t } from "./i18n/ru.js";
+import { applyDocumentStrings, getLanguage, localizedName, localizedYieldName, setLanguage, t } from "./i18n/ru.js";
 
 applyDocumentStrings();
+if (getLanguage() === "en") setLanguage("en");
 
 const { drawStatic, drawOverlay, OCEAN_BG } = mapRender;
 
@@ -62,13 +63,27 @@ async function main() {
     loadJSON("lenses", true), loadJSON("sources", true), loadJSON("resources", true), loadJSON("states", true),
   ]);
   const lensFile = lenses && Array.isArray(lenses.lenses) ? lenses : { vintage: "", groups: [], lenses: [] };
+  const states = Array.isArray(statesData) ? statesData : null;
+  states?.forEach((row) => { row.name = localizedName(row, row.name); });
+  cities.forEach((row) => {
+    row.name = localizedName(row, row.name);
+    row.full = localizedName({ ...row, en: row.full_en || row.en, ru: row.full_ru || row.ru, name: row.full }, row.full);
+  });
+  lensFile.groups?.forEach((row) => { row.name = localizedName(row, row.name); });
+  lensFile.lenses?.forEach((row) => { row.name = localizedName(row, row.name); });
+  nation.yields?.forEach((row) => {
+    row.label = localizedYieldName(row.key, row.label);
+    if (getLanguage() === "en" && /нет данных/i.test(row.description || "")) row.description = t("noData");
+  });
+  // Map labels are read from world.json. Use the directory's English name in
+  // memory when it exists, while leaving the committed data untouched.
+  world.states?.forEach((row, i) => { row.name = localizedName(states?.[i] || row, row.name); });
   const w = prepareWorld(world, cities, { resources });
   const state = {
     cities, lens: null, band: null, hoverCell: -1, selectedCity: null, selectedState: null, showResources: !!w.resources,
     highlight: null, // {cells?, cities?, states?, resources?, dimOthers?, color?} (render/overlays.js)
     resourceFilter: null, // {types?: Set<typeId>, minValue?: number}
   };
-  const states = Array.isArray(statesData) ? statesData : null;
   const lensById = new Map(lensFile.lenses.map((l) => [l.id, l]));
   const cityById = new Map(cities.map((c) => [c.id, c]));
   const overlays = []; // app.registerOverlay(), sorted by z
@@ -537,19 +552,19 @@ async function main() {
     announceEl.textContent = "";
     setTimeout(() => (announceEl.textContent = text), 30);
   };
-  const stateName = (idx) => states?.[idx]?.name || w.raw.states[idx]?.name || t("region");
+  const stateName = (idx) => localizedName(states?.[idx] || w.raw.states[idx], t("region"));
 
   function describeCanvas() {
     const parts = [t("mapLabel"), state.lens ? state.lens.name : ""];
-    if (state.selectedCity) parts.push(`${state.selectedCity.name} selected`);
-    else if (state.selectedState != null) parts.push(`${stateName(state.selectedState)} selected`);
+    if (state.selectedCity) parts.push(`${localizedName(state.selectedCity, state.selectedCity.name)} ${t("selected")}`);
+    else if (state.selectedState != null) parts.push(`${stateName(state.selectedState)} ${t("selected")}`);
     canvas.setAttribute("aria-label", parts.join(", "));
   }
 
   const panelCtx = () => ({
     w, nation, states, cities,
     onClose: () => clearSelection(),
-    onPedia: () => pedia.open("Yields"),
+    onPedia: () => pedia.open(t("pediaYields")),
     onState: (idx) => selectState(idx, { fly: true }),
     onCity: (city) => selectCity(city, { fly: true }),
   });
@@ -560,7 +575,7 @@ async function main() {
     state.selectedState = null;
     app.panels.city(city, panelCtx());
     if (fly && city.cell != null) focusCity(city);
-    announce(`${city.name} selected. ${city.full || ""}`);
+    announce(`${localizedName(city, city.name)} ${t("selected")}. ${city.full || ""}`);
     afterSelect();
   }
 
@@ -570,7 +585,7 @@ async function main() {
     state.selectedState = idx;
     app.panels.state(idx, panelCtx());
     if (fly) focusState(idx);
-    announce(`${stateName(idx)} selected.`);
+    announce(`${stateName(idx)} ${t("selected")}.`);
     afterSelect();
   }
 
@@ -579,7 +594,7 @@ async function main() {
     state.selectedCity = null;
     state.selectedState = null;
     app.panels.close();
-    if (had) announce("Selection closed.");
+    if (had) announce(t("selectionClosed"));
     afterSelect();
   }
 
@@ -622,6 +637,7 @@ async function main() {
           state: stateHashRef && stateHashRef.idx === state.selectedState ? stateHashRef.raw : w.raw.states[state.selectedState]?.fips,
         } : {};
       return {
+        lang: getLanguage() === "en" ? "en" : null,
         lens: state.lens?.id || null,
         ...sel,
         // at = [x km, y km, log2(scale / home-fit scale)]; during a flight, where it will land.
@@ -630,6 +646,10 @@ async function main() {
       };
     },
     apply(p, { initial }) {
+      if (!initial && (p.lang === "en" ? "en" : "ru") !== getLanguage()) {
+        setLanguage(p.lang === "en" ? "en" : "ru", { reload: true });
+        return;
+      }
       const lens = p.lens ? lensById.get(p.lens) || null : null;
       if (lens !== state.lens || state.band) setLens(lens);
       if (lens) dock.remember(lens.id);
@@ -670,13 +690,19 @@ async function main() {
   setBtn("btn-share", `${icon("share", "🔗", { size: 15 })}<span class="lbl">${t("shareButton")}</span>`);
   setBtn("btn-help", icon("help", "?", { size: 15 }));
   setBtn("btn-pedia", `${icon("pedia", "📖", { size: 16 })}<span class="lbl">${t("pediaTitle")}</span>`);
+  const langBtn = setBtn("btn-lang", getLanguage() === "en" ? "RU" : "EN");
+  if (langBtn) {
+    langBtn.setAttribute("aria-label", t("language"));
+    langBtn.title = t("switchLanguage");
+    langBtn.onclick = () => setLanguage(getLanguage() === "en" ? "ru" : "en", { reload: true });
+  }
   const searchIc = document.querySelector(".search-ic");
   if (searchIc) searchIc.innerHTML = icon("search", "🔍", { size: 14 });
   document.querySelector(".search-kbd")?.setAttribute("title", t("searchShortcut"));
 
   const search = initSearch({
     cities,
-    states: w.raw.states.map((s, i) => ({ name: states?.[i]?.name || s.name, abbr: s.abbr, population: states?.[i]?.population })),
+    states: w.raw.states.map((s, i) => ({ name: localizedName(states?.[i] || s, s.name), abbr: s.abbr, population: states?.[i]?.population })),
     onPick(r) {
       if (r.kind === "city") selectCity(r.city, { fly: true });
       else selectState(r.index, { fly: true });

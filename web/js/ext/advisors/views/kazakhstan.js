@@ -12,10 +12,11 @@ export async function mount(ctx) {
   const options = numeric.filter((k) => rows.some((r) => fin(r.v?.[k])));
   const render = (key = options[0]) => {
     const visible = key ? rows.filter((r) => fin(r.v?.[key])).sort((a, b) => b.v[key] - a.v[key]) : [];
-    el.innerHTML = `<section class="adv-sec"><h3>${esc(isExplorer ? t("explorerTitle") : t("advisorAvailable"))}</h3><p class="adv-note">${esc(isExplorer ? t("explorerText") : t("advisorPopulationNote"))}</p>${key ? `<table class="adv-table"><thead><tr><th>${esc(t("region"))}</th><th>${esc(key === "population" ? t("population") : key === "employed" ? t("advisorRolePeople") : key === "unemployment" ? t("unemployment") : t("advisorRoleProsperity"))}</th></tr></thead><tbody>${visible.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(fmtValue(key === "unemployment" ? "pct" : "int", r.v[key]))}</td></tr>`).join("")}</tbody></table>` : `<p class="adv-empty">${esc(t("advisorEmpty"))}</p>`}</section>`;
+    const label = (x) => x === "population" ? t("population") : x === "employed" ? t("employed") : x === "unemployment" ? t("unemployment") : t("averageSalary");
+    el.innerHTML = `<section class="adv-sec"><h3>${esc(isExplorer ? t("explorerTitle") : t("advisorAvailable"))}</h3><p class="adv-note">${esc(isExplorer ? t("explorerText") : t("advisorPopulationNote"))}</p>${key ? `<table class="adv-table"><thead><tr><th>${esc(t("region"))}</th><th>${esc(label(key))}</th></tr></thead><tbody>${visible.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(fmtValue(key === "unemployment" ? "pct" : "int", r.v[key]))}</td></tr>`).join("")}</tbody></table>` : `<p class="adv-empty">${esc(t("advisorEmpty"))}</p>`}</section>`;
     if (isExplorer && options.length) {
       const select = document.createElement("select"); select.className = "adv-mini"; select.setAttribute("aria-label", t("explorerValue"));
-      select.innerHTML = options.map((x) => `<option value="${x}"${x === key ? " selected" : ""}>${esc(x === "population" ? t("population") : x)}</option>`).join("");
+      select.innerHTML = options.map((x) => `<option value="${x}"${x === key ? " selected" : ""}>${esc(label(x))}</option>`).join("");
       select.onchange = () => render(select.value); el.querySelector(".adv-sec")?.prepend(select);
     }
   };

@@ -2,7 +2,7 @@ import { css } from "../color.js";
 import { esc, popShort } from "../format.js";
 import { isCapital } from "../world.js";
 import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, showPanel } from "./infoPanel.js";
-import { t, tf } from "../i18n/ru.js";
+import { t, tf, localizedName } from "../i18n/ru.js";
 
 /**
  * Opens the panel for state `idx` (index into world.json states / states.json).
@@ -16,7 +16,7 @@ export function openStatePanel(idx, ctx) {
   let st = ctx.states?.[idx];
   if (st && geo.fips && st.fips && st.fips !== geo.fips) st = ctx.states.find((s) => s.fips === geo.fips);
   st = st || { ...geo };
-  const name = st.name || geo.name || t("stateFallback");
+  const name = localizedName(st, localizedName(geo, t("stateFallback")));
   const abbr = st.abbr || geo.abbr || "";
   const count = ctx.states?.length || w.raw.states.length;
 
@@ -24,9 +24,9 @@ export function openStatePanel(idx, ctx) {
   const cityRows = cities.length
     ? `<div class="city-list">${cities
         .map((c) => {
-          const multi = (c.states || []).length > 1 ? `<span class="muted"> · ${esc(c.states.join("–"))}</span>` : "";
+          const multi = (c.states || []).length > 1 ? `<span class="muted"> · ${esc(c.states.join(", "))}</span>` : "";
           return `<button class="city-row" data-city="${esc(c.id)}" title="${esc(c.full || c.name)}">
-            <span class="cr-name">${isCapital(c) ? "★ " : ""}${esc(c.name)}${multi}</span>
+            <span class="cr-name">${isCapital(c) ? "★ " : ""}${esc(localizedName(c, c.name))}${multi}</span>
             <span class="cr-pop">${popShort(c.population)}</span><span class="cr-go" aria-hidden="true">›</span></button>`;
         })
         .join("")}</div>`
@@ -37,11 +37,11 @@ export function openStatePanel(idx, ctx) {
     kind: "state",
     stripe: css(w.stateColor[idx] || [190, 190, 190]),
     title: name,
-    sub: `${esc(abbr)}${geo.fips ? ` · FIPS ${esc(geo.fips)}` : ""}`,
+    sub: `${esc(abbr)}${geo.fips ? ` · ${t("kato")} ${esc(geo.fips)}` : ""}`,
     headExtra: hasEcon ? popLine(st, growthSpan(st, n)) : "",
     sections: [
       st.yields && { title: t("stateYields"), html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>` },
-      hasEcon && { title: t("stateLiving"), html: amenities(st, n) + gdpRow(st) },
+      hasEcon && { title: t("stateLiving"), html: amenities(st) + gdpRow(st) },
       st.support_coverage != null && { title: t("stateSupport"), html: `<p>${tf("stateSupportValue", { value: st.support_coverage })}</p>` },
       st.jobs && { title: t("stateIndustries"), html: industries(st, nation, 8) },
       { title: t("stateCities"), html: cityRows },

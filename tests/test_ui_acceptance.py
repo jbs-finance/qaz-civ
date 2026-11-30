@@ -1,4 +1,5 @@
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -22,6 +23,36 @@ class UiAcceptanceTests(unittest.TestCase):
         ru = (ROOT / "web/js/i18n/ru.js").read_text()
         self.assertIsNone(re.search("[—–−]", ru))
 
+    def test_russian_and_english_dictionaries_have_identical_nonempty_keys(self):
+        script = r"""
+          import { RU } from './web/js/i18n/ru.js';
+          import { EN } from './web/js/i18n/en.js';
+          const rk = Object.keys(RU).sort(), ek = Object.keys(EN).sort();
+          if (JSON.stringify(rk) !== JSON.stringify(ek)) throw new Error('dictionary keys differ');
+          for (const [lang, table] of [['ru', RU], ['en', EN]]) {
+            for (const [key, value] of Object.entries(table)) {
+              if (typeof value !== 'string' || !value.trim()) throw new Error(`${lang}.${key} is empty`);
+              if (/[—–−]/.test(value)) throw new Error(`${lang}.${key} contains a dash`);
+            }
+          }
+        """
+        subprocess.run(
+            ["node", "--no-warnings", "--input-type=module", "-e", script],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+        )
+
+    def test_language_is_shareable_in_hash(self):
+        script = r"""
+          import { parseHash, formatHash } from './web/js/app/urlstate.js';
+          const parsed = parseHash('#lang=en&state=10');
+          if (parsed.lang !== 'en' || parsed.state !== '10') throw new Error('language did not parse');
+          if (formatHash(parsed) !== '#lang=en&state=10') throw new Error('language did not round trip');
+        """
+        subprocess.run(
+            ["node", "--no-warnings", "--input-type=module", "-e", script],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+        )
+
     def test_known_upstream_shell_strings_are_not_hardcoded(self):
         known = (
             "Search cities & states",
@@ -39,7 +70,7 @@ class UiAcceptanceTests(unittest.TestCase):
         )
         offenders = []
         for path in (ROOT / "web/js").rglob("*.js"):
-            if path == ROOT / "web/js/i18n/ru.js":
+            if path.parent == ROOT / "web/js/i18n":
                 continue
             text = path.read_text()
             for phrase in known:
@@ -56,6 +87,31 @@ class UiAcceptanceTests(unittest.TestCase):
         info_panel = (ROOT / "web/js/ui/infoPanel.js").read_text()
         self.assertIn('missing ? t("noDataLower")', topbar)
         self.assertIn('v == null ? t("noDataLower")', info_panel)
+
+    def test_kazakhstan_cards_do_not_show_acs_labels(self):
+        card_files = [
+            ROOT / "web/js/ui/infoPanel.js",
+            ROOT / "web/js/ui/cityPanel.js",
+            ROOT / "web/js/ui/statePanel.js",
+        ]
+        text = "\n".join(path.read_text() for path in card_files)
+        for phrase in (
+            "Median household income", "Median home value", "Median gross rent / mo",
+            "Rent ÷ income", ">GDP<",
+        ):
+            self.assertNotIn(phrase, text)
+        for key in ("averageSalary", "housingPriceSqm", "rent", "regionalProductShort"):
+            self.assertIn(key, text)
+
+        all_ui = "\n".join(
+            path.read_text() for path in (ROOT / "web/js").rglob("*.js")
+            if path.parent != ROOT / "web/js/i18n"
+        )
+        for phrase in (
+            "Median household income", "Median home value", "Median gross rent / mo",
+            "Rent ÷ income", ">GDP<",
+        ):
+            self.assertNotIn(phrase, all_ui)
 
 
 if __name__ == "__main__":
