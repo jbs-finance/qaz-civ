@@ -69,10 +69,13 @@ async function main() {
     row.name = localizedName(row, row.name);
     row.full = localizedName({ ...row, en: row.full_en || row.en, ru: row.full_ru || row.ru, name: row.full }, row.full);
   });
-  lensFile.groups?.forEach((row) => { row.name = localizedName(row, row.name); });
+  lensFile.groups?.forEach((row) => { row.name = row.name_key ? t(row.name_key) : localizedName(row, row.name); });
   lensFile.lenses?.forEach((row) => {
-    row.name = localizedName(row, row.name);
+    row.name = row.name_key ? t(row.name_key) : localizedName(row, row.name);
     row.categories?.forEach((category) => { category.name = localizedName(category, category.name); });
+    if (row.unit_key) row.unit = t(row.unit_key);
+    if (row.description_key) row.description = t(row.description_key);
+    if (row.note_key) row.note = t(row.note_key);
   });
   nation.yields?.forEach((row) => {
     row.label = localizedYieldName(row.key, row.label);

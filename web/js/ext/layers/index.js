@@ -9,7 +9,7 @@
 import { createModel } from "./model.js";
 import { makeLayers } from "./layers.js";
 import { tips } from "./tips.js";
-import { t } from "../../i18n/ru.js";
+import { getLanguage, t, tf } from "../../i18n/ru.js";
 
 export const TOGGLES = [
   { id: "roads", capability: ["roads"], labelKey: "mapRoads", icon: "t-road", def: true, titleKey: "mapRoadsTitle", layers: ["roads"] },
@@ -20,7 +20,7 @@ export const TOGGLES = [
   { id: "resources", capability: ["resources"], labelKey: "mapResources", icon: "r-mine", def: true, titleKey: "mapResourcesTitle" },
   { id: "trade", capability: ["trade"], labelKey: "mapTrade", icon: "t-trade", def: false, titleKey: "mapTradeTitle", disabled: true },
   { id: "military", capability: ["military"], labelKey: "mapMilitary", icon: "d-fort", def: false, titleKey: "mapMilitaryOsmTitle", layers: ["restricted", "forts", "plates"] },
-  { id: "disasters", capability: ["disasters"], labelKey: "mapDisasters", icon: "l-hazards", def: false, titleKey: "mapDisastersTitle", disabled: true, lens: "disasters" },
+  { id: "disasters", capability: ["disasters"], labelKey: "mapDisasters", icon: "l-hazards", def: false, titleKey: "mapDisastersTitle", lens: "disasters" },
 ];
 
 /** Resolve one toggle from the explicit country capability contract. */
@@ -58,6 +58,7 @@ export function install(app) {
   model.setData("resources", app.data.resources);
   let ready = false;
   const availability = new Map();
+  let disasterToastShown = false;
   const statusTitle = (toggle, state) => {
     const label = t(state.status === "available" ? "layerAvailable" : state.status === "partial" ? "layerPartial" : "layerUnavailable");
     return [t(toggle.titleKey), label, state.reason].filter(Boolean).join(". ");
@@ -98,6 +99,13 @@ export function install(app) {
       }
     }
     model.setData(name, data);
+    if (name === "disasters" && data?.available && !disasterToastShown && data.recent?.length) {
+      const event = data.recent[0];
+      const type = data.types?.find((row) => row.id === event.type);
+      const region = getLanguage() === "en" ? event.region_name_en : event.region_name_ru;
+      disasterToastShown = true;
+      app.ui.toast(tf("disasterToast", { type: type?.name_key ? t(type.name_key) : event.type, region, date: event.date }));
+    }
     if (ready) refreshToggles();
     app.requestDraw();
   };

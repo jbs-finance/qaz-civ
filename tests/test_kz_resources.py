@@ -40,11 +40,11 @@ class KazakhstanResourceHelpersTest(unittest.TestCase):
         self.assertEqual(area, 0)
         self.assertEqual(centroid, (3, 4))
 
-    def test_disaster_unavailable_variant(self):
+    def test_disaster_check_rejects_old_unavailable_variant(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
-            (path / "disasters.json").write_text(json.dumps({"available": False, "reason": "API requires key", "regions": {}}))
-            self.assertFalse(any(level == "FAIL" for level, _ in disaster_check(path)))
+            (path / "disasters.json").write_text(json.dumps({"country": "kz", "available": False, "reason": "API requires key", "regions": {}}))
+            self.assertTrue(any(level == "FAIL" for level, _ in disaster_check(path)))
 
     def test_territorial_check_rejects_unknown_area(self):
         with tempfile.TemporaryDirectory() as tmp:

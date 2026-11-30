@@ -55,7 +55,7 @@ export function initPedia(data) {
   const unavailableTable = () => table([
     `<tr><td><b>${esc(S.pediaTrade)}</b></td><td>${esc(S.pediaTradeReason)}</td></tr>`,
     ...(!sourceById.has("kz_osm_landuse") ? [`<tr><td><b>${esc(S.pediaMilitary)}</b></td><td>${esc(S.pediaMilitaryReason)}</td></tr>`] : []),
-    `<tr><td><b>${esc(S.pediaDisasters)}</b></td><td>${esc(S.pediaDisastersReason)}</td></tr>`,
+    ...(!sourceById.has("kz_disasters") ? [`<tr><td><b>${esc(S.pediaDisasters)}</b></td><td>${esc(S.pediaDisastersReason)}</td></tr>`] : []),
     ...(!(data.resources?.items || []).length ? [`<tr><td><b>${esc(S.pediaResources)}</b></td><td>${esc(data.resources?.reason || S.pediaResourcesReason)}</td></tr>`] : []),
   ]);
 

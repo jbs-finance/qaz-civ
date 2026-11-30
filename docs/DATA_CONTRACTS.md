@@ -769,6 +769,31 @@ NOAA events span many states: never add state costs together into a national fig
 helper `disasters.county_declarations(fema_interim, geoids)` gives the per-county counts used by the `disasters` lens,
 the counties.json column and this file, so the three always agree.
 
+The Kazakhstan variant is built from the keyless GDACS GeoJSON API and has this shape:
+
+```jsonc
+{
+  "version": 1, "country": "kz", "sources": ["kz_disasters"], "available": true,
+  "scope": "region event centroid", "window": ["2000-01-01", "2026-12-01"], "as_of": "2026-12-01",
+  "rule": "…", "types": [{"id": "earthquake", "code": "EQ", "name_key": "disasterTypeEarthquake", "name": "Землетрясение", "name_en": "Earthquake"}],
+  "regions": {"10": {"name_ru": "Абайская область", "name_kk": "Абай облысы", "name_en": "Abay Region",
+    "total": 12, "by_type": {"earthquake": 10, "flood": 0, "cyclone": 0, "volcano": 0, "wildfire": 2, "drought": 0},
+    "last_date": "2026-09-01"}},
+  "events": [{"id": "EQ-123", "region": "10", "region_abbr": "KZ-10", "date": "2026-09-01",
+    "end_date": "2026-09-01", "type": "earthquake", "title": "Earthquake in Kazakhstan",
+    "longitude": 80.0, "latitude": 50.0, "alert_level": "green", "severity": 4.7,
+    "severity_unit": "M", "severity_text": "Magnitude 4.7M", "source_url": "https://www.gdacs.org/report.aspx?…"}],
+  "recent_days": 365, "recent": [/* rows from events within the window */],
+  "coverage": {"api_events": 274, "mapped_events": 249, "mapped_regions": 20,
+    "excluded": {"outside_kazakhstan": 25}, "note": "…"}
+}
+```
+
+An event is counted once by GDACS event id only when its published centroid lies strictly inside one current
+Kazakhstan first level boundary. A centroid outside the country is not moved to the nearest region. Every event keeps
+its GDACS report URL. The regional `disasters` lens repeats `regions[code].total` over land hexes owned by that region.
+This is a count of GDACS automatic global alerts, not a complete MES register, damage measure or risk estimate.
+
 ## sources.json
 
 A list of `{id, title, publisher, homepage, license, description, used_for, vintage, files: [{file, url, retrieved, sha256, bytes}]}`.
@@ -963,8 +988,9 @@ Kazakhstan has no trade.json. Its `military.json` is a narrow public OSM variant
 `caveats`, `components`, `installations` and `ranges` are present, while `states`, `national` and `cities` are empty.
 An installation is an OSM `landuse=military` polygon of at least 1 km². It has a source name or null, centroid,
 area, containing cell and covered cells. It contains no personnel, purpose, readiness or importance claim. The same
-rows appear in `ranges` so the public polygon is hatched. `disasters.json` is an explicit unavailable variant with
-`version`, `country`, `sources`, `vintage`, `available:false`, `reason`, empty `regions` and `types`, and `rule:null`.
+rows appear in `ranges` so the public polygon is hatched. `disasters.json` is the available GDACS regional event
+variant documented above. The map toggle selects its lens, and the newest event in the recent window may be shown as
+a localized toast. Labels use only keys from `web/js/i18n/ru.js` and `en.js`.
 
 `power_grid.json` is eager and has `version`, `vintage`, `sources`, a published `rule`, `lines` and `substations`.
 A line is `{id, voltage_kv, pts}` where `pts` is a flat map kilometre polyline. A substation is
