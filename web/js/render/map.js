@@ -17,6 +17,7 @@ import { drawTerrainGlyphs, GLYPHS_MIN_RPX } from "./art/terrain.js";
 import { drawCityTile, cityTileVisible, cityIsDot, metroSpill } from "./art/city.js";
 import { drawWater, drawLakeVectors, drawRivers, strokeSegs } from "./art/water.js";
 import { lodFor } from "./art/lod.js";
+import { LabelDeclutter, rect } from "./declutter.js";
 import { t } from "../i18n/ru.js";
 
 export const OCEAN_BG = OCEAN_DEEP_CSS;
@@ -239,8 +240,11 @@ export function drawStatic(ctx, vp, w, opts) {
   upTo(Z.LABELS);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (opts.labels !== false) {
-    drawNeighbourLabels(ctx, vp, w, Rpx);
-    drawStateLabels(ctx, vp, w, Rpx);
+    // One registry makes region and neighbour names negotiate the same screen
+    // space. Regions are the more local reference, so they get first claim.
+    const labels = new LabelDeclutter();
+    drawStateLabels(ctx, vp, w, Rpx, labels);
+    drawNeighbourLabels(ctx, vp, w, Rpx, labels);
   }
   lap("labels");
   upTo(Infinity);
@@ -663,7 +667,7 @@ function neighbourLabelGeometry(w) {
   return (w._neighbourLabels = out);
 }
 
-function drawNeighbourLabels(ctx, vp, w, Rpx) {
+function drawNeighbourLabels(ctx, vp, w, Rpx, placed = new LabelDeclutter()) {
   const alpha = 0.72 * (1 - smoothstep(0.58, 0.95, vp.s));
   if (alpha < 0.02) return;
   ctx.textAlign = "center";
@@ -686,6 +690,9 @@ function drawNeighbourLabels(ctx, vp, w, Rpx) {
     const widths = [...text].map((ch) => ctx.measureText(ch).width);
     const gap = px * 0.2;
     const total = widths.reduce((a, b) => a + b, 0) + gap * (widths.length - 1);
+    // A curved label is slightly taller than its font box. The conservative
+    // axis-aligned envelope is enough to prevent collisions with region names.
+    if (!placed.place(rect(sx - total / 2, sy - px * 0.95, total, px * 1.9, 3))) { ctx.restore(); continue; }
     let x = -total / 2;
     const bend = Math.min(px * 0.42, total * 0.025) * (label.index % 2 ? -1 : 1);
     for (let k = 0; k < widths.length; k++) {
@@ -723,7 +730,7 @@ function stateCells(w) {
   return w._stateCells;
 }
 
-function drawStateLabels(ctx, vp, w, Rpx) {
+function drawStateLabels(ctx, vp, w, Rpx, placed = new LabelDeclutter()) {
   const { s } = vp;
   const spaced = "letterSpacing" in ctx;
   const cells = stateCells(w);
@@ -732,7 +739,6 @@ function drawStateLabels(ctx, vp, w, Rpx) {
   ctx.lineJoin = "round";
   // Biggest labels first; a label that would collide with one already placed is dropped.
   const order = [...w.stateLabels].sort((a, b) => b.size - a.size);
-  const placed = [];
   for (const lbl of order) {
     let a = stateLabelAlpha(lbl, Rpx, s);
     if (a < 0.02) continue;
@@ -751,9 +757,7 @@ function drawStateLabels(ctx, vp, w, Rpx) {
     const tw = px * (lbl.text.length * 0.78 + LABEL_SPACING * (lbl.text.length - 1)), th = px * 0.8;
     const c = Math.abs(Math.cos(lbl.angle)), sn = Math.abs(Math.sin(lbl.angle));
     const bw = (tw * c + th * sn) / 2, bh = (tw * sn + th * c) / 2;
-    const box = [sx - bw, sy - bh, sx + bw, sy + bh];
-    if (placed.some((p) => box[0] < p[2] && p[0] < box[2] && box[1] < p[3] && p[1] < box[3])) continue;
-    placed.push(box);
+    if (!placed.place(rect(sx - bw, sy - bh, bw * 2, bh * 2, 2))) continue;
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(lbl.angle);
