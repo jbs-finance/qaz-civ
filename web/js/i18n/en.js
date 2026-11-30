@@ -309,8 +309,9 @@ export const EN = Object.freeze({
 export const HELP_EN = Object.freeze({
   title: "Controls", close: "Close help",
   groups: [
-    ["Map", [["Drag, arrows, WASD", "Move"], ["Wheel, +, -", "Zoom"], ["Double click", "Zoom to a point"], ["Minimap", "Go to a place"]]],
-    ["Actions", [["Click land", "Open region"], ["/ or Ctrl K", "Search regions"], ["L", "Switch lens"], ["?", "Open this help"], ["Esc", "Close window"]]],
+    ["Move", [["Drag, arrows, WASD", "Pan the map"], ["Wheel, +, -", "Zoom in and out"], ["Double click", "Zoom in on a spot"], ["Minimap", "Click or drag to jump"]]],
+    ["Explore", [["Click city", "Open the city screen"], ["Click land", "Open that region"], ["/ or Ctrl K", "Search cities and regions"], ["L, Shift L", "Next and previous lens"], ["Legend", "Hover or drag the scale to show only that range"], ["R", "Show or hide resources"]]],
+    ["Panels", [["?", "This help"], ["Esc", "Close help, search, Almanac, then the panel"]]],
   ],
-  foot: "Every value is linked to an open source. The full list is in the Almanac. The address bar stores the current map view.",
+  foot: "Every number traces back to public data: open the Almanac for sources. The link in the address bar reopens this exact view. Based on usaciv by Andrej Karpathy (karpathy.ai/usaciv), MIT licence.",
 });

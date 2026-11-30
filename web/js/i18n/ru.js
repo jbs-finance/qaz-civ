@@ -344,7 +344,7 @@ export function setLanguage(lang, { reload = false } = {}) {
 export const localizedName = (row, fallback = "") => {
   if (!row) return fallback;
   if (activeLanguage === "en") return row.en || row.name_en || row.names?.en || row.name || fallback;
-  return row.ru || row.name_ru || row.names?.ru || row.name || fallback;
+  return row.ru || row.name || row.name_ru || row.names?.ru || fallback; // name is the display label (Kazakh short region names, owner 30.11.2026)
 };
 
 const YIELD_KEYS = Object.freeze({ food: "yieldFood", production: "yieldProduction", gold: "yieldGold", science: "yieldScience", culture: "yieldCulture" });
@@ -353,10 +353,11 @@ export const localizedYieldName = (key, fallback = "") => YIELD_KEYS[key] ? t(YI
 export const HELP_RU = Object.freeze({
   title: "Управление", close: "Закрыть справку",
   groups: [
-    ["Карта", [["Перетаскивание, стрелки, WASD", "Перемещение"], ["Колесо, +, -", "Масштаб"], ["Двойной щелчок", "Приблизить точку"], ["Миникарта", "Перейти к месту"]]],
-    ["Работа", [["Щелчок по суше", "Открыть регион"], ["/ или Ctrl K", "Поиск регионов"], ["L", "Переключить линзу"], ["?", "Открыть эту справку"], ["Esc", "Закрыть окно"]]],
+    ["Движение", [["Перетаскивание, стрелки, WASD", "Перемещение по карте"], ["Колесо, +, -", "Приблизить и отдалить"], ["Двойной щелчок", "Приблизить точку"], ["Миникарта", "Щелчок или перетаскивание для перехода"]]],
+    ["Исследование", [["Щелчок по городу", "Открыть экран города"], ["Щелчок по суше", "Открыть регион"], ["/ или Ctrl K", "Поиск городов и регионов"], ["L, Shift L", "Следующая и предыдущая линза"], ["Легенда", "Наведите или протяните шкалу, чтобы показать только этот диапазон"], ["R", "Показать или скрыть ресурсы"]]],
+    ["Панели", [["?", "Эта справка"], ["Esc", "Закрыть справку, поиск, Альманах, затем панель"]]],
   ],
-  foot: "Каждое значение связано с открытым источником. Полный список находится в Альманахе. Адресная строка хранит текущий вид карты.",
+  foot: "Каждое число связано с открытыми данными: источники в Альманахе. Ссылка в адресной строке открывает этот же вид. Основано на usaciv Андрея Карпатого (karpathy.ai/usaciv), лицензия MIT.",
 });
 
 export const getHelpStrings = () => activeLanguage === "en" ? HELP_EN : HELP_RU;
