@@ -43,6 +43,15 @@ export function install(app) {
   }
 
   const apply = (name, data) => {
+    // Network link names are optional.  The required labels are the class
+    // tables, whose snake_case keys are part of infrastructure.json's public
+    // contract; report a malformed payload but still let the model normalise
+    // and draw any valid numeric links it contains.
+    if (name === "infrastructure" && data) {
+      for (const key of ["road_classes", "rail_tiers"]) {
+        if (!Array.isArray(data[key])) console.warn(`map layers: infrastructure.${key} is missing`);
+      }
+    }
     model.setData(name, data);
     app.requestDraw();
   };

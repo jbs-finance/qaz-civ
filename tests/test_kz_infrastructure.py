@@ -35,8 +35,27 @@ class KazakhstanInfrastructureTest(unittest.TestCase):
         a, b, c = grid.index(2, 3), grid.index(3, 3), grid.index(4, 3)
         previous = infra.CORRIDORS
         try:
-            infra.CORRIDORS = {"test": [grid.center(*grid.col_row(a)), grid.center(*grid.col_row(c))]}
-            result = infra.corridor_components(grid, [[a, b, 0], [b, c, 0]], Identity())
+            infra.CORRIDORS = [("test", ["a", "c"])]
+            result = infra.corridor_components(
+                grid, [[a, b, 0], [b, c, 0]],
+                {"a": grid.center(*grid.col_row(a)), "c": grid.center(*grid.col_row(c))},
+            )
         finally:
             infra.CORRIDORS = previous
-        self.assertEqual({x["component"] for x in result["test"]}, {0})
+        self.assertEqual({x["component"] for x in result["test"]["anchors"]}, {0})
+        self.assertEqual(result["test"]["max_gap_km"], 0)
+        self.assertTrue(result["test"]["connected"])
+
+    def test_rail_selection_keeps_only_attached_untagged_segments(self):
+        records = [
+            {"id": 1, "tags": {"usage": "main"}, "nodes": [1, 2], "points": [(0, 0), (2, 0)]},
+            {"id": 2, "tags": {}, "nodes": [2, 3], "points": [(2, 0), (4, 0)]},
+            {"id": 3, "tags": {}, "nodes": [8, 9], "points": [(40, 0), (42, 0)]},
+            {"id": 4, "tags": {"usage": "industrial"}, "nodes": [2, 10], "points": [(2, 0), (3, 1)]},
+        ]
+        self.assertEqual([r["id"] for r in infra.select_rail(records, Identity())], [1, 2])
+
+    def test_topology_junction_survives_simplification(self):
+        main = {"nodes": [1, 2, 3]}
+        points = [(0, 0), (5, 0), (10, 0)]
+        self.assertEqual(infra._simplify_topology(main, points, {2}), points)

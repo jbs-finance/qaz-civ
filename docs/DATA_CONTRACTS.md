@@ -520,46 +520,44 @@ Districts (fixed ids, in this order; NAICS 2022):
 
 ### infrastructure.json (eager)
 
-Tile improvements: roads and rail rasterised onto hex links (no polylines), plus ports and airports as sites. Built by
-`pipeline/build/infrastructure.py` from `natural_earth_roads` (NE 1:10m roads + railroads, pinned v5.1.2), `usace_ports`
-and `faa_airports` (both in `pipeline/sources/transport_hubs.py`). About 200 kB.
+Tile improvements: roads and rail rasterised onto hex links (no polylines), plus ports and airports as sites. The
+Kazakhstan output is built by `pipeline/build/kz_infrastructure.py` from the cached Geofabrik OpenStreetMap PBF under
+ODbL. The legacy US output is built by `pipeline/build/infrastructure.py` from Natural Earth, USACE and FAA.
 
 ```jsonc
 {
-  "version": 1,
-  "vintage": {"roads": "Natural Earth v5.1.2 (1:10m)", "rail": "…", "ports": "USACE principal ports, CY2023 tonnage",
-              "airports": "FAA CY2025 enplanements, CY2025 all-cargo"},
-  "sources": ["natural_earth_roads", "usace_ports", "faa_airports"],
+  "version": 1, "country": "kz",
+  "vintage": {"roads": "Geofabrik latest export retrieved 2026-11-30", "rail": "…",
+              "ports": "Нет данных", "airports": "Нет данных"},
+  "sources": ["kz_osm_places"],
   "rules": {"roads": "…", "rail": "…", "ports": "…", "airports": "…"},   // selection rules, quotable in the UI
-  "road_classes": [{"id": "interstate", "name": "Interstate"}, {"id": "major", "name": "Major highway"}],
-  "rail_tiers": [{"id": "main", "name": "Main line"}, {"id": "secondary", "name": "Secondary line"}],
-  "hubs": {"L": "Large hub", "M": "Medium hub", "S": "Small hub", "N": "Nonhub primary"},
-  "roads": [[3721, 3722, 0, "I-95"]],   // [cell a, cell b, class index, route name or null]; a < b, neighbours, unique pair
+  "road_classes": [{"id": "main", "name": "Основная автодорога"}, {"id": "other", "name": "Прочая основная автодорога"}],
+  "rail_tiers": [{"id": "main", "name": "Главная железнодорожная линия"}, {"id": "branch", "name": "Ответвление"}],
+  "hubs": {},
+  "roads": [[3721, 3722, 0]],            // [cell a, cell b, class index]; a < b, neighbours, unique pair
   "rail": [[3721, 3845, 0]],            // [a, b, tier index]; a < b, neighbours, unique pair
-  "ports": [{"id": "2031", "name": "Houston Port Authority", "type": "coastal|great_lakes|inland", "rank": 1,
-             "tons": 309531236, "domestic": …, "foreign": …, "imports": …, "exports": …, "year": 2023,   // short tons
-             "x": …, "y": …, "cell": 9123, "county": "48201", "cbsa": "26420", "state": "TX"}],     // sorted by rank
-  "airports": [{"id": "ATL", "name": "Hartsfield/Jackson Atlanta International", "city": "Atlanta", "hub": "L|M|S|N|null",
-                "enplanements": 51459786, "enplanements_prev": 52511402, "cargo_lbs": 2864017498 | null, "year": 2025,
-                "x": …, "y": …, "cell": …, "county": …, "cbsa": …, "state": "GA"}]   // sorted by enplanements, desc
+  "ports": [], "airports": [],
+  "network_validation": {"max_gap_km": 5, "corridors": {
+    "Алматы, Достык": {"anchors": [{"name": "Алматы", "cell": 16953, "distance_km": 10.1, "component": 0},
+      {"name": "Достык", "cell": 14286, "distance_km": 3.1, "component": 0}],
+      "gaps_km": [0.0], "max_gap_km": 0.0, "connected": true}
+  }}
 }
 ```
 
-* **Links** join **neighbouring** cells, at least one end on US land (`owner >= 0`) and neither end foreign land
-  (`owner == -2`). Each line is sampled every 4 km, gaps are filled by a hex line walk, and a cell the line only clips
-  at a corner is dropped (so a road along a row boundary does not zigzag). A pair appears once, with its best class
-  (an Interstate link is never also a major link). Rail samples inside Canada or Mexico are dropped.
-* **Road classes**: 0 = every NE road with `level == "Interstate"`; 1 = other roads at NE scale rank ≤ 6 plus
-  expressways typed "Major Highway"/"Beltway". Route names: `I-95`, `US 101`, or the NE name for state roads; where
-  several routes share a link the lowest number wins. **Rail tiers**: 0 = NE scale rank ≤ 5, 1 = 6–7.
-  Natural Earth road and rail work is map art, not statistics (older alignment, about half the real rail network).
-* **Ports**: USACE principal ports in the lower 48 (port-area centroid; long river ports are approximate). **Airports**:
-  every primary airport (`hub` L/M/S/N) plus every airport in FAA's all-cargo table (`hub` null if not primary),
-  placed by FAA id with the NASR airport master. `enplanements` null when the airport is only in the cargo table;
-  `cargo_lbs` (all-cargo landed weight) null when it is not in the cargo table (not zero cargo).
-* A site's `cell` is the US land cell at its point, else the nearest within 2 hexes; `x`/`y` stay the true position (a
-  port's may be on water). `county`/`cbsa` come from that cell's centre county (OMB delineation, cities.json ids only).
-  Tons and pounds are as published (short tons, landed lbs).
+* Kazakhstan **links** are exactly `[a, b, class]`. They join neighbouring cells, are unique, and use the best class
+  where geometries overlap. OSM geometry is sampled every 4 km and clipped against the exact Kazakhstan boundary.
+  A coarse cell centre may lie over water or foreign land while the source line inside that cell is in Kazakhstan;
+  `owner` therefore does not clip Kazakhstan transport.
+* Kazakhstan **roads** keep `highway=motorway|trunk|primary`: class 0 is motorway or trunk, class 1 is primary.
+  **Rail** keeps non-service `railway=rail` with `usage=main`, `usage=branch`, plus untagged components attached to that
+  network. Shared OSM nodes survive Douglas Peucker simplification and endpoints within 1 km are joined. Tier 0 is
+  main or attached untagged rail; tier 1 is branch.
+* `network_validation` covers seven named corridors. Every corridor holds sourced settlement anchors, gaps between
+  their rail components, the maximum gap and `connected`. `pipeline check` fails when a corridor is missing or its
+  maximum break exceeds 5 km.
+* Kazakhstan `ports` and `airports` are empty until licensed traffic statistics are available. The US variant retains
+  four-value road rows `[a,b,class,route]` and the USACE and FAA site fields documented by its builders and checks.
 
 ### trade.json (eager)
 
@@ -922,7 +920,7 @@ resources.json is core eager data with types, items, summary, coverage. In this 
 
 ## Eager map files
 
-infrastructure.json has version, vintage, source ids, rules, road and rail classes, roads, rail, ports, airports and hubs. Roads and rail are Natural Earth cartography. Ports and airports remain empty until open licensed traffic statistics exist.
+infrastructure.json has version, country, vintage, source ids, rules, road and rail classes, roads, rail, ports, airports, hubs and rail network validation. Kazakhstan roads and rail come from OpenStreetMap through Geofabrik under ODbL and use `[a,b,class]` rows. Ports and airports remain empty until open licensed traffic statistics exist.
 
 wonders.json has version, vintage, sources, published rules, coverage, national, wonders. Each wonder has rule, rank, true coordinates, cell, state, metrics and source. UNESCO attribution and CC BY SA terms remain with the output.
 

@@ -452,9 +452,9 @@ def _transport_way(message: bytes, strings: list[str]):
         elif number == 8:
             refs = list(_packed(value))
     tags = {strings[k]: strings[v] for k, v in zip(keys, values) if strings[k] in TRANSPORT_KEYS}
-    # ``usage`` is not mapped uniformly on Kazakhstan's through lines. Keep
-    # every non-service railway=rail way: main/branch retain their class, all
-    # other published usage values are rendered as the secondary class.
+    # ``usage`` is not mapped uniformly on Kazakhstan's through lines. Extract
+    # every non-service railway=rail way; the builder selects main, branch and
+    # connected untagged components after it can inspect network topology.
     rail = tags.get("railway") == "rail" and tags.get("service") is None
     road = tags.get("highway") in {"motorway", "trunk", "primary"}
     if not (rail or road) or len(refs) < 2:
@@ -551,9 +551,13 @@ def pbf_transport(path) -> dict:
         raise ValueError(f"OSM PBF transport nodes missing: {len(wanted_nodes) - len(coords)} of {len(wanted_nodes)}")
     lines = []
     for rec in selected:
-        points = [coords[n] for n in rec.pop("nodes") if n in coords]
+        pairs = [(n, coords[n]) for n in rec.pop("nodes") if n in coords]
+        points = [point for _node, point in pairs]
         if len(points) >= 2:
-            lines.append({**rec, "points": points})
+            # Keep the OSM node ids alongside coordinates.  Rail builders use
+            # shared ids as protected junctions, so line simplification cannot
+            # erase a branch connection that occurs inside another OSM way.
+            lines.append({**rec, "nodes": [node for node, _point in pairs], "points": points})
     return {"roads": [x for x in lines if x["kind"] == "road"], "rail": [x for x in lines if x["kind"] == "rail"]}
 
 

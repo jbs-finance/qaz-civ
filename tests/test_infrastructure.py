@@ -137,8 +137,15 @@ class CheckTest(unittest.TestCase):
         doc = good_doc()
         doc["country"] = "kz"
         self.assertIn("FAIL", self.levels(self.run_check(doc)))
-        doc["network_validation"] = {"max_gap_km": 5, "corridors": {"Балхаш": [{"cell": 1, "distance_km": 2, "component": 0}]}}
+        row = {"anchors": [{"name": "A", "cell": 1, "distance_km": 2, "component": 0},
+                           {"name": "B", "cell": 2, "distance_km": 2, "component": 0}],
+               "gaps_km": [0], "max_gap_km": 0, "connected": True}
+        doc["network_validation"] = {"max_gap_km": 5, "corridors": {
+            name: dict(row) for name in infra.KZ_RAIL_CORRIDORS
+        }}
         self.assertNotIn("FAIL", self.levels(self.run_check(doc)))
+        doc["network_validation"]["corridors"]["Алматы, Достык"] = {**row, "gaps_km": [6], "max_gap_km": 6, "connected": False}
+        self.assertIn("FAIL", self.levels(self.run_check(doc)))
 
     def test_violations_fail(self):
         def non_neighbour(d):

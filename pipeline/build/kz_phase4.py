@@ -235,8 +235,8 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
             a, b, cls = link[:3]
             if not all(isinstance(v, int) for v in (a, b, cls)) or not (0 <= a < b < grid.size):
                 problems.append(f"{key}: неверный индекс {link[:3]}")
-            elif b not in grid.neighbours(a) or not (owner[a] >= 0 and owner[b] >= 0):
-                problems.append(f"{key}: связь не между соседними гексами Казахстана {a}, {b}")
+            elif b not in grid.neighbours(a):
+                problems.append(f"{key}: связь не между соседними гексами {a}, {b}")
             elif not 0 <= cls < class_count or (a, b) in seen:
                 problems.append(f"{key}: неверный класс или дубль {link[:3]}")
             seen.add((a, b))

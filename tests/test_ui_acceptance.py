@@ -85,6 +85,21 @@ class UiAcceptanceTests(unittest.TestCase):
         """
         subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
 
+    def test_data_urls_allow_only_http_and_https(self):
+        script = r"""
+          import { safeHttpUrl } from './web/js/format.js';
+          import { renderKazakhstan } from './web/js/ext/cityView/screen.js';
+          for (const value of ['javascript:alert(1)', 'data:text/html,x', 'file:///tmp/x', '/relative']) {
+            if (safeHttpUrl(value) !== null) throw new Error(`unsafe URL accepted: ${value}`);
+          }
+          if (!safeHttpUrl('https://example.com/a').startsWith('https://')) throw new Error('https rejected');
+          if (!safeHttpUrl('http://example.com/a').startsWith('http://')) throw new Error('http rejected');
+          const el = {innerHTML: '', querySelector() { return null; }};
+          renderKazakhstan(el, {city: {name: 'X', population: 1, source: {url: 'javascript:alert(1)'}}, states: []});
+          if (el.innerHTML.includes('javascript:')) throw new Error('City View emitted a javascript URL');
+        """
+        subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
+
     def test_known_upstream_shell_strings_are_not_hardcoded(self):
         known = (
             "Search cities & states",

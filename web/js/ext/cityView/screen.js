@@ -2,7 +2,7 @@
 // Citizens (figure rows from citizens.json), Districts (districts.json + military.json), Economy, Workforce,
 // Resources and Compare. Plain HTML strings + inline SVG charts; render(el, model, handlers) fills `el`. The
 // citizens and districts files load on demand (h.loadData) and fill their sections when they arrive.
-import { dollars, esc, int, pct, unitPerPerson, unitValue } from "../../format.js";
+import { dollars, esc, int, pct, safeHttpUrl, unitPerPerson, unitValue } from "../../format.js";
 import { compact, money, popShort, yieldValue } from "./fmt.js";
 import { icon, glyph } from "../../ui/icon.js";
 import { css } from "../../color.js";
@@ -31,7 +31,7 @@ export function renderKazakhstan(el, m, handlers = {}) {
   const first = (keys) => keys.map((key) => region[key]).find((value) => value != null) ?? null;
   const value = (v, format) => v == null || !Number.isFinite(v) ? t("noDataLower") : format(v);
   const kzt = (v) => value(v, (x) => `${int(x)} ${t("tenge")}`);
-  const sourceUrl = c.source?.url;
+  const sourceUrl = safeHttpUrl(c.source?.url);
   const source = sourceUrl
     ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(t("cityPopulationSourceLink"))}</a>`
     : esc(t("cityPopulationSourceMissing"));

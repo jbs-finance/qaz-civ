@@ -1,5 +1,5 @@
 import { css } from "../color.js";
-import { esc } from "../format.js";
+import { esc, safeHttpUrl } from "../format.js";
 import { isCapital } from "../world.js";
 import { yieldGrid, amenities, industries, gdpRow, popLine, growthSpan, showPanel, hidePanel } from "./infoPanel.js";
 import { t, localizedName } from "../i18n/ru.js";
@@ -24,7 +24,7 @@ export function openCityPanel(city, ctx) {
     .join("");
 
   const growth = growthSpan(city, n);
-  const sourceUrl = city.source?.url;
+  const sourceUrl = safeHttpUrl(city.source?.url);
   const source = sourceUrl
     ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">${t("cityPopulationSourceLink")}</a>`
     : t("cityPopulationSourceMissing");
