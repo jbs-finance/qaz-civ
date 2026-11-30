@@ -8,6 +8,7 @@ import { section, tiles, chips, segmented, mapPicker, sourcesHtml } from "../cor
 import { rowsHighlight, extendData } from "../core/data.js";
 import { countyLens, stateLens } from "../core/lenses.js";
 import { frameBox, focusPoint } from "../core/frame.js";
+import { t } from "../../../i18n/ru.js";
 
 // Original colours per component (branch hues; reserve = lighter, Guard = gold tones).
 const COMP_COLOR = {
@@ -261,7 +262,7 @@ export async function mount(ctx) {
   const rBody = section(el, { title: "Ranges and restricted ground", note: esc(mil.rules?.ranges || "") });
   const ranges = (mil.ranges || []).map((r) => ({ ...r, key: r.id }));
   const rTable = createTable(rBody, {
-    caption: "Largest military ranges", rank: true, maxHeight: 240,
+    caption: t("largestMilitaryRanges"), rank: true, maxHeight: 240,
     columns: [
       { key: "name", label: "Range", align: "l", width: "minmax(0,2fr)", value: (r) => r.name, html: (r) => `<i class="dot" style="background:${esc(compById.get(r.component)?.color || "#999")}"></i>${esc(r.name)}` },
       { key: "state", label: "State", align: "l", width: "40px", value: (r) => r.state, text: (r) => r.state || "–" },

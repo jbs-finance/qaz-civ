@@ -389,7 +389,7 @@ async function main() {
   }
 
   // The part of the screen not covered by the top bar, the docks (app.ui.dock) and an open panel / bottom sheet
-  // (css px). Open docks always count (an extension's dashboard covers the map whether or not a panel is open);
+  // (css px). Visible docks always count (an extension's dashboard covers the map whether or not a panel is open);
   // only the home fit calls visibleArea(false, false), so URL zoom levels stay comparable.
   const panelShown = () => !!panelEl && !panelEl.hidden;
   const NO_DOCKS = { l: 0, r: 0, open: false };

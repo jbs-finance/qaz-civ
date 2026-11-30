@@ -23,6 +23,8 @@ LAYER = "gis_osm_places_free_1"
 LANDUSE_LAYER = "gis_osm_landuse_a_free_1"
 KINDS = {"city", "town", "village"}
 CONTROL_LOCALITIES = {"Восточный Коунрад"}
+MAX_PBF_BLOCK_SIZE = 32 * 1024 * 1024
+MAX_PBF_HEADER_SIZE = 64 * 1024
 
 
 def _members(zf: zipfile.ZipFile, layer=LAYER) -> dict[str, str]:
@@ -78,14 +80,16 @@ def _shp_points(data: bytes):
     if len(data) < 100 or struct.unpack_from(">I", data, 0)[0] != 9994:
         raise ValueError("invalid shapefile header")
     pos = 100
-    while pos + 8 <= len(data):
+    while pos < len(data):
+        if len(data) - pos < 8:
+            raise ValueError("truncated shapefile record header")
         _number, words = struct.unpack_from(">II", data, pos)
         pos += 8
         size = words * 2
+        if size < 4 or size > len(data) - pos:
+            raise ValueError("truncated shapefile record")
         record = data[pos:pos + size]
         pos += size
-        if len(record) != size or size < 4:
-            raise ValueError("truncated shapefile record")
         shape_type = struct.unpack_from("<I", record, 0)[0]
         if shape_type == 0:
             yield None
@@ -100,10 +104,14 @@ def _shp_polygons(data: bytes):
     if len(data) < 100 or struct.unpack_from(">I", data, 0)[0] != 9994:
         raise ValueError("invalid shapefile header")
     pos = 100
-    while pos + 8 <= len(data):
+    while pos < len(data):
+        if len(data) - pos < 8:
+            raise ValueError("truncated shapefile record header")
         _number, words = struct.unpack_from(">II", data, pos)
         pos += 8
         size = words * 2
+        if size < 4 or size > len(data) - pos:
+            raise ValueError("truncated shapefile record")
         record = data[pos:pos + size]
         pos += size
         shape_type = struct.unpack_from("<I", record, 0)[0]
@@ -113,8 +121,14 @@ def _shp_polygons(data: bytes):
         if shape_type != 5 or len(record) < 44:
             raise ValueError(f"unexpected shape type {shape_type} in landuse polygon layer")
         parts_count, points_count = struct.unpack_from("<II", record, 36)
+        if parts_count > (len(record) - 44) // 4:
+            raise ValueError("shapefile parts exceed polygon record")
         parts = list(struct.unpack_from(f"<{parts_count}I", record, 44))
         start = 44 + 4 * parts_count
+        if points_count > (len(record) - start) // 16:
+            raise ValueError("shapefile points exceed polygon record")
+        if parts_count and (parts[0] != 0 or any(a >= b for a, b in zip(parts, parts[1:])) or parts[-1] >= points_count):
+            raise ValueError("invalid shapefile polygon part offsets")
         points = [struct.unpack_from("<dd", record, start + i * 16) for i in range(points_count)]
         ends = parts[1:] + [points_count]
         yield [points[a:b] for a, b in zip(parts, ends)]
@@ -155,11 +169,17 @@ def _fields(data: bytes):
         if wire == 0:
             value, pos = _varint(data, pos)
         elif wire == 1:
+            if len(data) - pos < 8:
+                raise ValueError("truncated protobuf fixed64 field")
             value, pos = data[pos:pos + 8], pos + 8
         elif wire == 2:
             size, pos = _varint(data, pos)
+            if size > len(data) - pos:
+                raise ValueError("truncated protobuf length-delimited field")
             value, pos = data[pos:pos + size], pos + size
         elif wire == 5:
+            if len(data) - pos < 4:
+                raise ValueError("truncated protobuf fixed32 field")
             value, pos = data[pos:pos + 4], pos + 4
         else:
             raise ValueError(f"unsupported protobuf wire type {wire}")
@@ -178,16 +198,31 @@ def _zigzag(value: int) -> int:
 
 
 def _blob(blob: bytes) -> bytes:
-    raw = compressed = None
+    raw = compressed = raw_size = None
     for number, _wire, value in _fields(blob):
         if number == 1:
             raw = value
+        elif number == 2:
+            raw_size = value
         elif number == 3:
             compressed = value
     if raw is not None:
+        if len(raw) > MAX_PBF_BLOCK_SIZE:
+            raise ValueError("OSM PBF raw blob exceeds 32 MiB")
         return raw
     if compressed is not None:
-        return zlib.decompress(compressed)
+        if raw_size is not None and raw_size > MAX_PBF_BLOCK_SIZE:
+            raise ValueError("OSM PBF uncompressed blob exceeds 32 MiB")
+        decoder = zlib.decompressobj()
+        data = decoder.decompress(compressed, MAX_PBF_BLOCK_SIZE + 1)
+        if len(data) > MAX_PBF_BLOCK_SIZE or decoder.unconsumed_tail:
+            raise ValueError("OSM PBF uncompressed blob exceeds 32 MiB")
+        data += decoder.flush(MAX_PBF_BLOCK_SIZE + 1 - len(data))
+        if len(data) > MAX_PBF_BLOCK_SIZE:
+            raise ValueError("OSM PBF uncompressed blob exceeds 32 MiB")
+        if raw_size is not None and len(data) != raw_size:
+            raise ValueError("OSM PBF uncompressed blob size mismatch")
+        return data
     raise ValueError("unsupported OSM PBF blob compression")
 
 
@@ -240,7 +275,12 @@ def pbf_tags(path, wanted: set[int], wanted_ways: set[int] | None = None) -> tup
                 break
             if len(head) != 4:
                 raise ValueError("truncated OSM PBF block header")
-            header = fh.read(struct.unpack(">I", head)[0])
+            header_size = struct.unpack(">I", head)[0]
+            if header_size > MAX_PBF_HEADER_SIZE:
+                raise ValueError("OSM PBF blob header exceeds 64 KiB")
+            header = fh.read(header_size)
+            if len(header) != header_size:
+                raise ValueError("truncated OSM PBF blob header")
             kind, size = None, None
             for number, _wire, value in _fields(header):
                 if number == 1:
@@ -249,7 +289,14 @@ def pbf_tags(path, wanted: set[int], wanted_ways: set[int] | None = None) -> tup
                     size = value
             if size is None:
                 raise ValueError("OSM PBF blob header has no size")
-            payload = _blob(fh.read(size))
+            if size > MAX_PBF_BLOCK_SIZE:
+                raise ValueError("OSM PBF blob exceeds 32 MiB")
+            blob = fh.read(size)
+            if len(blob) != size:
+                raise ValueError("truncated OSM PBF blob")
+            payload = _blob(blob)
+            if len(payload) > MAX_PBF_BLOCK_SIZE:
+                raise ValueError("OSM PBF uncompressed blob exceeds 32 MiB")
             if kind != "OSMData":
                 continue
             strings, groups = [], []

@@ -27,7 +27,7 @@ export function mount(ctx) {
   const topInd = Object.entries(gdpInd).filter(([, v]) => fin(v)).sort((a, b) => b[1] - a[1])[0];
   el.insertAdjacentHTML("beforeend", tiles([
     { label: `GDP ${n.gdp_year || ""}`, value: money(n.gdp), sub: "current dollars" },
-    { label: "Per person", value: money(ratio(n.gdp, n.population)), sub: "GDP ÷ residents" },
+    { label: t("perPersonLabel"), value: money(ratio(n.gdp, n.population)), sub: t("regionalProductPerPerson") },
     { label: "Top industry", value: topInd ? short(nation.gdp_industries?.[topInd[0]] || topInd[0]) : "–", sub: topInd ? `${pct(topInd[1] / n.gdp)} of GDP` : "" },
   ]));
 
@@ -74,13 +74,13 @@ export function mount(ctx) {
   const big = rows.filter((r) => (r.v.population || 0) >= METRO_MIN);
   segmented(lBody, {
     label: "Rank by", value: "gdp",
-    options: [{ value: "gdp", label: "Largest GDP" }, { value: "gdp_pc", label: "GDP per person" }, { value: "growth", label: "Fastest growing" }],
+    options: [{ value: "gdp", label: t("largestRegionalProductLong") }, { value: "gdp_pc", label: t("regionalProductPerPersonLong") }, { value: "growth", label: t("fastestGrowing") }],
     onChange: (v) => { table.setRows(v === "gdp" ? rows : big); table.setColumns(cols, { key: v, dir: "desc" }); },
   });
   const cols = [
     { key: "name", label: "Metro", align: "l", value: (r) => r.name, html: (r) => `${esc(r.name)} <span class="sub">${esc(r.sub)}</span>` },
     { key: "gdp", label: t("regionalProductShort"), value: (r) => r.v.gdp, text: (r) => money(r.v.gdp), bar: { max: gMax, color: "rgba(224,181,76,.35)" } },
-    { key: "gdp_pc", label: "Per person", value: (r) => r.v.gdp_pc, text: (r) => money(r.v.gdp_pc) },
+    { key: "gdp_pc", label: t("perPersonLabel"), value: (r) => r.v.gdp_pc, text: (r) => money(r.v.gdp_pc) },
     { key: "growth", label: "Growth", value: (r) => r.v.growth, text: (r) => signedPct(r.v.growth) },
   ];
   const table = createTable(lBody, {

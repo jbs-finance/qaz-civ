@@ -82,6 +82,24 @@ class UiAcceptanceTests(unittest.TestCase):
         for phrase in ("Search cities &amp; states", "Share this view", "Open the Almanac", "Resources on tiles"):
             self.assertNotIn(phrase, html)
 
+    def test_typical_english_ui_phrases_exist_only_in_i18n(self):
+        phrases = (
+            "Population change", "Largest", "Highest", "Per person",
+            "Workers by industry", "Show all", "Show fewer", "Open ",
+        )
+        offenders = []
+        for path in (ROOT / "web/js").rglob("*.js"):
+            if path.parent == ROOT / "web/js/i18n":
+                continue
+            text = path.read_text()
+            for phrase in phrases:
+                # `Open ` needs a string boundary so identifiers such as
+                # `panelOpen = ...` do not look like UI text.
+                found = re.search(r'''["'`]\s*Open ''', text) if phrase == "Open " else phrase in text
+                if found:
+                    offenders.append(f"{path.relative_to(ROOT)}: {phrase}")
+        self.assertEqual([], offenders)
+
     def test_missing_topbar_values_have_russian_tooltip(self):
         topbar = (ROOT / "web/js/ui/topbar.js").read_text()
         info_panel = (ROOT / "web/js/ui/infoPanel.js").read_text()

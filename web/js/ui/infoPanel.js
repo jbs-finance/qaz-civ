@@ -98,12 +98,12 @@ export function growthSpan(o, n = null) {
   if (!Number.isFinite(o?.growth)) return "";
   const yrs = Array.isArray(o.growth_years) && o.growth_years.length === 2 ? o.growth_years : null;
   const p = (g) => `${g >= 0 ? "+" : "−"}${Math.abs(g * 100).toFixed(1)}%`;
-  const period = yrs ? `${yrs[0]}–${yrs[1]}` : "the last few years";
-  const us = Number.isFinite(n?.growth) ? ` (U.S. ${p(n.growth)})` : "";
-  const tip = `Population change ${period}, Census population estimates: ${p(o.growth)}${us}`;
+  const period = yrs ? `${yrs[0]}–${yrs[1]}` : t("lastFewYears");
+  const us = Number.isFinite(n?.growth) ? tf("countryGrowthComparison", { value: p(n.growth) }) : "";
+  const tip = tf("populationChangeTooltip", { period, source: t("populationEstimateSource"), value: p(o.growth), country: us });
   const cls = o.growth >= 0 ? "good" : "bad";
   return ` · <span class="growth ${cls}" title="${esc(tip)}">${o.growth >= 0 ? "▲" : "▼"} ${Math.abs(o.growth * 100).toFixed(1)}%${
-    yrs ? ` <span class="since">since ${yrs[0]}</span>` : ""}</span>`;
+    yrs ? ` <span class="since">${tf("sinceYearLabel", { year: yrs[0] })}</span>` : ""}</span>`;
 }
 
 export const popLine = (o, extra = "") =>

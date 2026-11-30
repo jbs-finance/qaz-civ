@@ -149,7 +149,7 @@ export function mount(ctx) {
     const max = Math.max(...high.map((x) => x.v));
     const mk = (list) => list.map((x) => ({ key: x.r.key, label: x.r.name, sub: uLevel === "metros" ? x.r.sub : "", value: x.v, text: pct(x.v), tone: x.v > n.unemployment * 1.03 ? "bad" : x.v < n.unemployment * 0.97 ? "good" : null, row: x.r }));
     const o = { max, onHover: (r) => link.hover(r ? rowsHighlight(lvU, [r.row]) : null), onClick: (r) => lvU.focus(r.row) };
-    uHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Highest</h4>`);
+    uHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${t("highest")}</h4>`);
     barList(uHost, { ...o, rows: mk(high) });
     uHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">Lowest</h4>`);
     barList(uHost, { ...o, rows: mk(low) });

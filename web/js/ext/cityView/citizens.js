@@ -71,7 +71,7 @@ const SHORT = {
   nativity: { born_in_state: "This state", other_state: "Other state", native_abroad: "U.S. citizen abroad", foreign_born: "Other country" },
 };
 
-/** Largest-remainder rounding of counts into n figures (the pipeline's method, for rows without figures). */
+/** Hamilton rounding of counts into n figures (the pipeline's method, for rows without figures). */
 export function largestRemainder(counts, keys, n) {
   const tot = keys.reduce((a, k) => a + (counts[k] || 0), 0);
   if (!(tot > 0)) return null;
