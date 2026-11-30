@@ -66,3 +66,11 @@ class KazakhstanRegionDirectoryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class XlsxDtdGuardTest(unittest.TestCase):
+    def test_rejects_entity_declaration(self):
+        from pipeline.core.xlsx import _parse
+        with self.assertRaises(ValueError):
+            _parse(b'<?xml version="1.0"?><!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>')
+        self.assertEqual(_parse(b"<a/>").tag, "a")

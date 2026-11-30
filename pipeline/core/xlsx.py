@@ -8,6 +8,13 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 
+def _parse(data: bytes) -> ET.Element:
+    """Parse one XLSX part; a DTD is never legitimate there and is the entity-expansion vector."""
+    if b"<!DOCTYPE" in data[:4096].upper() or b"<!ENTITY" in data.upper():
+        raise ValueError("XLSX part with a DTD or entity declaration is rejected")
+    return ET.fromstring(data)
+
+
 MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
 _COL = re.compile(r"[A-Z]+")
@@ -32,18 +39,18 @@ def workbook_rows(path: str | Path) -> dict[str, list[dict[int, str]]]:
         names = set(book.namelist())
         shared = []
         if "xl/sharedStrings.xml" in names:
-            root = ET.fromstring(book.read("xl/sharedStrings.xml"))
+            root = _parse(book.read("xl/sharedStrings.xml"))
             shared = ["".join(node.text or "" for node in item.iter(MAIN + "t"))
                       for item in root.findall(MAIN + "si")]
-        workbook = ET.fromstring(book.read("xl/workbook.xml"))
-        relationships = ET.fromstring(book.read("xl/_rels/workbook.xml.rels"))
+        workbook = _parse(book.read("xl/workbook.xml"))
+        relationships = _parse(book.read("xl/_rels/workbook.xml.rels"))
         targets = {node.attrib["Id"]: node.attrib["Target"] for node in relationships}
         result = {}
         for sheet in workbook.find(MAIN + "sheets"):
             target = targets[sheet.attrib[REL]].lstrip("/")
             if not target.startswith("xl/"):
                 target = "xl/" + target
-            root = ET.fromstring(book.read(target))
+            root = _parse(book.read(target))
             rows = []
             for row in root.iter(MAIN + "row"):
                 values = {}
@@ -64,5 +71,5 @@ def workbook_rows(path: str | Path) -> dict[str, list[dict[int, str]]]:
 def sheet_names(path: str | Path) -> list[str]:
     """Return workbook sheet names without reading their cell data."""
     with zipfile.ZipFile(path) as book:
-        root = ET.fromstring(book.read("xl/workbook.xml"))
+        root = _parse(book.read("xl/workbook.xml"))
     return [sheet.attrib["name"] for sheet in root.findall(MAIN + "sheets/" + MAIN + "sheet")]
