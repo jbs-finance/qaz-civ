@@ -382,7 +382,7 @@ export const RU = Object.freeze({
   explorerInstructions: "Выберите уровень, колонки, фильтры и две оси. Наведение связывает строку или точку с картой. Протягивание по диаграмме выбирает группу.",
   explorerLevel: "Уровень",
   explorerTable: "Таблица",
-  explorerChart: "Сравнительная диаграмма и scatter",
+  explorerChart: "Сравнительная диаграмма и диаграмма рассеяния",
   explorerColumnsCount: "Колонки ({count})",
   explorerFilter: "Фильтр",
   explorerComparison: "Сравнение",

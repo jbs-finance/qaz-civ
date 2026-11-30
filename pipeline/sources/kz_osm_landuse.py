@@ -33,5 +33,5 @@ class KazakhstanOsmLanduse(Source):
     def process(self):
         path = self.raw_dir / PBF
         retrieved = dt.datetime.fromtimestamp(path.stat().st_mtime, dt.timezone.utc).date().isoformat()
-        return {"vintage": f"Geofabrik latest export retrieved {retrieved}", "_files": [PBF],
+        return {"vintage": f"Выгрузка OSM Geofabrik, загружена {retrieved}", "_files": [PBF],
                 "features": extract_features(path, "landuse")}
