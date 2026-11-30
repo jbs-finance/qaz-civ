@@ -53,7 +53,8 @@ COUNTRY_PIPELINES = {
             "kz_boundaries", "kz_etopo", "kz_natural_earth", "kz_worldcover", "kz_macroradar",
             "kz_support_map", "kz_wikidata_cities", "kz_unesco", "kz_census2021", "kz_employment",
             "kz_osm_places", "kz_bns_migration", "kz_bns_labor", "kz_bns_wages", "kz_bns_housing",
-            "kz_bns_higher_education", "kz_bns_age", "kz_osm_power", "kz_osm_landuse", "kz_emergency",
+            "kz_bns_higher_education", "kz_bns_age", "kz_census2021_religion", "kz_osm_power",
+            "kz_osm_landuse", "kz_emergency",
         ),
         builders=(
             "kz_world", "kz_scaffold", "kz_places", "kz_citizens", "kz_specialization", "kz_districts",

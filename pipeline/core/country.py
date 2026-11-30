@@ -70,6 +70,16 @@ _KZ_CAPABILITIES = {
     "districts": Capability("available", ("world.json", "counties.json"), "district"),
     "cities": Capability("available", ("cities.json",), "city"),
     "lenses": Capability("available", ("lenses.json",), "region and hex"),
+    "religion": Capability(
+        "available", ("states.json", "lenses.json"), "2021 census region",
+        "The source geography predates the 2022 reform. Exact profiles are available for 14 of 20 current regions; "
+        "the six successor regions of three split areas remain null.",
+    ),
+    "culture": Capability(
+        "available", ("states.json", "lenses.json"), "2021 census region",
+        "The source geography predates the 2022 reform. Exact profiles are available for 14 of 20 current regions; "
+        "the six successor regions of three split areas remain null.",
+    ),
     "resources": Capability("available", ("resources.json",), "published object"),
     "almanac": Capability("available", ("sources.json",), "source file"),
     # Optional map layers.
@@ -145,6 +155,8 @@ _CAPABILITY_REASON_KEYS = {
     "advisors": "capabilityReasonAdvisors",
     "timeline": "capabilityReasonTimeline",
     "business_lens": "capabilityReasonBusinessLens",
+    "religion": "capabilityReasonCensus2021Boundaries",
+    "culture": "capabilityReasonCensus2021Boundaries",
 }
 
 

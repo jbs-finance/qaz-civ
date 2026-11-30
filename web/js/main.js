@@ -70,7 +70,10 @@ async function main() {
     row.full = localizedName({ ...row, en: row.full_en || row.en, ru: row.full_ru || row.ru, name: row.full }, row.full);
   });
   lensFile.groups?.forEach((row) => { row.name = localizedName(row, row.name); });
-  lensFile.lenses?.forEach((row) => { row.name = localizedName(row, row.name); });
+  lensFile.lenses?.forEach((row) => {
+    row.name = localizedName(row, row.name);
+    row.categories?.forEach((category) => { category.name = localizedName(category, category.name); });
+  });
   nation.yields?.forEach((row) => {
     row.label = localizedYieldName(row.key, row.label);
     if (getLanguage() === "en" && /нет данных/i.test(row.description || "")) row.description = t("noData");

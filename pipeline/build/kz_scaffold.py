@@ -17,10 +17,11 @@ from .kz_phase4 import build_phase4
 from ..core.hexgrid import HexGrid
 from ..core.geo import MapProjection
 from .cities import build_kz_cities, kz_economy
+from .kz_census_culture import attach_profiles, categorical_lenses
 
 REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_osm_places", "kz_unesco",
             "kz_employment", "kz_census2021", "kz_bns_migration", "kz_bns_labor", "kz_bns_wages",
-            "kz_bns_housing", "kz_bns_higher_education", "kz_bns_age"]
+            "kz_bns_housing", "kz_bns_higher_education", "kz_bns_age", "kz_census2021_religion"]
 PRODUCES = ["_kz_scaffold", "cities.json", "states.json", "nation.json", "lenses.json", "counties.json", "resources.json"]
 
 
@@ -130,6 +131,7 @@ def build():
     housing = load_interim("kz_bns_housing")
     higher_education = load_interim("kz_bns_higher_education")
     age = load_interim("kz_bns_age")
+    census_culture = load_interim("kz_census2021_religion")
     current_population = census["population"]
     wikidata_rows = load_interim("kz_wikidata_cities")["rows"]
     osm_places = load_interim("kz_osm_places")["places"]
@@ -140,6 +142,11 @@ def build():
         higher_education=higher_education, age=age, wikidata_rows=wikidata_rows,
         housing_by_state=housing_by_state,
     )
+    attach_profiles(states, census_culture)
+    # build_kz_states writes its base payload before returning it.  Persist the
+    # census profiles attached above so later builders and the browser see the
+    # enriched final contract as well.
+    write_web("states.json", states)
     national = kz_economy(); national["population"] = current_population["national"]
     national.update({**labor["national"], "median_income": wages["national"]["average_monthly"],
                      "home_value": housing["national"]["new"], "median_rent": housing["national"]["rent"],
@@ -243,7 +250,13 @@ def build():
             density_values[cell] = county_records[county_index]["density"]
     lens_defs.append(lens(density_values, "density", "Плотность населения", "человек на км²", "float", "log", "neutral",
                           "Население района на начало 2025 года, делённое на площадь его границы OSM в равновеликой проекции.", "kz_census2021"))
-    write_web("lenses.json", {"vintage": "БНС и MacroRadar: даты указаны в описании показателя", "groups": [{"id": "people", "name": "Люди"}, {"id": "prosperity", "name": "Экономика"}], "lenses": lens_defs})
+    lens_defs.extend(categorical_lenses(world, states, census_culture))
+    write_web("lenses.json", {"vintage": "БНС и MacroRadar: даты указаны в описании показателя", "groups": [
+        {"id": "people", "name": "Люди", "name_ru": "Люди", "name_en": "People"},
+        {"id": "prosperity", "name": "Экономика", "name_ru": "Экономика", "name_en": "Economy"},
+        {"id": "faith", "name": "Религия", "name_ru": "Религия", "name_en": "Religion"},
+        {"id": "culture", "name": "Культура", "name_ru": "Культура", "name_en": "Culture"},
+    ], "lenses": lens_defs})
     write_web("resources.json", {"types": [], "items": [], "summary": {"note": "Фаза 4", "national": {}, "states": {}}})
     columns = ["geoid", "name", "state", "population", "population_as_of", "land_km2", "density", "income", "home_value", "poverty",
                "median_age", "foreign_born", "bachelors", "broadband", "commute", "homeownership", "uninsured",
