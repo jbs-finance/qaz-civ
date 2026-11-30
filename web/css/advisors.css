@@ -413,3 +413,13 @@ body.adv-tip-on #tooltip { display: none !important; }
 .adv-lensbtn { border-color: var(--turquoise); background: linear-gradient(180deg, #225f5d, #123e3e); }
 .adv-lensbtn:hover { background: linear-gradient(180deg, #2b7d76, #18514f); }
 .adv-bar .tr i, .adv-tr .td.hasbar .tbar { background: linear-gradient(90deg, #258f87, #75d5ca); }
+
+/* Поток adv: честное пустое состояние остаётся заметным внутри предметного советника. */
+.adv-explicit-empty {
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px dashed rgba(201, 164, 92, .45);
+  border-radius: 8px;
+  background: rgba(3, 28, 30, .36);
+}
+.adv-explicit-empty .adv-empty { margin: 0 0 6px; }
