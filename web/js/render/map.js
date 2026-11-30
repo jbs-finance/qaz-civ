@@ -11,7 +11,7 @@
 // (borders, resources, state names, fog, selection). web/dev/art.html shows every art piece side by side.
 import { css, smoothstep } from "../color.js";
 import { OCEAN_DEEP_CSS } from "../terrain.js";
-import { LABEL_FONT, LABEL_SPACING, stateIndex, stateOutline } from "../world.js";
+import { LABEL_SPACING, stateIndex, stateOutline } from "../world.js";
 import { drawIcon, hasIcon } from "../icons.js";
 import { drawTerrainGlyphs, GLYPHS_MIN_RPX } from "./art/terrain.js";
 import { drawCityTile, cityTileVisible, cityIsDot, metroSpill } from "./art/city.js";
@@ -20,6 +20,8 @@ import { lodFor } from "./art/lod.js";
 
 export const OCEAN_BG = OCEAN_DEEP_CSS;
 export { cityIsDot } from "./art/city.js";
+
+const MAP_LABEL_FONT = '"Segoe UI Variable Display", "Aptos Display", "Trebuchet MS", system-ui, sans-serif';
 
 /**
  * z order of the built-in steps of drawStatic(). A registered static layer (app.registerStaticLayer, passed here as
@@ -298,7 +300,7 @@ function drawEdgeFog(ctx, vp, W, H) {
   const v = vp;
   if (v.x0 > band && v.y0 > band && v.x1 < W - band && v.y1 < H - band) return;
   // Beyond the map: misty deep ocean (not grey), so tall/portrait screens read as open sea.
-  const fog = (a) => `rgba(24,48,74,${a})`;
+  const fog = (a) => `rgba(7,55,64,${a})`;
   // Outside the rectangle: solid sea mist.
   ctx.fillStyle = fog(0.92);
   const big = 1e5;
@@ -606,7 +608,7 @@ function drawStateLabels(ctx, vp, w, Rpx) {
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(lbl.angle);
-    ctx.font = `${abbr ? "bold " : ""}${px.toFixed(1)}px ${LABEL_FONT}`;
+    ctx.font = `${abbr ? "700 " : "600 "}${px.toFixed(1)}px ${MAP_LABEL_FONT}`;
     ctx.lineWidth = Math.max(abbr ? 2.5 : 1.5, px * 0.07);
     ctx.strokeStyle = `rgba(25,18,10,${(abbr ? 0.6 : 0.45) * a})`;
     ctx.fillStyle = `rgba(255,246,222,${(abbr ? 0.8 : 0.72) * a})`;

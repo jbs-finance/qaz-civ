@@ -400,3 +400,16 @@ body.adv-tip-on #tooltip { display: none !important; }
 .adv-olist li { margin: 2px 0; }
 .adv-olist b { font-weight: 600; color: var(--ink); }
 .adv-cols-chart svg { height: 110px; }
+
+/* qaz-civ: dashboards share the Caspian panel language instead of the blue and bronze usaciv chrome. */
+.adv-root { --adv: var(--turquoise); }
+.adv-tabs { background: linear-gradient(180deg, #123f40, #092d31); border-bottom-color: rgba(89,188,173,.52); }
+.adv-head { background: radial-gradient(120% 140% at 0 0, color-mix(in srgb, var(--adv) 24%, transparent), transparent 62%); }
+.adv-title h2, .adv-sec h3, .adv-tile b { color: #fff0c3; font-weight: 700; }
+.adv-card, .adv-tile, .adv-mult { border-radius: 2px; border-color: rgba(89,188,173,.28); background-color: rgba(3,28,30,.42); }
+.adv-card:hover, .adv-card:focus-visible, .adv-mult:hover, .adv-mult.hot { border-color: var(--turquoise-bright); }
+.adv-seg, .adv-select select, .adv-cols-pop { background: #082b2e; border-color: rgba(89,188,173,.48); }
+.adv-seg button[aria-pressed="true"], .adv-lensbtn[aria-pressed="true"] { background: linear-gradient(180deg, #24736e, #154d4b); }
+.adv-lensbtn { border-color: var(--turquoise); background: linear-gradient(180deg, #225f5d, #123e3e); }
+.adv-lensbtn:hover { background: linear-gradient(180deg, #2b7d76, #18514f); }
+.adv-bar .tr i, .adv-tr .td.hasbar .tbar { background: linear-gradient(90deg, #258f87, #75d5ca); }

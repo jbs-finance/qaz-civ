@@ -1,18 +1,21 @@
 :root {
-  --ink: #efe4c6;
-  --ink-dim: #b9ab88;
-  --gold: #c9a45c;
-  --gold-bright: #ecd08e;
-  --panel: rgba(16, 25, 35, 0.98);
-  --panel-2: rgba(28, 41, 56, 0.98);
-  --line: rgba(201, 164, 92, 0.55);
-  --serif: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --sans: -apple-system, "Segoe UI", system-ui, sans-serif;
-  --topbar-h: 40px;
+  --ink: #f4edda;
+  --ink-dim: #b9c8bf;
+  --gold: #d6a83f;
+  --gold-bright: #f2cd6b;
+  --turquoise: #29aaa3;
+  --turquoise-bright: #75d5ca;
+  --steppe: #b78742;
+  --panel: rgba(10, 35, 37, 0.97);
+  --panel-2: rgba(18, 54, 54, 0.98);
+  --line: rgba(89, 188, 173, 0.5);
+  --serif: "Segoe UI Variable Display", "Aptos Display", "Trebuchet MS", system-ui, sans-serif;
+  --sans: "Segoe UI Variable Text", "Aptos", "Segoe UI", system-ui, sans-serif;
+  --topbar-h: 48px;
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #0d2a47; color: var(--ink); font-family: var(--sans); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #063b49; color: var(--ink); font-family: var(--sans); }
 button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -546,4 +549,78 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   }
   .yr-total > b { font-size: 30px; }
   .yr-row { padding: 7px 8px; }
+}
+
+/* ---------- qaz-civ visual theme -----------------------------------------------------------------------------
+   Caspian turquoise, steppe ochre, pale feather grass and Alatau slate. The display face is a system UI family,
+   so the theme needs no font download or third-party licence. */
+.panel {
+  background:
+    linear-gradient(135deg, rgba(41,170,163,.055) 0 12px, transparent 12px 24px) 0 0 / 24px 24px,
+    linear-gradient(180deg, var(--panel-2), var(--panel));
+  border-color: var(--line);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(3,19,20,.85), 0 12px 30px rgba(1,15,18,.48), inset 0 1px 0 rgba(117,213,202,.1);
+}
+.icon-btn { border-radius: 3px; color: var(--ink-dim); background: rgba(3,24,26,.72); border-color: rgba(89,188,173,.55); }
+.icon-btn:hover { color: #fff5d8; border-color: var(--turquoise-bright); background: rgba(24,91,88,.75); }
+
+#topbar {
+  gap: 18px; padding: 0 16px;
+  background: linear-gradient(90deg, rgba(214,168,63,.09), transparent 24%, transparent 76%, rgba(41,170,163,.1)), linear-gradient(180deg, #173f40, #092a2f);
+  border-bottom: 2px solid var(--turquoise);
+  box-shadow: 0 3px 0 rgba(214,168,63,.7), 0 8px 22px rgba(2,18,22,.48);
+}
+#topbar::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, var(--gold) 0 8px, transparent 8px 14px, var(--turquoise) 14px 22px, transparent 22px 28px);
+  opacity: .7;
+}
+.brand { font-weight: 750; letter-spacing: .11em; color: #fff2c9; }
+.brand-emblem {
+  width: 30px; height: 30px; margin-right: 9px; border-radius: 3px 50% 3px 50%; transform: rotate(45deg);
+  background: linear-gradient(135deg, #20a29b, #0a6669); border: 1px solid #f0c85f; color: #fff3c7;
+  box-shadow: 0 0 0 2px rgba(4,29,30,.8);
+}
+.yield { border-radius: 2px; }
+.yield:hover { background: rgba(41,170,163,.14); border-color: rgba(117,213,202,.45); }
+.yield.open { background: linear-gradient(180deg, rgba(27,112,105,.95), rgba(12,70,69,.95)); border-color: var(--turquoise-bright); }
+.yield .caret { border-top-color: var(--turquoise-bright); }
+.turn { color: #c5d2c9; }
+.turn b { color: #ffe39a; }
+
+.btn {
+  min-height: 30px; border-radius: 2px; border-color: rgba(91,199,184,.72); color: #f8edce;
+  background: linear-gradient(180deg, #236b68, #154845); box-shadow: inset 0 1px 0 rgba(173,234,222,.16), 0 2px 5px rgba(1,17,19,.45);
+  font-weight: 650; letter-spacing: .015em;
+}
+.btn:hover { color: #fff9e8; background: linear-gradient(180deg, #2b837d, #195754); border-color: #8be1d4; }
+.btn[aria-expanded="true"], .btn-ext.active, .btn-ext[aria-pressed="true"] { color: #fff3c5; background: linear-gradient(180deg, #896625, #5c451b); border-color: #f2cd6b; }
+
+#search-input { border-radius: 3px; color: #f8f1df; background: rgba(2,24,27,.72); border-color: rgba(99,197,183,.62); }
+#search-input::placeholder { color: #9fb4ad; opacity: 1; }
+#search-input:focus { border-color: #87ded2; background: rgba(1,22,25,.9); box-shadow: 0 0 0 2px rgba(41,170,163,.22); }
+kbd { color: #ffe39a; background: rgba(214,168,63,.1); border-color: rgba(214,168,63,.62); }
+
+.tooltip, .adv-ptip, .adv-maptip { background: rgba(7,31,33,.97); border-color: rgba(89,188,173,.58); box-shadow: 0 8px 20px rgba(1,14,16,.48); }
+.tooltip b { color: #ffe39a; }
+.cp-head, .yr-head { background: linear-gradient(90deg, rgba(41,170,163,.13), rgba(214,168,63,.045) 70%, transparent); }
+.cp-kind, .yr-kind { color: #75d5ca; font-weight: 700; }
+.cp-name, .yr-head h2 { color: #fff0c3; font-weight: 700; letter-spacing: .035em; }
+.cp-section h3, .yr-sec h3 { color: #e5bc58; font-weight: 700; }
+.chip { border-radius: 2px; border-color: rgba(89,188,173,.58); color: #dff2eb; background: rgba(8,48,48,.6); }
+.yield-tile, .yr-row { border-radius: 2px; border-color: rgba(89,188,173,.26); background: rgba(3,27,29,.48); }
+.yield-tile:hover, .yr-row:hover, .yr-row:focus-visible { border-color: #62cabc; background: rgba(41,170,163,.12); }
+.lens-dock, .legend, .lens-picker { border-color: rgba(89,188,173,.62); }
+.lens-btn { border-radius: 2px; }
+.lens-btn:hover, .lens-btn[aria-pressed="true"], .lens-btn.active { background: rgba(41,170,163,.18); border-color: var(--turquoise-bright); }
+.toast { border-radius: 2px; background: rgba(8,43,43,.97); border-color: var(--turquoise-bright); color: #fff2c9; }
+.modal-card, .help-card { border-top: 3px solid var(--turquoise); }
+#pedia-nav button[aria-selected="true"] { color: #fff1c7; border-color: var(--turquoise-bright); background: rgba(41,170,163,.13); }
+#loading { background: #063b49; color: #ffe39a; }
+
+@media (min-width: 701px) {
+  #city-panel { top: 60px; right: calc(16px + var(--dock-right, 0px)); }
+  #lens-area { left: calc(16px + var(--dock-left, 0px)); }
+  #minimap-wrap { right: calc(16px + var(--dock-right, 0px)); bottom: 16px; }
 }
