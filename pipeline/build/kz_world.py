@@ -25,10 +25,10 @@ WATER_TABLE = [
     {"id": LAKE, "name": "Озеро", "color": "#3a80b0", "rule": "Не менее 35% точек площади гекса находится в контуре OSM."},
 ]
 RELIEF_TABLE = [
-    {"id": FLAT, "name": "Равнина", "rule": "Стандартное отклонение высоты менее 45 м."},
-    {"id": HILLS, "name": "Холмы", "rule": "Стандартное отклонение высоты от 45 м."},
-    {"id": MOUNTAINS, "name": "Горы", "rule": "Отклонение от 130 м или средняя высота от 2300 м."},
-    {"id": PEAKS, "name": "Высокогорье", "rule": "Средняя высота от 2700 м."},
+    {"id": FLAT, "name": "Равнина", "rule": "Стандартное отклонение высоты менее 32 м."},
+    {"id": HILLS, "name": "Холмы", "rule": "Стандартное отклонение высоты от 32 м."},
+    {"id": MOUNTAINS, "name": "Горы", "rule": "Отклонение от 110 м, средняя высота от 1800 м или вершина от 2700 м."},
+    {"id": PEAKS, "name": "Высокогорье", "rule": "Средняя высота от 2600 м или вершина от 3800 м при средней высоте от 1700 м."},
 ]
 
 # Contract ids stay identical to usaciv. WorldCover has one tree class and no separate pasture class.
@@ -54,6 +54,14 @@ URBAN_VISIBILITY_PCT = 5
 LAKE_WATER_SHARE = 0.35
 LAKE_WATER_SHARE_BY_NAME = {}
 LAKE_SIMPLIFY_KM = 0.5
+NEIGHBOUR_SIMPLIFY_KM = 2.0
+NEIGHBOUR_MARGIN_KM = 450.0
+LAND_MIN_ALT_M = -50
+NEIGHBOUR_IDS = {
+    "Russia": "russia", "China": "china", "Kyrgyzstan": "kyrgyzstan",
+    "Uzbekistan": "uzbekistan", "Turkmenistan": "turkmenistan",
+    "Azerbaijan": "azerbaijan", "Iran": "iran",
+}
 
 
 def majority(values, centre=None):
@@ -62,13 +70,27 @@ def majority(values, centre=None):
     return centre if centre in tied else next(v for v in values if v in tied)
 
 
-def relief_class(mean, std):
-    if mean >= 2700: return PEAKS
-    # A 12.5 km cell spans half the old distance, so slope-driven within-cell
-    # variation is about half as large. Absolute elevation thresholds remain physical.
-    if std >= 130 or mean >= 2300: return MOUNTAINS
-    if std >= 45: return HILLS
+def relief_class(mean, std, high=None):
+    """Relief for a 12.5 km cell, calibrated from the denser ETOPO1 sample.
+
+    ``high`` keeps a high summit visible when its cell also contains a broad
+    valley.  Standard deviation still drives the ordinary hill and mountain
+    classes, as in usaciv.
+    """
+    high = mean if high is None else high
+    if mean >= 2600 or (high >= 3800 and mean >= 1700): return PEAKS
+    if std >= 110 or mean >= 1800 or high >= 2700: return MOUNTAINS
+    if std >= 32: return HILLS
     return FLAT
+
+
+def is_valley_floor(samples):
+    """Ease low, flat valley floors whose edge happens to touch a range."""
+    if len(samples) < 12:
+        return False
+    values = sorted(samples)
+    low = values[:max(6, int(len(values) * 0.6))]
+    return low[-1] < 500 and low[-1] - low[0] < 70
 
 
 def hex_lattice(radius, step=1.0):
@@ -161,15 +183,33 @@ def build():
     states, counties = bounds["states"], bounds["counties"]
     probe = MapProjection(0, 0, 0, **country.projection)
     projected = [probe._albers(lon, lat) for s in states for ring in s["rings"] for lon, lat in ring]
-    xs, ys = zip(*projected); proj = MapProjection(min(xs), max(ys), country.margin_km, **country.projection)
-    width = max(xs) - min(xs) + 2 * country.margin_km; height = max(ys) - min(ys) + 2 * country.margin_km
+    xs, ys = zip(*projected)
+    # The home view needs enough real geography to show the five land neighbours
+    # and Azerbaijan and Iran across the Caspian.  The old 200 km frame clipped
+    # the latter two and reduced the land neighbours to a narrow fog strip.
+    margin = NEIGHBOUR_MARGIN_KM
+    # Expand the frame without changing the phase of the established odd-r
+    # grid.  Fourteen whole row steps and twelve whole column steps keep every
+    # old point in the same relative hex while leaving at least 437 km on each
+    # side for neighbouring countries.
+    old_margin = country.margin_km
+    row_shift = round((margin - old_margin) / (1.5 * country.hex_radius_km))
+    if row_shift % 2:
+        row_shift += 1
+    col_shift = round((margin - old_margin) / (math.sqrt(3) * country.hex_radius_km))
+    x_margin = old_margin + col_shift * math.sqrt(3) * country.hex_radius_km
+    y_margin = old_margin + row_shift * 1.5 * country.hex_radius_km
+    proj = MapProjection(min(xs) - (x_margin - margin), max(ys) + (y_margin - margin), margin,
+                         **country.projection)
+    width = max(xs) - min(xs) + 2 * margin; height = max(ys) - min(ys) + 2 * margin
     grid = HexGrid.covering(width, height, country.hex_radius_km)
     print(f"    grid {grid.cols}×{grid.rows} = {grid.size} hexes of {grid.radius:g} km")
 
     def shape(rings): return Shape([[proj(lon, lat) for lon, lat in r] for r in rings])
     state_idx = ShapeIndex([shape(s["rings"]) for s in states])
     county_idx = ShapeIndex([shape(c["rings"]) for c in counties], cell_km=60)
-    foreign_idx = ShapeIndex([shape(c["rings"]) for c in ne["countries"]], cell_km=200)
+    neighbour_source = [c for c in ne["countries"] if c["name"] in NEIGHBOUR_IDS]
+    foreign_idx = ShapeIndex([shape(c["rings"]) for c in neighbour_source], cell_km=200)
     # OSM shorelines are far denser than the one-kilometre raster lattice. Simplify
     # once in map kilometres before both point-in-polygon work and browser output.
     lake_shapes = []
@@ -183,18 +223,23 @@ def build():
     offsets = [(0.0, 0.0)] + [(0.6 * grid.radius * math.cos(math.radians(60 * k - 30)),
                                 0.6 * grid.radius * math.sin(math.radians(60 * k - 30))) for k in range(6)]
     owner, water = [WATER] * grid.size, [OCEAN] * grid.size
+    foreign_country = [-1] * grid.size
     county, county_samples = [-1] * grid.size, [[] for _ in range(grid.size)]
     for i in range(grid.size):
         cx, cy = grid.center(*grid.col_row(i)); kinds = []
+        foreign_samples = []
         for dx, dy in offsets:
             x, y = cx + dx, cy + dy
             if (s := state_idx.locate(x, y)) >= 0: kinds.append(s)
-            elif foreign_idx.locate(x, y) >= 0: kinds.append(FOREIGN)
+            elif (f := foreign_idx.locate(x, y)) >= 0:
+                kinds.append(FOREIGN); foreign_samples.append(f)
             else: kinds.append("sea")
         land = [v for v in kinds if isinstance(v, int)]
         if len(land) >= 4:
             kz = [v for v in land if v >= 0]; owner[i] = majority(kz, kinds[0]) if len(kz) >= len(land) / 2 else FOREIGN
             water[i] = LAND
+            if owner[i] == FOREIGN:
+                foreign_country[i] = majority(foreign_samples)
         if owner[i] >= 0:
             smp = [county_idx.locate(cx + dx, cy + dy) for dx, dy in offsets]; county_samples[i] = smp
             valid = [v for v in smp if v >= 0]; county[i] = majority(valid, smp[0]) if valid else -1
@@ -239,22 +284,39 @@ def build():
                                                         round(max(p[0] for p in centres), 4), round(max(p[1] for p in centres), 4)]
                                                        if centres else None)
 
-    stats = [[0, 0.0, 0.0, -10000] for _ in range(grid.size)]; below = [[0, 0.0] for _ in range(grid.size)]
+    stats = [[0, 0.0, 0.0] for _ in range(grid.size)]
+    land_stats = [[0, 0.0, 0.0] for _ in range(grid.size)]
+    land_samples = [[] for _ in range(grid.size)]
+    below = [[0, 0.0] for _ in range(grid.size)]
     for lat, lon, alt in zip(etopo["lat"], etopo["lon"], etopo["alt"]):
         i = grid.cell_at(*proj(lon, lat))
         if i < 0: continue
-        n, s, ss, hi = stats[i]; stats[i] = [n + 1, s + alt, ss + alt * alt, max(hi, alt)]
+        n, s, ss = stats[i]; stats[i] = [n + 1, s + alt, ss + alt * alt]
+        if alt >= LAND_MIN_ALT_M:
+            n, s, ss = land_stats[i]; land_stats[i] = [n + 1, s + alt, ss + alt * alt]
+            land_samples[i].append(alt)
         if alt < 0: below[i][0] += 1; below[i][1] += alt
     elev, elev_max, relief = [0] * grid.size, [0] * grid.size, [0] * grid.size
-    for i, (n, s, ss, hi) in enumerate(stats):
+    valley_floors = 0
+    for i, (n, s, ss) in enumerate(stats):
         if not n:
             if water[i] != LAND: elev[i] = -4000
             continue
-        mean = s / n; std = math.sqrt(max(0, ss / n - mean * mean))
         if water[i] == LAND:
-            elev[i] = round(max(0, mean)); elev_max[i] = max(0, round(hi)); relief[i] = relief_class(elev[i], std)
+            ln, ls, lss = land_stats[i]
+            if ln:
+                mean = ls / ln; std = math.sqrt(max(0, lss / ln - mean * mean))
+            else:
+                mean = max(0, s / n); std = math.sqrt(max(0, ss / n - (s / n) ** 2))
+            high = max(land_samples[i], default=mean)
+            elev[i] = round(max(0, mean)); elev_max[i] = max(0, round(high))
+            relief[i] = relief_class(elev[i], std, elev_max[i])
+            if relief[i] in (HILLS, MOUNTAINS) and is_valley_floor(land_samples[i]):
+                relief[i] -= 1; valley_floors += 1
         else:
+            mean = s / n
             elev[i] = round(below[i][1] / below[i][0]) if below[i][0] else min(0, round(mean))
+    print(f"    {valley_floors} low valley-floor hexes eased one relief class")
     for i in range(grid.size):
         if water[i] == OCEAN and (elev[i] > -200 or any(water[j] == LAND for j in grid.neighbours(i))): water[i] = COAST
 
@@ -305,21 +367,30 @@ def build():
                       "water_share": LAKE_WATER_SHARE_BY_NAME.get(meta["source_name"], LAKE_WATER_SHARE),
                       "sample_points": len(lake_lattice)})
 
+    neighbours = []
+    for source in neighbour_source:
+        rings = []
+        for ring in source["rings"]:
+            projected_ring = simplify_ring([proj(lon, lat) for lon, lat in ring], NEIGHBOUR_SIMPLIFY_KM)
+            if len(projected_ring) >= 4:
+                rings.append([round(value, 1) for point in projected_ring for value in point])
+        neighbours.append({"id": NEIGHBOUR_IDS[source["name"]], "source_name": source["name"], "rings": rings})
+
     tables = {"water": WATER_TABLE, "relief": RELIEF_TABLE, "cover": COVER,
               "lakes": [{"name": meta["name_ru"], "source_name": meta["source_name"],
                          "source_id": f"osm-{meta['osm_id']}", "hexes": len(lake_cells[meta["source_name"]])}
                         for meta, _, _ in lake_shapes],
               "notes": {"water": "Каспий считается морем. Озёра и водохранилища взяты из OSM, части Арала показаны раздельно.",
-                        "relief": "ETOPO1, выборка около 9 км.",
+                        "relief": "ETOPO1, выборка около 3,7 км; высотный ряд и дисперсия внутри гекса.",
                         "cover": ("ESA WorldCover 2021 v200, RGB WMS около 1 км, CC BY 4.0. "
                                   "Застройка показывается от 5%, класс 60 от 20% площади гекса, остальные классы по преобладанию.")}}
     public_states = [{"fips": s["fips"], "abbr": s["abbr"], "name": short_region_name(s["name"])} for s in states]
     public_counties = [{"geoid": c["geoid"], "name": c["name"]} for c in counties]
     out = {"version": 2, "grid": grid.to_dict(), "projection": proj.to_dict(),
            "width": round(width, 1), "height": round(height, 1),
-           "margin": country.margin_km, "owner": owner, "county": county, "elev": elev, "elev_max": elev_max,
+           "margin": margin, "owner": owner, "foreign_country": foreign_country, "county": county, "elev": elev, "elev_max": elev_max,
            "water": water, "relief": relief, "cover": cover, "pct": pct, "tables": tables,
-           "states": public_states, "counties": public_counties, "rivers": rivers, "lakes": lakes,
+           "states": public_states, "counties": public_counties, "neighbours": neighbours, "rivers": rivers, "lakes": lakes,
            "geo_validation": {"water": water_metrics}}
     write_web("world.json", out)
     interim = {"grid": grid.to_dict(), "projection": proj.to_dict(), "owner": owner, "county": county,
@@ -365,4 +436,18 @@ def check(web_dir):
                      if not failed_rivers else f"реки вне допуска: {', '.join(failed_rivers)}"))
     missing = [s["name"] for i, s in enumerate(w.get("states", [])) if i not in set(w.get("owner", []))]
     rows.append(("FAIL" if missing else "PASS", "все регионы владеют гексами" if not missing else f"нет гексов: {', '.join(missing)}"))
+    by_fips = {state.get("fips"): i for i, state in enumerate(w.get("states", []))}
+    mountain_shares = {}
+    for fips in ("19", "33", "63", "23"):
+        cells = [i for i, owner in enumerate(w.get("owner", [])) if owner == by_fips.get(fips)]
+        mountain_shares[fips] = (sum(w["relief"][i] >= MOUNTAINS for i in cells) / len(cells)) if cells else 0
+    mountain_ok = (all(mountain_shares[fips] > 0.18 for fips in ("19", "33", "63"))
+                   and mountain_shares["23"] < 0.02)
+    rows.append(("PASS" if mountain_ok else "FAIL",
+                 "доля горных гексов: " + ", ".join(
+                     f"{fips} {mountain_shares[fips]:.1%}" for fips in ("19", "33", "63", "23"))))
+    expected_neighbours = set(NEIGHBOUR_IDS.values())
+    actual_neighbours = {row.get("id") for row in w.get("neighbours", [])}
+    rows.append(("PASS" if actual_neighbours == expected_neighbours else "FAIL",
+                 f"соседи Natural Earth: {len(actual_neighbours)} из {len(expected_neighbours)}"))
     return rows

@@ -48,13 +48,14 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
                  "lat1": 43, "lat2": 53.5, "lat0": 48, "lon0": 67}, // optional for old US builds; required by coordinate grid
   "width": 5002.0, "height": 3301.7, "margin": 200,
   "owner":  [int],   // -1 water, -2 foreign land, >=0 index into states
+  "foreign_country": [int], // optional: neighbour index for owner -2, else -1
   "county": [int],   // index into counties, -1 if none
   "elev":   [int],   // metres. Land: mean of land samples only. Water: mean of the hex's ETOPO samples below sea
                      // level (its depth, <= 0); lakes: min(mean, 0); -4000 where ETOPO has no samples
   "elev_max": [int], // optional: metres, the highest land sample in the hex (0 for water); the art uses it for snow
   "water":  [int],   // 0 land, 1 ocean, 2 coast (next to land or shallower than 200 m), 3 lake
   "relief": [int],   // 0 flat, 1 hills, 2 mountains, 3 peaks (alpine). 0 for water. A hex whose lower 60% of land
-                     // samples is flat lowland (spread < 60 m, under 400 m) is eased one class (valley floors)
+                     // samples is flat lowland is eased one class (valley floors; exact thresholds are in tables.relief)
   "cover":  [int],   // land-cover id (see tables.cover). 0 = unknown/none (water, foreign land outside NLCD)
   "pct": {           // share of the cell's land samples, 0..100 ints (US cells; 0 elsewhere)
     "forest": [int], "crop": [int], "pasture": [int], "grass": [int], "shrub": [int],
@@ -69,6 +70,8 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
   },
   "states":   [{"fips": "10", "abbr": "KZ-10", "name": "Абайская область"}],
   "counties": [{"geoid": "osm-123456", "name": "Название района"}],
+  "neighbours": [{"id": "russia", "source_name": "Russia",
+                    "rings": [[x0, y0, x1, y1, ...]]}], // optional; Natural Earth outlines for foreign fog and labels
   "rivers":   [{"name": "Mississippi", "rank": 1, "pts": [x0, y0, x1, y1, ...]}],  // clipped to the map; no lake centerlines
   "lakes":    [{"name": "Балхаш", "source_name": "Lake Balkhash",
                  "rings": [[x0, y0, x1, y1, ...]], "hexes": 11,

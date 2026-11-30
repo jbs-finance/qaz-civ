@@ -10,6 +10,7 @@ from pipeline.core.country import get
 from pipeline.core.geo import MapProjection, R_EARTH_KM
 from pipeline.sources.kz_boundaries import KATO
 from pipeline.sources.kz_worldcover import RGB_CLASS, decode_rgb_png
+from pipeline.sources.kz_etopo import STRIDE as ETOPO_STRIDE
 
 
 class KazakhstanProjectionTest(unittest.TestCase):
@@ -50,6 +51,20 @@ class KazakhstanProjectionTest(unittest.TestCase):
         self.assertTrue(all(any("А" <= ch <= "я" for ch in s["name"]) for s in world["states"]))
         self.assertEqual({r["name"] for r in world["rivers"]}, {"Иртыш", "Сырдарья", "Или", "Урал", "Ишим", "Тобол", "Чу"})
         self.assertEqual(set(range(20)), {o for o in world["owner"] if o >= 0})
+
+    def test_relief_resolution_mountain_coverage_and_neighbours(self):
+        self.assertLessEqual(ETOPO_STRIDE, 2)
+        world = json.loads((Path(__file__).parents[1] / "web/data/world.json").read_text())
+        by_fips = {state["fips"]: i for i, state in enumerate(world["states"])}
+        for fips in ("19", "33", "63"):  # Алматы, Жетісу, Шығыс Қазақстан
+            cells = [i for i, owner in enumerate(world["owner"]) if owner == by_fips[fips]]
+            mountain_share = sum(world["relief"][i] >= 2 for i in cells) / len(cells)
+            self.assertGreater(mountain_share, 0.18, (fips, mountain_share))
+        atyrau = [i for i, owner in enumerate(world["owner"]) if owner == by_fips["23"]]
+        self.assertLess(sum(world["relief"][i] >= 2 for i in atyrau) / len(atyrau), 0.02)
+        self.assertEqual({row["id"] for row in world["neighbours"]},
+                         {"russia", "china", "kyrgyzstan", "uzbekistan", "turkmenistan", "azerbaijan", "iran"})
+        self.assertEqual(len(world["owner"]), len(world["foreign_country"]))
 
     def test_built_wonders_include_all_six_kazakhstan_placements(self):
         wonders = json.loads((Path(__file__).parents[1] / "web/data/wonders.json").read_text())

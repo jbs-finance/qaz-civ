@@ -4,7 +4,11 @@ import csv
 
 from ..core.source import Source, SourceInfo
 
-STRIDE = 5
+# A 12.5 km-radius hex needs several samples for a meaningful within-cell
+# standard deviation.  Every fifth ETOPO1 node left most Kazakhstan cells with
+# only one or two points; every second node is about 3.7 km north to south and
+# gives roughly 25 to 45 samples per full hex.
+STRIDE = 2
 LAT, LON = (38, 58), (44, 90)
 URL = (
     "https://coastwatch.pfeg.noaa.gov/erddap/griddap/etopo180.csv"
@@ -18,7 +22,7 @@ class KazakhstanEtopo(Source):
         id="kz_etopo", title="ETOPO1 global relief model", publisher="NOAA NCEI via ERDDAP",
         homepage="https://www.ncei.noaa.gov/products/etopo-global-relief-model",
         license="Public domain (U.S. Government work)",
-        description="Высоты суши и глубины Каспийского моря с шагом около 9 км.",
+        description="Высоты суши и глубины Каспийского моря с шагом около 3,7 км.",
         used_for=["Рельеф", "Высота", "Глубина Каспия"],
     )
 
@@ -34,4 +38,4 @@ class KazakhstanEtopo(Source):
                 if al == "NaN":
                     continue
                 lat.append(round(float(la), 4)); lon.append(round(float(lo), 4)); alt.append(round(float(al)))
-        return {"vintage": "ETOPO1, sampled every ~9 km", "_files": [FILE], "lat": lat, "lon": lon, "alt": alt}
+        return {"vintage": "ETOPO1, sampled every ~3.7 km", "_files": [FILE], "lat": lat, "lon": lon, "alt": alt}

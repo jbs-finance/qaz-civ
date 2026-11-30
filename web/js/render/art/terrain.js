@@ -54,7 +54,11 @@ import { lodFor, atLeast } from "./lod.js";
 import { bucketPx, deviceScale, getSprite, drawSprite, makePattern, wrapDraw, rng, spriteStats } from "./sprites.js";
 
 /** Below this hex radius (css px) no terrain art is drawn at all (map.js checks it too). */
-export const GLYPHS_MIN_RPX = 7;
+// Kazakhstan uses 12.5 km hexes, half usaciv's radius.  A 7 px cutoff hid all
+// hill and mountain silhouettes in the home view even though their density on
+// screen matched the US overview.  The far LOD already limits these plans to
+// the large relief forms.
+export const GLYPHS_MIN_RPX = 3.5;
 
 /** Sprite cache counters, for profiling ({count, pixels, hits, misses, painted ms}). */
 export const terrainArtStats = spriteStats;
