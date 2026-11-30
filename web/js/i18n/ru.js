@@ -45,9 +45,26 @@ export const RU = Object.freeze({
   pediaRelief: "Рельеф",
   pediaWater: "Вода",
   pediaHomepage: "страница источника",
+  stateFallback: "Регион",
+  stateCitiesEmpty: "В данных этого региона нет городов.",
+  stateYields: "Показатели: ранг среди регионов",
+  stateLiving: "Доходы и жильё",
+  stateIndustries: "Ведущие отрасли: где работают люди",
+  stateCities: "Крупнейшие города",
+  stateData: "Данные",
+  stateMissing: "В этой сборке нет статистики региона.",
+  stateSource: "Источник",
+  stateRanks: "Ранги считаются среди {count} регионов: 1 означает наибольшее значение.",
+  cityYields: "Показатели",
+  cityLiving: "Доходы и жильё",
+  cityIndustries: "Отрасли: где работают люди",
+  cityCapital: "Столица страны",
+  stateSupport: "Меры поддержки",
+  stateSupportValue: "Мер в публичной карте: {value}",
 });
 
 export const t = (key) => RU[key] ?? key;
+export const tf = (key, values = {}) => t(key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? `{${name}}`);
 
 export const HELP_RU = Object.freeze({
   title: "Управление", close: "Закрыть справку",

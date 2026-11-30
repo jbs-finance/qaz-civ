@@ -35,9 +35,9 @@ import { bucketPx, deviceScale, getSprite, drawSprite } from "./sprites.js";
 
 export const WATER_OCEAN = 1, WATER_COAST = 2, WATER_LAKE = 3;
 
-/** Lakes: one brighter, fresher blue than the coastal sea (and the same family as the rivers), so a lake two hexes
+/** Lakes: one brighter Caspian turquoise than the coastal sea (and the same family as the rivers), so a lake two hexes
  *  wide still reads as water at mid zoom. */
-export const LAKE_RGB = [64, 146, 202];
+export const LAKE_RGB = [21, 150, 154];
 const LAKE_CSS = `rgb(${LAKE_RGB.join(",")})`;
 
 let pendingShore = null; // {w, cells, opts}: queued by drawWater, drawn by the next drawRivers (or drawShore)
@@ -388,9 +388,9 @@ function blobSprite(devPerR) {
 // Every water/land boundary of the hex grid, chained into closed loops. Cells beyond the grid count as water, so
 // every loop closes, and at every hex corner exactly 0 or 2 boundary edges meet, so the chaining is unambiguous.
 // Each loop runs with the water on its RIGHT (corners go clockwise on screen around a water cell).
-// The smoothed shoreline is the polygon through the edge MIDPOINTS (a hex zigzag becomes a straight line), rounded
-// by Chaikin corner cutting; it stays within ~0.3 R of the hex boundary. The smoothed water region is the even-odd
-// fill of a rectangle around the whole grid plus every loop (each loop flips water ↔ land).
+// Sea shorelines use edge midpoints and Chaikin corner cutting. Lake loops deliberately retain their exact outer
+// hex edges: Kazakhstan's narrow rasterised lakes otherwise collapse into rounded capsules even though their water
+// cells are present. The water region is the even-odd fill of a rectangle plus every loop (each flips water ↔ land).
 
 const CHAIKIN_ITERS = 3;
 const CHUNK = 48; // smoothed points per stroke chunk (for culling to the view)
@@ -443,9 +443,11 @@ function shoreGeom(w) {
       es.push(e);
     }
     if (es.length < 3) continue;
-    let xs = es.map((e) => (ex0[e] + ex1[e]) / 2), ys = es.map((e) => (ey0[e] + ey1[e]) / 2);
+    const exactLake = es.every((e) => (eAttr[e] & A_LAKE) !== 0);
+    let xs = exactLake ? es.map((e) => ex0[e]) : es.map((e) => (ex0[e] + ex1[e]) / 2);
+    let ys = exactLake ? es.map((e) => ey0[e]) : es.map((e) => (ey0[e] + ey1[e]) / 2);
     let at = es.map((e) => eAttr[e]);
-    for (let it = 0; it < CHAIKIN_ITERS; it++) {
+    for (let it = 0; it < (exactLake ? 0 : CHAIKIN_ITERS); it++) {
       const m = xs.length;
       const nx = new Array(2 * m), ny = new Array(2 * m), na = new Array(2 * m);
       for (let k = 0; k < m; k++) {
@@ -630,7 +632,7 @@ export function drawShore(ctx, w, cells, opts = {}) {
   ctx.save();
   ctx.clip(G.waterRegion, "evenodd");
   if (lens) {
-    ctx.strokeStyle = "rgba(225,240,245,.45)";
+    ctx.strokeStyle = "rgba(218,244,239,.52)";
     ctx.lineWidth = px(2.2);
     if (nSea) ctx.stroke(sea);
     if (nLake) ctx.stroke(lake);
@@ -639,28 +641,28 @@ export function drawShore(ctx, w, cells, opts = {}) {
   }
   if (nSea) {
     // Shallows: turquoise, strongest against the land; then a soft foam band and a crisp waterline.
-    const bands = [[1.3, "rgba(70,170,180,.07)"], [0.85, "rgba(80,185,190,.085)"], [0.48, "rgba(110,205,205,.11)"]];
+    const bands = [[1.3, "rgba(38,165,158,.08)"], [0.85, "rgba(58,188,176,.1)"], [0.48, "rgba(104,211,191,.12)"]];
     for (const [k, style] of bands) {
       ctx.strokeStyle = style;
       ctx.lineWidth = Math.max(R * k, px(4));
       ctx.stroke(sea);
     }
-    ctx.strokeStyle = "rgba(225,245,248,.24)";
+    ctx.strokeStyle = "rgba(214,244,235,.26)";
     ctx.lineWidth = Math.max(R * 0.22, px(3));
     ctx.stroke(sea);
-    ctx.strokeStyle = "rgba(242,252,252,.62)";
+    ctx.strokeStyle = "rgba(235,251,242,.64)";
     ctx.lineWidth = Math.max(R * 0.075, px(2));
     ctx.stroke(sea);
   }
   if (nLake) {
     // Lakes: a lighter, cleaner rim so even a narrow lake reads at mid zoom.
-    ctx.strokeStyle = "rgba(140,210,230,.16)";
+    ctx.strokeStyle = "rgba(105,215,203,.18)";
     ctx.lineWidth = Math.max(R * 0.7, px(4));
     ctx.stroke(lake);
-    ctx.strokeStyle = "rgba(170,225,236,.2)";
+    ctx.strokeStyle = "rgba(151,229,214,.22)";
     ctx.lineWidth = Math.max(R * 0.3, px(3));
     ctx.stroke(lake);
-    ctx.strokeStyle = "rgba(236,248,246,.7)";
+    ctx.strokeStyle = "rgba(226,248,237,.72)";
     ctx.lineWidth = Math.max(R * 0.07, px(2.2));
     ctx.stroke(lake);
   }

@@ -24,8 +24,8 @@ import { compact, popShort } from "../ext/cityView/fmt.js"; // format.js plus a 
 import { isCapital } from "../world.js";
 import { cityIsDot } from "./art/city.js";
 
-const SERIF = '"Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
-const SANS = "-apple-system, system-ui, sans-serif";
+const SERIF = '"Segoe UI Variable Display", "Aptos Display", "Trebuchet MS", system-ui, sans-serif';
+const SANS = '"Segoe UI Variable Text", Aptos, "Segoe UI", system-ui, sans-serif';
 
 // Two layouts: the full plate, and a compact one for the national view where plates crowd each other.
 const LAYOUTS = {
@@ -53,9 +53,9 @@ const EDGE = 8; // plates of on-screen cities stay this far inside the screen ed
 const FOCUS_FADE = 0.35; // alpha of the other banners while state.bannerFocus is set
 
 // Frame metals: [top, middle, bottom]
-const BRONZE = ["#ecd08a", "#a8833f", "#4f3a1b"];
-const GOLD = ["#fff4c4", "#e6bd55", "#8d6418"];
-const INK = "rgba(6,8,12,0.75)";
+const BRONZE = ["#83d9cc", "#278e88", "#104d50"];
+const GOLD = ["#fff0ad", "#d9ab3f", "#76531b"];
+const INK = "rgba(3,24,27,0.82)";
 
 // Industry → icon (+ medallion colour) for the "most specialised industry" badge. An `i-<industry>` icon from
 // icons.js wins when one exists; industries without a fitting glyph are skipped.
@@ -369,7 +369,7 @@ function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = nu
   if (tierH) {
     const tw = Math.min(W - 10, m.tierW), tx = ox + (W - tw) / 2, ty = oy + NH - 4;
     const [ix, iy, iw, ih] = bevelFrame(ctx, tx, ty, tw, tierH + 2, 4, [metal[1], metal[2], metal[2]],
-      ["#0c1118", "#121a24"]);
+      ["#071d20", "#0d3334"]);
     ctx.save();
     roundRect(ctx, ix, iy, iw, ih, 3);
     ctx.clip();
@@ -406,7 +406,7 @@ function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = nu
   }
 
   // upper tier: the plate
-  const [ix, iy, iw, ih, ir] = bevelFrame(ctx, ox, oy, W, NH, 5, metal, ["#2b3849", "#18212d", "#0e141b"]);
+  const [ix, iy, iw, ih, ir] = bevelFrame(ctx, ox, oy, W, NH, 3, metal, ["#194e4d", "#0d3334", "#071f22"]);
   ctx.save();
   roundRect(ctx, ix, iy, iw, ih, ir);
   ctx.clip();
@@ -475,7 +475,7 @@ function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = nu
     tx += L.star + 3;
   }
   // small caps share one baseline: put it half a cap height (~0.7 em) below the optical centre
-  const nameCol = selected ? "#ffeaa6" : "#f4e8c8";
+  const nameCol = selected ? "#ffe494" : "#f5edd7";
   const base = ty + L.bigPx * 0.35;
   ctx.textBaseline = "alphabetic";
   for (const r of m.runs) {
