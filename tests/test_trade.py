@@ -4,13 +4,12 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from pipeline.build import trade
 from pipeline.build import kz_disasters
 from pipeline.core.country import capabilities_document
 from pipeline.core.hexgrid import HexGrid
-from pipeline.sources.kz_emergency import KazakhstanEmergency, UNAVAILABLE_REASON, VINTAGE
+from pipeline.sources.kz_disasters import parse_pages, page_url
 
 GRID = HexGrid(10.0, 12, 10)
 
@@ -164,28 +163,26 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(row["files"], [])
 
 
-class KazakhstanDisasterAbsenceTest(unittest.TestCase):
-    def test_source_and_output_share_one_explicit_absence_contract(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch("pipeline.core.source.RAW", Path(tmp)):
-            raw = Path(tmp) / "kz_emergency"
-            raw.mkdir()
-            (raw / "passport.html").write_text("kazakstan_respublikasy_aumagyn5")
-            source = KazakhstanEmergency().process()
-
+class KazakhstanDisasterSourceTest(unittest.TestCase):
+    def test_keyless_geojson_source_keeps_event_url_and_coordinates(self):
+        feature = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [73.7, 50.4]},
+                   "properties": {"eventtype": "WF", "eventid": 123, "fromdate": "2026-10-02T00:00:00",
+                                  "todate": "2026-10-03T00:00:00", "name": "Wildfire in Kazakhstan",
+                                  "alertlevel": "Green", "affectedcountries": [{"iso3": "KAZ"}],
+                                  "url": {"report": "https://www.gdacs.org/report.aspx?eventid=123"},
+                                  "severitydata": {"severity": 4, "severityunit": "ha"}}}
+        source = parse_pages([{"type": "FeatureCollection", "features": [feature]}])
         self.assertEqual(source["country"], "kz")
-        self.assertFalse(source["available"])
-        self.assertEqual(source["scope"], "district")
-        self.assertEqual(source["reason"], UNAVAILABLE_REASON)
-        doc = kz_disasters.unavailable_document(source, VINTAGE)
-        self.assertEqual(doc["vintage"], VINTAGE)
-        self.assertEqual(doc["sources"], ["kz_emergency"])
-        self.assertEqual(doc["regions"], {})
-        self.assertEqual(doc["types"], [])
+        self.assertEqual(source["events"][0]["id"], "WF-123")
+        self.assertEqual(source["events"][0]["longitude"], 73.7)
+        self.assertTrue(source["events"][0]["source_url"].startswith("https://www.gdacs.org/"))
+        self.assertNotIn("key=", page_url(1).lower())
 
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp)
-            (path / "disasters.json").write_text(json.dumps(doc))
-            self.assertEqual({level for level, _ in kz_disasters.check(path)}, {"NOTE"})
+    def test_kazakhstan_capability_is_available(self):
+        row = capabilities_document("kz")["capabilities"]["disasters"]
+        self.assertEqual(row["status"], "available")
+        self.assertTrue(row["available"])
+        self.assertEqual(row["files"], ["disasters.json"])
 
     def test_kazakhstan_check_ignores_the_us_variant(self):
         with tempfile.TemporaryDirectory() as tmp:

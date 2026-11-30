@@ -96,9 +96,7 @@ _KZ_CAPABILITIES = {
         "No open interregional freight flow matrix is available, so routes are not inferred.",
     ),
     "disasters": Capability(
-        "unavailable", ("disasters.json",), "district event",
-        "No directly downloadable machine-readable district dataset with a verified licence is published; "
-        "the data.egov.kz API requires a key and returns HTTP 403 without one.",
+        "available", ("disasters.json",), "regional event centroid",
     ),
     # Full-screen analysis features.
     "city_view": Capability(
