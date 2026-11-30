@@ -11,7 +11,7 @@ from ..core.source import Source, SourceInfo
 class KazakhstanSupportMap(Source):
     info = SourceInfo(
         id="kz_support_map", title="Карта мер поддержки бизнеса Казахстана", publisher="JB Solutions",
-        homepage="https://jbs.finance/support-map/", license="Публичная веб-публикация JBS Finance",
+        homepage="https://jbs.finance/support-map/", license="Собственные данные JBS Finance, повторное использование в проектах JBS разрешено владельцем; первоисточники мер указаны на карте поддержки",
         description="Публичная карта мер поддержки. Региональный охват передаётся в публичный MacroRadar как kz.support.region_coverage.*.",
         used_for=["Охват мер поддержки по регионам"],
     )
