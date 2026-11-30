@@ -129,6 +129,17 @@ export const RU = Object.freeze({
   cityCapital: "Столица страны",
   stateSupport: "Меры поддержки",
   stateSupportValue: "Мер в публичной карте: {value}",
+  // Фаза 6: временные ряды, линза бизнеса и переход к карте поддержки.
+  timelineButton: "Время",
+  timelineTitle: "Динамика показателей",
+  timelineEmpty: "Для сопоставления регионов пока нет полного опубликованного ряда с 2020 года.",
+  bizlensButton: "Бизнес",
+  bizlensTitle: "Где открывать бизнес",
+  bizlensEmpty: "Расчёт не показан: полный набор открытых региональных показателей пока не опубликован.",
+  bizlensReady: "Показатели доступны.",
+  supportButton: "Меры поддержки",
+  supportTitle: "Открыть раздел мер поддержки",
+  finradarUnavailable: "FinRadar не показывает регион: публичная выгрузка содержит только общенациональные агрегаты.",
 });
 
 export const t = (key) => RU[key] ?? key;
