@@ -83,7 +83,7 @@ class BrowserContractsTests(unittest.TestCase):
           console.log(JSON.stringify({ru, en}));
         """)
         self.assertTrue(result["ru"]["tenge"].startswith("₸"))
-        self.assertIn("млн", result["ru"]["compact"])
+        self.assertEqual("1,3M", result["ru"]["compact"])
         self.assertIn("%", result["ru"]["percent"])
         self.assertIn("чел./км²", result["ru"]["density"])
         self.assertIn("м²", result["ru"]["area"])

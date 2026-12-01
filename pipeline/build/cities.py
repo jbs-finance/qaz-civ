@@ -19,7 +19,7 @@ from collections import defaultdict
 
 from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
-from ..core.kz_regions import BY_KATO
+from ..core.kz_regions import ADMINISTRATIVE_CENTRES, BY_KATO
 from ..core.store import load_interim, load_interim_payload, write_web
 from ..sources.kz_census2021 import DISTRICT_POPULATION_URL
 from .growth import Growth
@@ -135,7 +135,7 @@ RANK_KEYS = ["population", "gdp", "gdp_per_capita", "growth"] + [y["key"] for y 
 # output has one owner even while kz_scaffold remains the phase orchestrator.
 KZ_YIELD_KEYS = ("food", "production", "gold", "science", "culture")
 SETTLEMENT_P31 = {"Q515", "Q2456318", "Q3957", "Q486972", "Q5084", "Q532"}
-REPUBLICAN_CITY_NAMES = {"Q1520": "Астана", "Q35493": "Алматы", "Q485324": "Шымкент"}
+REPUBLICAN_CITY_NAMES = {"Q1520": "Астана", "Q35493": "Алматы", "Q485496": "Шымкент"}
 _ADMIN_KATO = re.compile(r"^(?:\d{2}0{7}|\d{4}0{5})$")
 
 
@@ -161,6 +161,11 @@ def kz_economy() -> dict:
 
 def _normal(value):
     return " ".join((value or "").casefold().replace("ё", "е").split())
+
+
+def _bns_city_key(value):
+    """Normalize Russian and Kazakh BNS spellings to the same city key."""
+    return _normal(value).translate(str.maketrans("қғңүұіөһ", "кгнуииох"))
 
 
 def _is_administrative_row(row, regional_names):
@@ -198,8 +203,12 @@ def bns_city_populations(district_population):
     out = {}
     for row in district_population.get("districts", []):
         name = str(row.get("name") or "").strip()
-        if name.upper().endswith(" Г.А."):
-            out[_normal(name[:-5])] = row["population"]
+        if name.casefold().endswith(" г.а."):
+            out[_bns_city_key(name[:-5])] = row["population"]
+    for code in ("71", "75", "79"):
+        population = district_population.get("regions", {}).get(code)
+        if population is not None:
+            out.setdefault(_bns_city_key(BY_KATO[code][2]), population)
     return {
         "as_of": district_population.get("as_of"),
         "year": int(district_population["as_of"][:4]),
@@ -210,7 +219,9 @@ def bns_city_populations(district_population):
 def _deduplicate_cities(cities, max_km=35.0):
     """Remove same-name records at nearby points after QID deduplication."""
     kept = []
-    for city in sorted(cities, key=lambda c: (-c["population"], -c["year"], c["id"])):
+    centre_ids = set(ADMINISTRATIVE_CENTRES.values())
+    for city in sorted(cities, key=lambda c: (
+            -c["population"], -c["year"], c["id"] not in centre_ids, c["id"])):
         name = _normal(city.get("name_ru") or city["name"])
         duplicate = next(
             (
@@ -293,21 +304,21 @@ def cities_from_wikidata(world, rows, bns_cities=None, osm_places=()):
         }
         crosscheck = None
         if bns_cities:
-            bns_population = bns_cities["values"].get(_normal(name_ru))
+            bns_population = bns_cities["values"].get(_bns_city_key(name_ru))
+            if bns_population is None and qid in REPUBLICAN_CITY_NAMES:
+                bns_population = bns_cities["values"].get(_bns_city_key(REPUBLICAN_CITY_NAMES[qid]))
             if bns_population is not None:
                 difference = abs(population - bns_population) / bns_population
-                use_bns = difference > .20
                 crosscheck = {
                     "source": "kz_census2021", "as_of": bns_cities["as_of"],
-                    "population": bns_population, "difference": round(difference, 4), "used": use_bns,
+                    "population": bns_population, "difference": round(difference, 4), "used": True,
                 }
-                if use_bns:
-                    population, year = bns_population, bns_cities["year"]
-                    population_source = {
-                        "id": "kz_census2021", "as_of": bns_cities["as_of"],
-                        "url": DISTRICT_POPULATION_URL,
-                        "reason": "Расхождение с датированным утверждением Wikidata больше 20 процентов.",
-                    }
+                population, year = bns_population, bns_cities["year"]
+                population_source = {
+                    "id": "kz_census2021", "as_of": bns_cities["as_of"],
+                    "url": DISTRICT_POPULATION_URL,
+                    "reason": "Для населения города всегда используется опубликованное значение БНС.",
+                }
         out.append({
             "id": qid, "name": name, "full": name,
             "name_ru": name_ru, "name_kk": name_kk, "name_en": name_en,

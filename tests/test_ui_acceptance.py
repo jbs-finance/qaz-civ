@@ -8,17 +8,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UiAcceptanceTests(unittest.TestCase):
-    def test_livestock_art_uses_full_horse_and_readable_sheep(self):
+    def test_livestock_art_uses_one_complete_open_icon_set(self):
         icons = (ROOT / "web/js/render/art/livestock-icons.js").read_text()
         terrain = (ROOT / "web/js/render/art/terrain.js").read_text()
         attribution = (ROOT / "web/assets/livestock/LICENSE.md").read_text()
 
-        self.assertNotIn("horse-head", icons + attribution)
-        self.assertIn("Font Awesome Free 7.3.1", attribution)
-        self.assertIn("bounds: [0, 0, 576, 512]", icons)
-        self.assertIn("darkRects", icons)
-        self.assertIn("Math.min(0.66 / width, 0.44 / height)", terrain)
-        self.assertIn("g.clip(path)", terrain)
+        for name in ("cattle.svg", "sheep-goats.svg", "horse.svg", "camel.svg"):
+            self.assertTrue((ROOT / "web/assets/livestock" / name).is_file())
+            self.assertIn(name, icons + attribution)
+        self.assertIn("Twemoji", attribution)
+        self.assertIn("CC BY 4.0", attribution)
+        self.assertNotIn("Game-icons", icons + attribution)
+        self.assertNotIn("Font Awesome", icons + attribution)
+        self.assertIn("flipX: true", icons)
+        self.assertIn("g.scale(-1, 1)", terrain)
+        self.assertIn("g.drawImage(art.image", terrain)
 
     def test_desktop_topbar_keeps_almanac_visible_and_moves_data_period_to_tooltip(self):
         topbar = (ROOT / "web/js/ui/topbar.js").read_text()

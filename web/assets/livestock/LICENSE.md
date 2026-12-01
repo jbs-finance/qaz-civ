@@ -1,27 +1,22 @@
-# Livestock icon attribution
+# Атрибуция иконок скота
 
-The cow, sheep and camel silhouettes used by the terrain renderer are by
-Delapouite and are available from Game-icons.net under the Creative Commons
-Attribution 3.0 license.
+Файлы `cattle.svg`, `sheep-goats.svg`, `horse.svg` и `camel.svg` взяты из
+набора Twemoji. Графика Twemoji распространяется по лицензии Creative Commons
+Attribution 4.0 International (CC BY 4.0).
 
-Source pages:
+Источник: <https://github.com/jdecked/twemoji>
 
-* https://game-icons.net/1x1/delapouite/cow.html
-* https://game-icons.net/1x1/delapouite/sheep.html
-* https://game-icons.net/1x1/delapouite/camel.html
+Версия источника: коммит
+<https://github.com/jdecked/twemoji/tree/b6b55fef1e8636b540a6d016a4729ca8cdf2e60b>
 
-Game-icons.net license: https://creativecommons.org/licenses/by/3.0/
+Исходные файлы:
 
-The full horse silhouette is the Font Awesome Free 7.3.1 solid `horse` icon,
-copyright 2026 Fonticons, Inc., under the Creative Commons Attribution 4.0
-license.
+* <https://github.com/jdecked/twemoji/blob/b6b55fef1e8636b540a6d016a4729ca8cdf2e60b/assets/svg/1f404.svg>
+* <https://github.com/jdecked/twemoji/blob/b6b55fef1e8636b540a6d016a4729ca8cdf2e60b/assets/svg/1f411.svg>
+* <https://github.com/jdecked/twemoji/blob/b6b55fef1e8636b540a6d016a4729ca8cdf2e60b/assets/svg/1f40e.svg>
+* <https://github.com/jdecked/twemoji/blob/b6b55fef1e8636b540a6d016a4729ca8cdf2e60b/assets/svg/1f42b.svg>
 
-* https://fontawesome.com/icons/horse
-* https://github.com/FortAwesome/Font-Awesome/blob/7.3.1/LICENSE.txt
+Текст лицензии: <https://creativecommons.org/licenses/by/4.0/>
 
-Font Awesome Free icon license: https://creativecommons.org/licenses/by/4.0/
-
-The paths are embedded in `web/js/render/art/livestock-icons.js`. They are
-recoloured, outlined and shadowed by the renderer. The sheep uses a light body
-with dark head and legs clipped to its source path. No source geometry was
-changed.
+Контуры и цвета исходных SVG не изменены. При отрисовке применяется только
+масштабирование и отражение по горизонтали, чтобы все животные смотрели вправо.

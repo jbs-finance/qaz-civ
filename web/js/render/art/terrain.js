@@ -1104,7 +1104,7 @@ const SPRITES = {
   rocks: { box: { x0: -0.22, y0: -0.2, x1: 0.32, y1: 0.07 }, paint: paintRocks },
   dune: { box: { x0: -0.46, y0: -0.2, x1: 0.6, y1: 0.12 }, paint: paintDune },
   barn: { box: { x0: -0.3, y0: -0.36, x1: 0.42, y1: 0.09 }, paint: paintBarn },
-  animal: { box: { x0: -0.39, y0: -0.4, x1: 0.39, y1: 0.14 }, paint: paintAnimal },
+  animal: { box: { x0: -0.4, y0: -0.47, x1: 0.4, y1: 0.15 }, paint: paintAnimal },
   pivot: { box: { x0: -0.38, y0: -0.38, x1: 0.42, y1: 0.4 }, paint: paintPivot },
   pasture: { box: HEX_BOX, paint: paintPasture },
   meadow: { box: HEX_BOX, paint: paintMeadow },
@@ -2139,28 +2139,13 @@ function paintBarn(g, upx, v) {
 
 function paintAnimal(g, upx, v, kind) {
   const art = LIVESTOCK_ICON_ART[kind] || LIVESTOCK_ICON_ART.cattle;
-  const path = new Path2D(art.path);
-  const [x, y, width, height] = art.bounds;
-  const flip = v % 2 ? -1 : 1;
-  const scale = Math.min(0.66 / width, 0.44 / height);
+  if (!art.image?.complete || !art.image.naturalWidth) return;
+  const [x0, y0, x1, y1] = art.bounds;
+  const size = art.height * 512 / (y1 - y0);
   g.save();
-  g.scale(flip, 1);
   softShadow(g, 0.025, 0.075, 0.27, 0.055, 0.34);
-  g.translate(-(x + width / 2) * scale, 0.07 - (y + height) * scale);
-  g.scale(scale, scale);
-  const sheep = kind === "sheep_goats";
-  g.fillStyle = sheep ? "#eee3c3" : v % 3 === 0 ? "#3f3026" : v % 3 === 1 ? "#513a2a" : "#604733";
-  g.fill(path);
-  if (sheep) {
-    g.save();
-    g.clip(path);
-    g.fillStyle = "#3f3026";
-    for (const [rx, ry, rw, rh] of art.darkRects) g.fillRect(rx, ry, rw, rh);
-    g.restore();
-  }
-  g.strokeStyle = sheep ? "rgba(63,48,38,.9)" : "rgba(244,232,199,.82)";
-  g.lineWidth = Math.max(5.5, 1.05 / (upx * scale));
-  g.stroke(path);
+  if (art.flipX) g.scale(-1, 1);
+  g.drawImage(art.image, -size * (x0 + x1) / 1024, 0.06 - size * y1 / 512, size, size);
   g.restore();
 }
 

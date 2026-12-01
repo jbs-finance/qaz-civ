@@ -146,6 +146,8 @@ function measure(ctx, city, yields, nation, L) {
   ctx.font = L.pop;
   const pop = `${popShort(city.population)}${city.population_year ? ` · ${city.population_year}` : ""}`;
   const popW = ctx.measureText(pop).width;
+  const shortPopulation = ` · ${popShort(city.population)}`;
+  const namePopulationW = nameW + ctx.measureText(shortPopulation).width;
   const growth = growthOf(city);
   const chevW = growth == null ? 0 : L.chev + 3;
   const capW = Math.ceil(Math.max(L.capMin, popW + chevW + 14));
@@ -163,7 +165,7 @@ function measure(ctx, city, yields, nation, L) {
   const plateW = capW + 8 + nameW + 8 + specW;
   const tierW = parts.length ? Math.ceil(yieldsW + 18) : 0;
   m = {
-    runs, nameW, capital, pop, popW, chevW, capW, parts, yieldsW, tierW, spec, specW, plateW,
+    runs, nameW, namePopulationW, shortPopulation, capital, pop, popW, chevW, capW, parts, yieldsW, tierW, spec, specW, plateW,
     growth, growthTxt, growthW, nation, yields, cityRef: city.name + city.population + (city.population_year || ""),
   };
   metrics.set(key, m);
@@ -499,7 +501,7 @@ function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = nu
   if (m.spec) drawIcon(ctx, m.spec.icon, ox + W - 2.5 - L.spec / 2, oy + NH / 2, L.spec, { bg: m.spec.bg });
 }
 
-/** Minimal plate used only when two mandatory administrative centres cannot fit full plates. */
+/** Minimal plate used only when mandatory administrative centres cannot fit full plates. */
 function paintNameBanner(ctx, ox, oy, W, H, m, L, col, { selected, ptr = null }) {
   const metal = selected ? GOLD : BRONZE;
   ctx.save();
@@ -526,7 +528,7 @@ function paintNameBanner(ctx, ox, oy, W, H, m, L, col, { selected, ptr = null })
   ctx.save();
   roundRect(ctx, ix, iy, iw, ih, ir);
   ctx.clip();
-  let tx = ox + (W - m.nameW) / 2;
+  let tx = ox + (W - m.namePopulationW) / 2;
   const ty = oy + H / 2 + 0.5;
   if (m.capital) {
     const sr = L.star / 2;
@@ -543,6 +545,9 @@ function paintNameBanner(ctx, ox, oy, W, H, m, L, col, { selected, ptr = null })
     liftedText(ctx, run.t, tx, base, selected ? "#ffe494" : "#f5edd7", false);
     tx += run.w;
   }
+  ctx.font = L.pop;
+  ctx.textBaseline = "middle";
+  liftedText(ctx, m.shortPopulation, tx, ty, selected ? "#ffe494" : "#f5edd7", false);
   ctx.restore();
 }
 
@@ -716,7 +721,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     const badge0 = badges && showYields ? badgeFor(badges, city) : null;
     let width, height, x, y, box, ptr, tab, leader = false, nameOnly = false;
     const layout = (offsetX = 0, lift = 0) => {
-      width = Math.ceil(nameOnly ? m.nameW + 14 : tiered ? Math.max(m.plateW, m.tierW + 12) : m.plateW);
+      width = Math.ceil(nameOnly ? m.namePopulationW + 14 : tiered ? Math.max(m.plateW, m.tierW + 12) : m.plateW);
       height = nameOnly ? Math.max(15, L.h - 2) : L.h + (tiered ? L.yieldH - 2 : 0);
       x = Math.round(sx - width / 2 + offsetX);
       // A city near the screen edge keeps its whole plate on screen; the pointer still aims at the city.
@@ -753,9 +758,17 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       // Never accept the last candidate merely because it was free: it may
       // have been rejected above for exceeding the 1.5R leader limit.
       if (!reserved && administrativeCenter) {
-        // Administrative centres are never removed by collision handling. A
-        // name-only plate gets a wider cartographic search while its leader
-        // remains anchored to the sourced city coordinate.
+        // Administrative centres first get a wider cartographic search for
+        // the complete population and year plate. Its leader remains anchored
+        // to the sourced city coordinate.
+        for (const [offsetX, lift] of administrativeCenterOffsets(width, height, Rpx)) {
+          layout(offsetX, lift);
+          if (declutter.place(box)) { reserved = true; break; }
+        }
+      }
+      if (!reserved && administrativeCenter) {
+        // Only an administrative centre that cannot fit a complete plate may
+        // use the minimal one-line name and population plate.
         nameOnly = true;
         tiered = false;
         layout();
@@ -818,7 +831,11 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     }
     ctx.globalAlpha = 1;
 
-    hits.push({ x, y: y - tab, w: width, h: height + tab, city, specialty: m.spec?.key ?? null });
+    hits.push({
+      x, y: y - tab, w: width, h: height + tab, city,
+      specialty: m.spec?.key ?? null,
+      populationText: nameOnly ? m.shortPopulation.trimStart() : m.pop,
+    });
   }
   return hits;
 }
