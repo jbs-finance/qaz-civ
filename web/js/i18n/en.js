@@ -46,6 +46,7 @@ export const EN = Object.freeze({
   lensesButton: "Lenses",
   allLenses: "All lenses (L: switch)",
   turn: "Year",
+  turnDataTitle: "BNS: population on 1 October {year}, employment in the third quarter of {year}",
   noData: "No data",
   noDataLower: "no data",
   noIndustryData: "No industry data.",
