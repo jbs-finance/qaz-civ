@@ -4,12 +4,18 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from pipeline.build.kz_places import display_name
 from pipeline.sources.kz_osm_places import (
     MAX_PBF_BLOCK_SIZE, _dbf_rows, _fields, _shp_points, _shp_polygons, pbf_tags, read_places,
 )
 
 
 class OsmPlacesReadersTest(unittest.TestCase):
+    def test_display_name_prefers_published_cyrillic_language_variant(self):
+        self.assertEqual(display_name({"name": "Байқара", "name_kk": "Baiqara", "name_ru": "Байкара"}), "Байкара")
+        self.assertEqual(display_name({"name": "Koktobe", "name_kk": "Көктөбе", "name_ru": "Коктобе"}), "Көктөбе")
+        self.assertEqual(display_name({"name": "Taldyqūdyq", "name_kk": None, "name_ru": None}), "Taldyqūdyq")
+
     def test_point_shapefile_reader(self):
         header = bytearray(100)
         struct.pack_into(">I", header, 0, 9994)

@@ -883,8 +883,8 @@ function planCell(env, i) {
   // Sourced regional livestock, allocated only to eligible grassland and pasture cells.
   if (near && (cv === COVER.GRASS || cv === COVER.PASTURE) && w.livestock?.[i]) {
     const animals = w.livestock[i].species;
-    spots(Math.min(animals.length, close ? 6 : 3), 500).forEach(([px, py], k) =>
-      up("animal", animals[k], vary(520 + k, 8), px, py + 0.08, 0.9 + h(540 + k) * 0.15));
+    spots(animals.length, 500).forEach(([px, py], k) =>
+      up("animal", animals[k], vary(520 + k, 8), px, py + 0.08, 1.15 + h(540 + k) * 0.15));
   }
 
   // Scattered trees in non-forest cells (woodlots, hedgerows, riparian strips).
@@ -1102,7 +1102,7 @@ const SPRITES = {
   rocks: { box: { x0: -0.22, y0: -0.2, x1: 0.32, y1: 0.07 }, paint: paintRocks },
   dune: { box: { x0: -0.46, y0: -0.2, x1: 0.6, y1: 0.12 }, paint: paintDune },
   barn: { box: { x0: -0.3, y0: -0.36, x1: 0.42, y1: 0.09 }, paint: paintBarn },
-  animal: { box: { x0: -0.18, y0: -0.24, x1: 0.24, y1: 0.08 }, paint: paintAnimal },
+  animal: { box: { x0: -0.23, y0: -0.3, x1: 0.3, y1: 0.11 }, paint: paintAnimal },
   pivot: { box: { x0: -0.38, y0: -0.38, x1: 0.42, y1: 0.4 }, paint: paintPivot },
   pasture: { box: HEX_BOX, paint: paintPasture },
   meadow: { box: HEX_BOX, paint: paintMeadow },

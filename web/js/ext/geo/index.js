@@ -6,6 +6,12 @@ import { drawPlaceHouse } from "../../render/art/city.js";
 
 const BBOX = [46, 40.5, 88, 55.5];
 const inside = (p, vp, pad = 0) => p[0] >= vp.x0 - pad && p[0] <= vp.x1 + pad && p[1] >= vp.y0 - pad && p[1] <= vp.y1 + pad;
+export const placeHouseSize = (type) => type === "city" ? 7 : type === "town" ? 6 : 5.2;
+
+const placeName = (place) => {
+  if (getLanguage() === "en") return place.name_en || place.name;
+  return place.name;
+};
 
 function graticuleLayer(app, on) {
   const projection = app.w.raw.projection && makeProjection(app.w.raw.projection);
@@ -80,10 +86,11 @@ function placesLayer(app, on, model) {
       const placed = new LabelDeclutter();
       for (const p of rows) {
         const [x, y] = o.toScreen(p.x, p.y);
-        const radius = p.type === "city" ? 4.2 : p.type === "town" ? 3.8 : 3.3;
+        const radius = placeHouseSize(p.type);
         drawPlaceHouse(ctx, x, y + radius * 0.45, radius);
         const locale = getLanguage() === "en" ? "en-US" : "ru-RU";
-        const text = p.population == null ? p.name : `${p.name} · ${p.population.toLocaleString(locale)}`;
+        const name = placeName(p);
+        const text = p.population == null ? name : `${name} · ${p.population.toLocaleString(locale)}`;
         const width = ctx.measureText(text).width;
         const box = rect(x + radius + 3, y - 7, width + 4, 14, 2);
         if (!placed.place(box)) continue;

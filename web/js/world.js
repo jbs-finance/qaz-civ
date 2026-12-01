@@ -16,13 +16,26 @@ export function cityXY(city, grid) {
 
 // pct group → the cover id whose colour represents it (for blending mixed cells).
 const PCT_COVER = { forest: 3, crop: 7, pasture: 6, grass: 5, shrub: 4, wetland: 8, developed: 9 };
-export const LIVESTOCK_HEADS_PER_GLYPH = 100000;
 const LIVESTOCK_KEYS = ["cattle", "sheep_goats", "horses", "camels"];
 
-/** Allocate sourced regional headcounts evenly over that region's grassland and pasture hexes. */
-export function livestockByCell(world, states, headsPerGlyph = LIVESTOCK_HEADS_PER_GLYPH) {
+const median = (values) => {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b), m = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
+};
+
+/**
+ * Put 1..4 sourced livestock glyphs on every eligible grazing hex.
+ *
+ * Regional totals remain regional: the renderer divides each total by that
+ * region's eligible grassland/pasture cells, then compares the resulting
+ * heads-per-hex density with the median eligible hex in Kazakhstan.  Median
+ * density draws two glyphs; the result is rounded and clamped to 1..4.
+ */
+export function livestockByCell(world, states) {
   const out = new Array(world.owner.length).fill(null);
-  if (!Array.isArray(states) || !headsPerGlyph) return out;
+  if (!Array.isArray(states)) return out;
+  const regions = [];
   for (let state = 0; state < states.length; state++) {
     const source = states[state]?.livestock;
     if (!source) continue;
@@ -33,23 +46,31 @@ export function livestockByCell(world, states, headsPerGlyph = LIVESTOCK_HEADS_P
       if (world.owner[cell] === state && world.relief[cell] < 2 && (world.cover[cell] === 5 || world.cover[cell] === 6)) cells.push(cell);
     }
     if (!total || !cells.length) continue;
-    const glyphs = Math.round(total / headsPerGlyph);
-    if (!glyphs) continue;
-    const base = Math.floor(glyphs / cells.length), remainder = glyphs % cells.length;
-    const ordered = [...cells].sort((a, b) => hash01(a, 901) - hash01(b, 901) || a - b);
-    for (let rank = 0; rank < ordered.length; rank++) {
-      const cell = ordered[rank], count = base + (rank < remainder ? 1 : 0);
-      if (!count) continue;
+    regions.push({ cells, total, weights, density: total / cells.length });
+  }
+  // Repeat regional densities per eligible cell: this is the median grazing
+  // hex of the country, not the median administrative region.
+  const nationalMedian = median(regions.flatMap(({ cells, density }) => cells.map(() => density)));
+  if (!(nationalMedian > 0)) return out;
+  for (const { cells, total, weights, density } of regions) {
+    const count = Math.max(1, Math.min(4, Math.round(2 * density / nationalMedian)));
+    for (const cell of cells) {
       const species = [];
       for (let k = 0; k < count; k++) {
-        let pick = hash01(cell, 920 + k) * total, chosen = LIVESTOCK_KEYS[0];
+        // A deterministic stratified draw follows the regional species shares
+        // while avoiding clusters made from repeated independent random picks.
+        let pick = ((hash01(cell, 920) + k / count) % 1) * total;
+        let chosen = LIVESTOCK_KEYS[0];
+        for (let j = weights.length - 1; j >= 0; j--) {
+          if (weights[j] > 0) { chosen = LIVESTOCK_KEYS[j]; break; }
+        }
         for (let j = 0; j < weights.length; j++) {
+          if (pick < weights[j]) { chosen = LIVESTOCK_KEYS[j]; break; }
           pick -= weights[j];
-          if (pick <= 0) { chosen = LIVESTOCK_KEYS[j]; break; }
         }
         species.push(chosen);
       }
-      out[cell] = { count, species, heads_per_glyph: headsPerGlyph };
+      out[cell] = { count, species, heads_per_cell: density, national_median_heads_per_cell: nationalMedian };
     }
   }
   return out;
