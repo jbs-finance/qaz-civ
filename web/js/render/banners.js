@@ -499,6 +499,53 @@ function paintBanner(ctx, ox, oy, W, m, L, col, { selected, showYields, ptr = nu
   if (m.spec) drawIcon(ctx, m.spec.icon, ox + W - 2.5 - L.spec / 2, oy + NH / 2, L.spec, { bg: m.spec.bg });
 }
 
+/** Minimal plate used only when two mandatory administrative centres cannot fit full plates. */
+function paintNameBanner(ctx, ox, oy, W, H, m, L, col, { selected, ptr = null }) {
+  const metal = selected ? GOLD : BRONZE;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.6)";
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 2;
+  roundRect(ctx, ox, oy, W, H, 4);
+  ctx.fillStyle = "rgba(0,0,0,0.9)";
+  ctx.fill();
+  ctx.restore();
+  const pcx = ox + (ptr == null ? W / 2 : ptr);
+  ctx.beginPath();
+  ctx.moveTo(pcx - 4, oy + H - 1);
+  ctx.lineTo(pcx + 4, oy + H - 1);
+  ctx.lineTo(pcx, oy + H + POINTER);
+  ctx.closePath();
+  ctx.fillStyle = vGrad(ctx, oy + H - 1, oy + H + POINTER, [metal[1], metal[2]]);
+  ctx.fill();
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  const [ix, iy, iw, ih, ir] = bevelFrame(ctx, ox, oy, W, H, 3, metal,
+    [css(shade(col, -0.05)), "#0d3334"]);
+  ctx.save();
+  roundRect(ctx, ix, iy, iw, ih, ir);
+  ctx.clip();
+  let tx = ox + (W - m.nameW) / 2;
+  const ty = oy + H / 2 + 0.5;
+  if (m.capital) {
+    const sr = L.star / 2;
+    star(ctx, tx + sr, ty, sr);
+    ctx.fillStyle = "#f0c453";
+    ctx.fill();
+    tx += L.star + 3;
+  }
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  const base = ty + L.bigPx * 0.35;
+  for (const run of m.runs) {
+    ctx.font = run.big ? L.big : L.small;
+    liftedText(ctx, run.t, tx, base, selected ? "#ffe494" : "#f5edd7", false);
+    tx += run.w;
+  }
+  ctx.restore();
+}
+
 // --- sprite cache ---------------------------------------------------------------------------------------------------
 
 const SPRITE_MAX = 500;
@@ -526,7 +573,8 @@ function bannerSprite(key, m, L, col, W, H, scale, flags) {
   const c = canvas && canvas.getContext("2d");
   if (!c) return null;
   c.scale(scale, scale);
-  paintBanner(c, PAD, PAD + top, W, m, L, col, flags);
+  if (flags.nameOnly) paintNameBanner(c, PAD, PAD + top, W, H, m, L, col, flags);
+  else paintBanner(c, PAD, PAD + top, W, m, L, col, flags);
   sp = { m, canvas, cssW, cssH };
   sprites.set(key, sp);
   if (sprites.size > SPRITE_MAX) sprites.delete(sprites.keys().next().value);
@@ -593,6 +641,15 @@ export function bannerLeaderDistance(Rpx, lift = 0, dot = true, offsetX = 0) {
   return Math.hypot(offsetX, dy);
 }
 
+/** Wider deterministic search used only for mandatory administrative-centre name plates. */
+function administrativeCenterOffsets(width, height, Rpx) {
+  const dx = Math.max(Rpx * 1.5, width * 0.62 + GAP_X);
+  const dy = Math.max(Rpx * 1.5, height + POINTER + GAP_Y * 2);
+  return [[0, 0], [-dx, 0], [dx, 0], [0, dy], [-dx, dy], [dx, dy],
+    [0, -dy], [-dx, -dy], [dx, -dy], [-2 * dx, 0], [2 * dx, 0],
+    [-2 * dx, dy], [2 * dx, dy], [-2 * dx, -dy], [2 * dx, -dy]];
+}
+
 /**
  * Draw the banners and return the hit list: [{x, y, w, h, city, specialty}] in screen css px.
  * `nation` (nation.json) is optional; it falls back to state.nation. Without it there is no specialty icon.
@@ -624,21 +681,26 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   const hov = state.hoverCell >= 0 ? w.cityByCell?.get(state.hoverCell) ?? null : null;
   const focus = state.bannerFocus || null;
   const cities = state.cities || w.cities || [];
+  const administrativeCenterIds = w.administrativeCenterIds || new Set();
+  const administrativeCenters = cities.filter((city) => administrativeCenterIds.has(city.id));
+  const otherCities = cities.filter((city) => !administrativeCenterIds.has(city.id));
+  const queue = [];
+  if (sel) queue.push({ city: sel, pinned: true, administrativeCenter: administrativeCenterIds.has(sel.id) });
+  for (const city of administrativeCenters) if (city !== sel) queue.push({ city, pinned: false, administrativeCenter: true });
+  for (const city of otherCities) if (city !== sel) queue.push({ city, pinned: false, administrativeCenter: false });
   // Horizontal room for plates: the screen, or state.bannerBounds {x0, x1} (css px) beside an open dock.
   const bx0 = state.bannerBounds?.x0 ?? 0, bx1 = state.bannerBounds?.x1 ?? cam.w;
   const badges = state.cityBadges || null; // Map id → {label, color}: the city-type tab on tiered banners
   const blocked = (r) => declutter.blocked(r);
   let shown = 0, tiers = 0;
 
-  for (let k = sel ? -1 : 0; k < cities.length; k++) {
-    const pinned = k < 0; // the selected city goes first, whatever its size
-    const city = pinned ? sel : cities[k];
-    if (!pinned) {
-      if (city === sel) continue; // already placed
+  for (const entry of queue) {
+    const { city, pinned, administrativeCenter } = entry;
+    if (!pinned && !administrativeCenter) {
       if (city.population < minPop || shown >= budget) break; // cities are sorted by population
     }
     if (city.cell == null) continue;
-    const bannerTier = cityBannerTier(city, cities, cam.scale, pinned);
+    const bannerTier = cityBannerTier(city, cities, cam.scale, pinned || administrativeCenter);
     if (bannerTier === "hidden") continue;
     const L = bannerTier === "compact" ? LAYOUTS.compact : baseL;
     const [ax, ay] = cityXY(city, grid);
@@ -652,10 +714,10 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     const tierOk = pinned || city === hov || (focus != null ? focused : tiers < tierMax);
     let tiered = showYields && m.parts.length > 0 && tierOk;
     const badge0 = badges && showYields ? badgeFor(badges, city) : null;
-    let width, height, x, y, box, ptr, tab, leader = false;
+    let width, height, x, y, box, ptr, tab, leader = false, nameOnly = false;
     const layout = (offsetX = 0, lift = 0) => {
-      width = Math.ceil(tiered ? Math.max(m.plateW, m.tierW + 12) : m.plateW);
-      height = L.h + (tiered ? L.yieldH - 2 : 0);
+      width = Math.ceil(nameOnly ? m.nameW + 14 : tiered ? Math.max(m.plateW, m.tierW + 12) : m.plateW);
+      height = nameOnly ? Math.max(15, L.h - 2) : L.h + (tiered ? L.yieldH - 2 : 0);
       x = Math.round(sx - width / 2 + offsetX);
       // A city near the screen edge keeps its whole plate on screen; the pointer still aims at the city.
       ptr = null;
@@ -669,9 +731,9 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       if (offsetX || lift) ptr = Math.round(Math.max(9, Math.min(width - 9, sx - x)));
       // Full city tiles (towers, the capitol dome) stand taller than a dot: lift the plate clear of them.
       y = Math.round(sy - Math.max(10, Rpx * (cityIsDot(city, Rpx) ? 0.55 : 0.75)) - height - lift);
-      tab = tiered && badge0 ? TAB_H : 0;
+      tab = !nameOnly && tiered && badge0 ? TAB_H : 0;
       box = rect(x, y - tab, width, height + POINTER + tab, GAP_X, GAP_Y);
-      leader = Math.abs(offsetX) > 1 || lift > 1;
+      leader = Math.abs(offsetX) > 1 || Math.abs(lift) > 1;
     };
     layout();
     if (blocked(box) && tiered) {
@@ -690,6 +752,25 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       }
       // Never accept the last candidate merely because it was free: it may
       // have been rejected above for exceeding the 1.5R leader limit.
+      if (!reserved && administrativeCenter) {
+        // Administrative centres are never removed by collision handling. A
+        // name-only plate gets a wider cartographic search while its leader
+        // remains anchored to the sourced city coordinate.
+        nameOnly = true;
+        tiered = false;
+        layout();
+        for (const [offsetX, lift] of administrativeCenterOffsets(width, height, Rpx)) {
+          layout(offsetX, lift);
+          if (declutter.place(box)) { reserved = true; break; }
+        }
+        // An extremely constrained viewport may offer no collision-free slot.
+        // Keep the mandatory name visible and reserve it ahead of all ordinary cities.
+        if (!reserved) {
+          layout();
+          declutter.reserve(box);
+          reserved = true;
+        }
+      }
       if (!reserved) continue;
     } else {
       reserved = declutter.place(box);
@@ -706,8 +787,8 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
     const dimmed = !selected && w.dim && w.dim[city.cell];
     const alpha = Math.min(focused || city === hov ? 1 : FOCUS_FADE, dimmed ? 0.5 : 1);
     const badge = tab ? badge0 : null;
-    const flags = { selected, showYields: tiered, ptr, badge };
-    const key = `${city.id}|${L.name}|${tiered ? 1 : 0}|${selected ? 1 : 0}|${scale}|${col.join(",")}|${width}|${ptr ?? ""}|${badge ? `${badge.label}|${badge.color}` : ""}`;
+    const flags = { selected, showYields: tiered, ptr, badge, nameOnly };
+    const key = `${city.id}|${L.name}|${tiered ? 1 : 0}|${nameOnly ? 1 : 0}|${selected ? 1 : 0}|${scale}|${col.join(",")}|${width}|${ptr ?? ""}|${badge ? `${badge.label}|${badge.color}` : ""}`;
     const sp = bannerSprite(key, m, L, col, width, height, scale, flags);
     if (alpha < 1) ctx.globalAlpha = alpha;
     if (leader) {
@@ -731,7 +812,8 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
       ctx.drawImage(sp.canvas, dx, dy, sp.cssW, sp.cssH);
     } else {
       ctx.save();
-      paintBanner(ctx, x, y, width, m, L, col, flags);
+      if (nameOnly) paintNameBanner(ctx, x, y, width, height, m, L, col, flags);
+      else paintBanner(ctx, x, y, width, m, L, col, flags);
       ctx.restore();
     }
     ctx.globalAlpha = 1;

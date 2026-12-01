@@ -36,6 +36,33 @@ ALIASES = {r[1]: r[0] for r in REGIONS} | {
     "sko": "59", "vko": "63", "turkestan": "61",
 }
 
+# The 17 regional capitals plus the three cities of republican significance.
+# Every Q id is already present in the sourced Kazakhstan city directory.  For
+# regions the relationship is Wikidata P36; the three republican cities are
+# first-level units in their own right and therefore point to themselves.
+ADMINISTRATIVE_CENTRES = {
+    "10": "Q61944",    # Семей
+    "11": "Q490643",   # Көкшетау
+    "15": "Q477232",   # Ақтөбе
+    "19": "Q1816833",  # Қонаев
+    "23": "Q486913",   # Атырау
+    "27": "Q487439",   # Орал
+    "31": "Q486545",   # Тараз
+    "33": "Q491102",   # Талдықорған
+    "35": "Q484706",   # Қарағанды
+    "39": "Q488990",   # Қостанай
+    "43": "Q491123",   # Қызылорда
+    "47": "Q198989",   # Ақтау
+    "55": "Q486282",   # Павлодар
+    "59": "Q488379",   # Петропавл
+    "61": "Q848638",   # Түркістан
+    "62": "Q740832",   # Жезқазған
+    "63": "Q162548",   # Өскемен
+    "71": "Q1520",     # Астана
+    "75": "Q35493",    # Алматы
+    "79": "Q485496",   # Шымкент
+}
+
 
 def kato(value: str | None) -> str | None:
     """Return KATO prefix for a canonical or historical public-catalog id."""
