@@ -8,7 +8,7 @@ import { t, tf } from "../../../i18n/ru.js";
 
 const CONFIG = {
   economy: { level: "states", fields: ["gdp", "gdp_pc", "employed", "y_food", "y_production"], source: ["kz_employment"], note: "advisorEconomyNote" },
-  people: { levels: ["states", "metros", "counties"], fields: ["population", "population_year", "density", "migration_net", "age_0_14", "age_15_29", "age_65_plus"], source: ["kz_census2021", "kz_wikidata_cities", "kz_bns_migration", "kz_bns_age"], note: "advisorPeopleNote" },
+  people: { levels: ["states", "metros", "counties"], fields: ["population", "population_year", "density", "migration_net", "age_0_14", "age_15_29", "age_65_plus"], source: ["kz_census2021", "kz_bns_settlement_population", "kz_bns_migration", "kz_bns_age"], note: "advisorPeopleNote" },
   prosperity: { level: "states", fields: ["support_coverage", "unemployment", "median_income", "home_value"], source: ["kz_support_map", "kz_macroradar"], note: "advisorProsperityNote" },
   knowledge: { level: "states", fields: ["higher_education_students", "y_science", "lq_science"], source: ["kz_bns_higher_education", "kz_employment"], note: "advisorKnowledgeNote" },
   land: { levels: ["states", "counties"], fields: ["land_forest", "land_crop", "land_grass", "land_developed", "forest", "crop", "developed", "land_km2", "density"], source: ["kz_worldcover", "kz_boundaries", "kz_census2021"], note: "advisorLandNote" },

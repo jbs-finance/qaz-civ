@@ -1,15 +1,8 @@
-"""Dated population statements for Kazakhstan settlements from Wikidata.
-
-The query deliberately makes one public request to the documented SPARQL
-endpoint.  It requests the population statement, its point-in-time qualifier
-and its references, rather than treating Wikidata's current display as a
-source.  Builders select one newest dated statement per item.
-"""
+"""Coordinates and multilingual names of Kazakhstan settlements from Wikidata."""
 
 from __future__ import annotations
 
 import json
-import time
 import urllib.parse
 
 from ..core.source import Source, SourceInfo
@@ -17,38 +10,19 @@ from ..core.source import Source, SourceInfo
 ENDPOINT = "https://query.wikidata.org/sparql"
 USER_AGENT = "qaz-civ/0.1 (open-data-map; contact: https://jbs.finance/qaz-civ/)"
 QUERY = """
-SELECT ?place ?placeLabel ?coord ?population ?date ?kato ?parent ?instanceOf ?officialName ?statedIn ?referenceUrl WHERE {
-  ?place wdt:P17 wd:Q232; wdt:P625 ?coord; p:P1082 ?statement.
-  ?statement ps:P1082 ?population; pq:P585 ?date.
+SELECT DISTINCT ?place ?coord ?kato ?parent ?instanceOf ?officialName
+       ?nameRu ?nameKk ?nameEn ?nativeNameKk WHERE {
+  VALUES ?instanceOf { wd:Q515 wd:Q2456318 wd:Q3957 wd:Q486972 wd:Q5084 wd:Q532 }
+  ?place wdt:P17 wd:Q232; wdt:P625 ?coord; wdt:P31 ?instanceOf.
   OPTIONAL { ?place wdt:P1938 ?kato. }
   OPTIONAL { ?place wdt:P131 ?parent. }
-  # Kept as raw fields: the builder accepts only settlements where P31 is
-  # available, while still being able to use the existing pre-P31 cache.
-  OPTIONAL { ?place wdt:P31 ?instanceOf. }
   OPTIONAL { ?place wdt:P1448 ?officialName. FILTER(LANG(?officialName) = "ru") }
-  OPTIONAL {
-    ?statement prov:wasDerivedFrom ?refnode.
-    OPTIONAL { ?refnode pr:P248 ?statedIn. }
-    OPTIONAL { ?refnode pr:P854 ?referenceUrl. }
-  }
-  FILTER(?population >= 10000)
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "ru,en". }
+  OPTIONAL { ?place rdfs:label ?nameRu. FILTER(LANG(?nameRu) = "ru") }
+  OPTIONAL { ?place rdfs:label ?nameKk. FILTER(LANG(?nameKk) = "kk") }
+  OPTIONAL { ?place rdfs:label ?nameEn. FILTER(LANG(?nameEn) = "en") }
+  OPTIONAL { ?place wdt:P1705 ?nativeNameKk. FILTER(LANG(?nativeNameKk) = "kk") }
 }
-ORDER BY ?place DESC(?date)
-""".strip()
-
-NAMES_QUERY = """
-SELECT ?place (SAMPLE(?ruLabel) AS ?nameRu) (SAMPLE(?kkLabel) AS ?nameKk)
-       (SAMPLE(?enLabel) AS ?nameEn) (SAMPLE(?nativeKk) AS ?nativeNameKk) WHERE {
-  ?place wdt:P17 wd:Q232; p:P1082 ?statement.
-  ?statement ps:P1082 ?population.
-  FILTER(?population >= 10000)
-  OPTIONAL { ?place rdfs:label ?ruLabel. FILTER(LANG(?ruLabel) = "ru") }
-  OPTIONAL { ?place rdfs:label ?kkLabel. FILTER(LANG(?kkLabel) = "kk") }
-  OPTIONAL { ?place rdfs:label ?enLabel. FILTER(LANG(?enLabel) = "en") }
-  OPTIONAL { ?place wdt:P1705 ?nativeKk. FILTER(LANG(?nativeKk) = "kk") }
-}
-GROUP BY ?place
+ORDER BY ?place
 """.strip()
 
 
@@ -59,23 +33,16 @@ def _value(row: dict, key: str) -> str | None:
 
 class KazakhstanWikidataCities(Source):
     info = SourceInfo(
-        id="kz_wikidata_cities", title="Wikidata: датированные населения населённых пунктов Казахстана",
+        id="kz_wikidata_cities", title="Wikidata: координаты и названия населённых пунктов Казахстана",
         publisher="Wikidata contributors", homepage="https://query.wikidata.org/",
         license="CC0 1.0",
-        description="Публичный SPARQL-запрос населённых пунктов Казахстана с P1082, P585, P625, P1938 или P131, P31/P1448 и ссылками P248/P854. В карту попадают только записи с датой, координатой и населением не менее 10 000.",
-        used_for=["Города Казахстана от 10 000 жителей", "Население городов", "Год оценки", "Ссылки на утверждения"],
+        description="Публичный SPARQL-запрос координат P625, КАТО P1938, административной связи P131 и многоязычных названий. Численность P1082 не запрашивается и не используется.",
+        used_for=["Координаты городов и поселков", "Русские, казахские и английские названия"],
     )
 
     def fetch(self, force=False):
         url = ENDPOINT + "?" + urllib.parse.urlencode({"query": QUERY, "format": "json"})
         self.download(url, "cities.sparql.json", force=force, headers={
-            "User-Agent": USER_AGENT, "Accept": "application/sparql-results+json",
-        })
-        # One ordinary follow-up query supplies the three display languages.
-        # Keep a pause between endpoint requests as requested by WDQS etiquette.
-        time.sleep(1)
-        names_url = ENDPOINT + "?" + urllib.parse.urlencode({"query": NAMES_QUERY, "format": "json"})
-        self.download(names_url, "city_names.sparql.json", force=force, headers={
             "User-Agent": USER_AGENT, "Accept": "application/sparql-results+json",
         })
 
@@ -93,21 +60,22 @@ class KazakhstanWikidataCities(Source):
                 }
         out = []
         for row in rows:
-            # Keep the raw statements.  The builder removes country-level rows and
-            # selects the newest usable observation per settlement.
             qid = (_value(row, "place") or "").rsplit("/", 1)[-1]
+            inline_names = {
+                "name_ru": _value(row, "nameRu"),
+                "name_kk": _value(row, "nameKk") or _value(row, "nativeNameKk"),
+                "name_en": _value(row, "nameEn"),
+            }
+            display_name = inline_names["name_ru"] or inline_names["name_kk"] or inline_names["name_en"]
             out.append({
-                "id": qid,
-                "name": _value(row, "placeLabel"), "coord": _value(row, "coord"),
-                "population": _value(row, "population"), "date": _value(row, "date"),
+                "id": qid, "name": _value(row, "placeLabel") or display_name,
+                "coord": _value(row, "coord"),
                 "kato": _value(row, "kato"),
                 "parent": (_value(row, "parent") or "").rsplit("/", 1)[-1] or None,
                 "p31": (_value(row, "instanceOf") or "").rsplit("/", 1)[-1] or None,
                 "official_name": _value(row, "officialName"),
-                "stated_in": (_value(row, "statedIn") or "").rsplit("/", 1)[-1] or None,
-                "reference_url": _value(row, "referenceUrl"),
-                **names.get(qid, {}),
+                **{key: value or names.get(qid, {}).get(key) for key, value in inline_names.items()},
             })
         files = ["cities.sparql.json"] + (["city_names.sparql.json"] if names_path.exists() else [])
-        return {"vintage": "Wikidata SPARQL: P1082 с квалификатором P585 и многоязычные названия",
+        return {"vintage": "Wikidata SPARQL: координаты, типы и многоязычные названия, без P1082",
                 "_files": files, "rows": out}
