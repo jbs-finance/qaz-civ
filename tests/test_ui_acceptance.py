@@ -8,6 +8,95 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UiAcceptanceTests(unittest.TestCase):
+    def test_lens_legend_collapses_without_clearing_active_lens(self):
+        lenses = (ROOT / "web/js/ui/lenses.js").read_text()
+        main = (ROOT / "web/js/main.js").read_text()
+        css = (ROOT / "web/css/style.css").read_text()
+        ru = (ROOT / "web/js/i18n/ru.js").read_text()
+        en = (ROOT / "web/js/i18n/en.js").read_text()
+
+        self.assertIn('const LEGEND_COLLAPSED_KEY = "qazciv.legendCollapsed"', lenses)
+        self.assertIn('legend.querySelector(".lg-close").onclick = () => setLegendCollapsed(true)', lenses)
+        self.assertNotIn('legend.querySelector(".lg-close").onclick = () => opts.onPick(null)', lenses)
+        self.assertIn('if (lens && active?.id === lens.id) lens = null', lenses)
+        self.assertIn('if (state.lens) return setLens(null)', main)
+        self.assertRegex(css, r"\.legend\.collapsed\s*\{[^}]*max-height:\s*44px")
+        self.assertIn("@media (prefers-reduced-motion: reduce)", css)
+        for dictionary, collapse, hint in (
+            (ru, "Свернуть легенду", "Наведите указатель или протяните шкалу"),
+            (en, "Collapse legend", "Hover or drag the scale"),
+        ):
+            self.assertIn(collapse, dictionary)
+            self.assertIn(hint, dictionary)
+
+    def test_expanded_lens_legend_reframes_only_the_untouched_home_view(self):
+        lenses = (ROOT / "web/js/ui/lenses.js").read_text()
+        main = (ROOT / "web/js/main.js").read_text()
+        camera = (ROOT / "web/js/camera.js").read_text()
+
+        self.assertIn("onLegendLayout", lenses)
+        self.assertIn('document.getElementById("lens-dock")', lenses)
+        self.assertIn("getBoundingClientRect()", main)
+        self.assertIn("const LENS_FRAME_PAD = 16", main)
+        self.assertIn("if (userMoved)", main)
+        self.assertIn("fitHexesAroundObstacles", main)
+        self.assertIn("ordinaryScale: h.fs", main)
+        self.assertIn("obstacles: [rect(lr), rect(br)]", main)
+        self.assertIn('matchMedia("(prefers-reduced-motion: reduce)").matches', main)
+        self.assertIn("if (ms <= 0)", camera)
+        script = r"""
+          import { Camera, fitHexesAroundObstacles } from './web/js/camera.js';
+          const cam = new Camera(1000, 1000);
+          cam.resize(800, 600);
+          cam.flyTo(250, 300, 2, 0);
+          if (cam.moving || cam.x !== 250 || cam.y !== 300 || cam.scale !== 2) {
+            throw new Error('reduced-motion flight was not immediate');
+          }
+          cam.flyTo(1, 50, 10, 0);
+          if (cam.view().x0 < -1e-9) throw new Error('camera exposed the left edge of world.json');
+
+          const hexes = [];
+          for (let y = 20; y <= 60; y += 10) for (let x = 20; x <= 80; x += 10) {
+            if (!(x > 65 && y > 45)) hexes.push([x, y]);
+          }
+          const fit = fitHexesAroundObstacles({
+            hexes, radius: 4, worldW: 120, worldH: 90, viewportW: 600, viewportH: 450,
+            frame: {x0: 0, y0: 0, x1: 600, y1: 450},
+            obstacles: [{x0: 430, y0: 300, x1: 590, y1: 440}], pad: 16,
+            ordinaryScale: 5,
+          });
+          if (!fit || fit.scale < 4.25) throw new Error('corner obstacle caused stripe-style over-shrinking');
+          const tx = 300 - fit.x * fit.scale, ty = 225 - fit.y * fit.scale;
+          if (tx > 1e-6 || tx + 120 * fit.scale < 600 - 1e-6 ||
+              ty > 1e-6 || ty + 90 * fit.scale < 450 - 1e-6) {
+            throw new Error('fitted camera exposed an edge of world.json');
+          }
+          const obstacle = {x0: 430, y0: 300, x1: 590, y1: 440};
+          const hx = Math.sqrt(3) * 2 * fit.scale, hy = 4 * fit.scale;
+          for (const [x, y] of hexes) {
+            const sx = x * fit.scale + tx, sy = y * fit.scale + ty;
+            if (sx + hx >= obstacle.x0 && sx - hx <= obstacle.x1 &&
+                sy + hy >= obstacle.y0 && sy - hy <= obstacle.y1) {
+              throw new Error('a fitted land hex intersects the corner obstacle');
+            }
+            if (sx - hx < 16 - 1e-6 || sx + hx > 584 + 1e-6 ||
+                sy - hy < 16 - 1e-6 || sy + hy > 434 + 1e-6) {
+              throw new Error('a fitted land hex lost the 16 px screen padding');
+            }
+          }
+          const blocked = fitHexesAroundObstacles({
+            hexes, radius: 4, worldW: 120, worldH: 90, viewportW: 600, viewportH: 450,
+            frame: {x0: 0, y0: 0, x1: 600, y1: 450},
+            obstacles: [{x0: 0, y0: 180, x1: 600, y1: 450}], pad: 16,
+            ordinaryScale: 5,
+          });
+          if (blocked) throw new Error('fit below the 85 percent threshold was accepted');
+        """
+        subprocess.run(
+            ["node", "--no-warnings", "--input-type=module", "-e", script],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+        )
+
     def test_empty_extension_dock_cannot_cover_map(self):
         css = (ROOT / "web/css/style.css").read_text()
         self.assertRegex(css, r"\.app-dock:empty\s*\{[^}]*display:\s*none\s*!important")
