@@ -24,6 +24,7 @@ import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
 import { updateScaleBar } from "./ui/scaleBar.js";
 import { applyDocumentStrings, getLanguage, localizedName, localizedYieldName, setLanguage, t } from "./i18n/ru.js";
+import { LIVESTOCK_ICONS_READY } from "./render/art/livestock-icons.js";
 
 applyDocumentStrings();
 if (getLanguage() === "en") setLanguage("en");
@@ -58,6 +59,7 @@ const SELECT_ANIM_MS = 33; // ~30 fps while a state's border highlight animates
 const isMobile = () => matchMedia("(max-width: 700px)").matches;
 
 async function main() {
+  await LIVESTOCK_ICONS_READY;
   const [world, cities, nation, lenses, sources, resources, statesData, capabilities] = await Promise.all([
     loadJSON("world"), loadJSON("cities"), loadJSON("nation"),
     loadJSON("lenses", true), loadJSON("sources", true), loadJSON("resources", true), loadJSON("states", true),
