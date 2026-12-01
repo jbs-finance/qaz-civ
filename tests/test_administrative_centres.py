@@ -25,6 +25,7 @@ class AdministrativeCentreBannerTests(unittest.TestCase):
         script = r'''
           import fs from 'node:fs';
           import { Camera } from './web/js/camera.js';
+          import { popShort } from './web/js/ext/cityView/fmt.js';
           import { drawBanners } from './web/js/render/banners.js';
           import { applyLens, prepareWorld } from './web/js/world.js';
           const raw = JSON.parse(fs.readFileSync('./web/data/world.json', 'utf8'));
@@ -63,6 +64,9 @@ class AdministrativeCentreBannerTests(unittest.TestCase):
             if (missing.length) throw new Error(`${lens?.id || 'terrain'}: missing ${missing.join(', ')}`);
             const centreHits = hits.filter(hit => expected.has(hit.city.id));
             for (const hit of centreHits) {
+              if (!hit.populationText?.startsWith(popShort(hit.city.population))) {
+                throw new Error(`${lens?.id || 'terrain'}: ${hit.city.id} has no population label`);
+              }
               if (hit.x < 0 || hit.y < 0 || hit.x + hit.w > 1440 || hit.y + hit.h > 900) {
                 throw new Error(`${lens?.id || 'terrain'}: ${hit.city.id} is outside the viewport`);
               }
