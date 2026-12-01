@@ -144,7 +144,7 @@ function measure(ctx, city, yields, nation, L) {
   const capital = isCapital(city);
   if (capital) nameW += L.star + 3;
   ctx.font = L.pop;
-  const pop = city.population == null ? "" : `${popShort(city.population)}${city.population_year ? ` · ${city.population_year}` : ""}`;
+  const pop = city.population == null ? "" : popShort(city.population);
   const popW = ctx.measureText(pop).width;
   const shortPopulation = ` · ${popShort(city.population)}`;
   const namePopulationW = nameW + ctx.measureText(shortPopulation).width;

@@ -96,10 +96,10 @@ export function yieldValue(y, v) {
 
 export function popShort(n) {
   if (n == null) return MISSING_VALUE;
-  const suffix = getLanguage() === "en" ? "M" : ` ${t("numberMillion")}`;
+  const suffix = getLanguage() === "en" ? "M" : t("numberMillion");
   if (n >= 1e7) return `${Math.round(n / 1e6).toLocaleString(locale())}${suffix}`;
   if (n >= 1e6) return `${localizedDecimal(n / 1e6, 1)}${suffix}`;
-  const thousands = getLanguage() === "en" ? "K" : ` ${t("numberThousand")}`;
+  const thousands = getLanguage() === "en" ? "K" : t("numberThousand");
   return `${Math.round(n / 1e3).toLocaleString(locale())}${thousands}`;
 }
 
