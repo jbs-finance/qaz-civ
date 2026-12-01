@@ -11,6 +11,7 @@ from pipeline.sources import (
     kz_bns_higher_education,
     kz_bns_housing,
     kz_bns_labor,
+    kz_bns_livestock,
     kz_bns_migration,
     kz_bns_wages,
 )
@@ -85,6 +86,24 @@ class BnsParserContractsTest(unittest.TestCase):
         self.assertTrue(all(sum(row[key] for key in ("age_0_14", "age_15_24", "age_25_64", "age_65_plus"))
                             == row["total"] for row in doc["regions"].values()))
 
+    def test_livestock_regions_sum_to_published_country_totals(self):
+        names = list(kz_bns_livestock.REGION_NAMES)
+        rows = [{} for _ in range(294)]
+        rows[1] = {0: "8.1 Численность скота и птицы по состоянию на 1 октября 2026 года"}
+        values = {
+            "cattle": 10, "sheep": 20, "goats": 3, "horses": 7, "camels": 2,
+        }
+        for key, (start, end) in kz_bns_livestock.SECTIONS.items():
+            section_names = names[:17] if key == "camels" else names
+            rows[start] = {13: values[key] * len(section_names)}
+            for offset, name in enumerate(section_names, start + 1):
+                rows[offset] = {0: name, 13: values[key]}
+        with patch.object(kz_bns_livestock, "workbook_rows", return_value={"8": rows}):
+            doc = kz_bns_livestock.livestock_workbook(Path("fixture.xlsx"))
+        self.assertEqual(set(doc["regions"]), set(BY_KATO))
+        self.assertEqual(doc["national"]["sheep_goats"], 23 * 20)
+        self.assertIsNone(doc["regions"]["71"]["camels"])
+
 
 class BuiltMechanicsContractsTest(unittest.TestCase):
     @classmethod
@@ -133,7 +152,7 @@ class BuiltMechanicsContractsTest(unittest.TestCase):
     def test_catalog_has_download_provenance_for_each_bns_source(self):
         sources = {item["id"]: item for item in self.sources}
         for source_id in ("kz_bns_migration", "kz_bns_labor", "kz_bns_wages", "kz_bns_housing",
-                          "kz_bns_higher_education", "kz_bns_age"):
+                          "kz_bns_higher_education", "kz_bns_age", "kz_bns_livestock"):
             source = sources[source_id]
             self.assertIn("stat.gov.kz/ru/description/", source["license"])
             self.assertTrue(source["files"])

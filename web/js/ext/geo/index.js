@@ -2,6 +2,7 @@
 import { makeProjection } from "../../geo.js";
 import { getLanguage, t, tf } from "../../i18n/ru.js";
 import { LabelDeclutter, rect } from "../../render/declutter.js";
+import { drawPlaceHouse } from "../../render/art/city.js";
 
 const BBOX = [46, 40.5, 88, 55.5];
 const inside = (p, vp, pad = 0) => p[0] >= vp.x0 - pad && p[0] <= vp.x1 + pad && p[1] >= vp.y0 - pad && p[1] <= vp.y1 + pad;
@@ -65,7 +66,9 @@ function placesLayer(app, on, model) {
     draw(ctx, vp, w, o) {
       if (vp.s < 0.88) return;
       const village = vp.s >= 2.08;
-      const rows = model.rows.filter((p) => (village || !["village", "locality"].includes(p.type)) && inside([p.x, p.y], vp, 20 / vp.s)
+      const tiny = vp.s >= 3.52;
+      const rows = model.rows.filter((p) => (village || !["village", "locality"].includes(p.type))
+        && (p.population == null || p.population >= 100 || tiny) && inside([p.x, p.y], vp, 20 / vp.s)
         && !major.some(([x, y]) => Math.hypot(x - p.x, y - p.y) < 8))
         // City, town, village and locality are the published hierarchy. Within
         // it the only available numeric priority is the OSM population tag.
@@ -77,10 +80,8 @@ function placesLayer(app, on, model) {
       const placed = new LabelDeclutter();
       for (const p of rows) {
         const [x, y] = o.toScreen(p.x, p.y);
-        const radius = p.type === "city" ? 3.2 : p.type === "town" ? 2.6 : 2;
-        ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.fillStyle = p.type === "village" ? "#eadba8" : "#fff4c8"; ctx.fill();
-        ctx.lineWidth = 1.2; ctx.strokeStyle = "rgba(12,28,30,0.9)"; ctx.stroke();
+        const radius = p.type === "city" ? 4.2 : p.type === "town" ? 3.8 : 3.3;
+        drawPlaceHouse(ctx, x, y + radius * 0.45, radius);
         const locale = getLanguage() === "en" ? "en-US" : "ru-RU";
         const text = p.population == null ? p.name : `${p.name} · ${p.population.toLocaleString(locale)}`;
         const width = ctx.measureText(text).width;

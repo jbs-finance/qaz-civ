@@ -179,6 +179,8 @@ states (RI, DE), so the frontend should still clamp or hide those labels. The fr
 Also, per state:
 
 ```jsonc
+"livestock": {"cattle": 868645, "sheep_goats": 1410973, "horses": 445058,
+              "camels": 576, "as_of": "2026-10-01", "unit": "голов"},
 "land": {"forest": 0.312, "crop": 0.204, "pasture": 0.051, "grass": 0.12, "shrub": 0.08, "wetland": 0.06,
          "developed": 0.044},   // or null (no hexes, i.e. DC)
 "energy": {"unit": "MW", "total": 30530,
@@ -188,6 +190,11 @@ Also, per state:
            "note": "Only the mapped sites in resources.json ... not the state's total capacity."}
 ```
 
+* **`livestock`** (Kazakhstan): official BNS headcounts in all farm categories as of the published date. The four
+  values are cattle, sheep plus goats, horses and camels. A species omitted by the publisher for a region is `null`,
+  never zero. The terrain renderer allocates the regional grazing total evenly across that region's non-mountain
+  grassland and pasture hexes. One deterministic map glyph represents approximately 100,000 animals; regional glyph
+  counts are rounded only for art and never replace the exact values in `states.json`.
 * **`land`**: land-cover shares as **0..1 fractions**: the mean of world.json `pct` over the state's cells
   (`owner == index`) that have land-cover samples (`cover > 0`). Keys are world.json `pct` keys. `null` for a state
   without such cells (DC).
@@ -951,7 +958,7 @@ same area share as `pct.crop`; dominant `cover` is not required. City-banner col
 hex radii. A city within 40 km of a more populous city is hidden below scale 0.96, uses the compact plate through
 scale 2.8, and then uses the normal plate.
 
-states.json follows world.states order and contains identifiers, population, available MacroRadar measures, yields, jobs, ranks, land and label. GRP uses million_kzt, never usd. nation.json has vintage, year, nation, yields, industries. For Kazakhstan, `nation.source_refs` cites the BNS publication and its own period for employment/unemployment, salary and housing; national values come from the publication's `Republic of Kazakhstan` row, never a regional aggregate. lenses.json has groups and per hex values or null, metadata, source and optional caveat. Categorical lenses use integer category indices.
+states.json follows world.states order and contains identifiers, population, available MacroRadar measures, yields, jobs, ranks, land, livestock and label. Kazakhstan livestock is the BNS regional table as of 2026-10-01: cattle, sheep plus goats, horses and camels in heads, with omitted values kept null. GRP uses million_kzt, never usd. nation.json has vintage, year, nation, yields, industries. For Kazakhstan, `nation.source_refs` cites the BNS publication and its own period for employment/unemployment, salary and housing; national values come from the publication's `Republic of Kazakhstan` row, never a regional aggregate. lenses.json has groups and per hex values or null, metadata, source and optional caveat. Categorical lenses use integer category indices.
 
 Kazakhstan state rows also contain `religion` and `culture` profiles from the 2021 census. A profile is
 `{year, total, groups: {id: {persons, share}}, dominant, pdf_page, source}`; `share` is a 0..1 fraction and the groups

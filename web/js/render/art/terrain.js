@@ -880,6 +880,13 @@ function planCell(env, i) {
       break;
   }
 
+  // Sourced regional livestock, allocated only to eligible grassland and pasture cells.
+  if (near && (cv === COVER.GRASS || cv === COVER.PASTURE) && w.livestock?.[i]) {
+    const animals = w.livestock[i].species;
+    spots(Math.min(animals.length, close ? 6 : 3), 500).forEach(([px, py], k) =>
+      up("animal", animals[k], vary(520 + k, 8), px, py + 0.08, 0.9 + h(540 + k) * 0.15));
+  }
+
   // Scattered trees in non-forest cells (woodlots, hedgerows, riparian strips).
   if (forestPct >= 20) {
     const kind = cv === COVER.SCRUB || elev > 1500 ? "conif" : "decid";
@@ -1095,6 +1102,7 @@ const SPRITES = {
   rocks: { box: { x0: -0.22, y0: -0.2, x1: 0.32, y1: 0.07 }, paint: paintRocks },
   dune: { box: { x0: -0.46, y0: -0.2, x1: 0.6, y1: 0.12 }, paint: paintDune },
   barn: { box: { x0: -0.3, y0: -0.36, x1: 0.42, y1: 0.09 }, paint: paintBarn },
+  animal: { box: { x0: -0.18, y0: -0.24, x1: 0.24, y1: 0.08 }, paint: paintAnimal },
   pivot: { box: { x0: -0.38, y0: -0.38, x1: 0.42, y1: 0.4 }, paint: paintPivot },
   pasture: { box: HEX_BOX, paint: paintPasture },
   meadow: { box: HEX_BOX, paint: paintMeadow },
@@ -2127,6 +2135,34 @@ function paintBarn(g, upx, v) {
   decidTree(g, 0.22, 0.03, 0.2, DECID[v % 3], px);
 }
 
+function paintAnimal(g, upx, v, kind) {
+  const px = 1 / upx, flip = v % 2 ? -1 : 1;
+  const colors = kind === "sheep_goats" ? ["#eee8d8", "#c8bda9"]
+    : kind === "camels" ? ["#b98952", "#8f6339"]
+      : kind === "horses" ? ["#7d4c2d", "#3b2b24"] : ["#8a5a34", "#eee8dc"];
+  const body = colors[v % colors.length];
+  g.save(); g.scale(flip, 1);
+  softShadow(g, 0.02, 0.015, 0.13, 0.035, 0.3);
+  g.fillStyle = body; g.strokeStyle = "rgba(25,18,12,.75)"; g.lineWidth = Math.max(px, 0.008);
+  g.beginPath();
+  if (kind === "camels") {
+    g.moveTo(-0.11, -0.06); g.quadraticCurveTo(-0.06, -0.18, 0, -0.07);
+    g.quadraticCurveTo(0.06, -0.19, 0.12, -0.05); g.lineTo(0.11, 0.01); g.lineTo(-0.11, 0.01); g.closePath();
+  } else {
+    g.ellipse(0, -0.045, kind === "sheep_goats" ? 0.105 : 0.13, kind === "sheep_goats" ? 0.07 : 0.055, 0, 0, TAU);
+  }
+  g.fill(); g.stroke();
+  g.beginPath(); g.ellipse(-0.13, -0.065, 0.035, 0.028, -0.2, 0, TAU); g.fill(); g.stroke();
+  for (const x of [-0.075, 0.075]) {
+    g.beginPath(); g.moveTo(x, -0.01); g.lineTo(x - 0.006, 0.075); g.stroke();
+  }
+  if (kind === "horses") {
+    g.strokeStyle = "#2d211b"; g.lineWidth = Math.max(px * 1.6, 0.012);
+    g.beginPath(); g.moveTo(0.12, -0.065); g.quadraticCurveTo(0.19, -0.03, 0.16, 0.04); g.stroke();
+  }
+  g.restore();
+}
+
 // --- ground sprites (whole hex) -------------------------------------------------------------------------------------
 
 function pickWeighted(r, weights) {
@@ -2282,37 +2318,22 @@ function paintPasture(g, upx, v) {
       g.stroke();
     });
   }
-  // Hay bales or a few grazing cattle.
+  // Hay bales. Grazing animals are added separately only from sourced regional headcounts.
   const pts = [];
   for (let k = 0; k < 4; k++) pts.push([(r() - 0.5) * 1.0, (r() - 0.5) * 0.9]);
   pts.sort((p, q) => p[1] - q[1]);
   for (const [x, y] of pts) {
-    if (v % 2) {
-      softShadow(g, x + 0.03, y + 0.005, 0.05, 0.015, 0.3);
-      g.beginPath();
-      g.arc(x, y - 0.025, 0.028, 0, TAU);
-      g.fillStyle = "#d9c27c";
-      g.fill();
-      g.strokeStyle = "rgba(120,90,40,.7)";
-      g.lineWidth = Math.max(px, 0.005);
-      g.stroke();
-      g.beginPath();
-      g.arc(x, y - 0.025, 0.013, 0, TAU);
-      g.stroke();
-    } else if (upx > 36) {
-      const c = ["#f2ede2", "#3b2f25", "#8a5a34", "#2a2420"][Math.floor(r() * 4)];
-      softShadow(g, x + 0.02, y + 0.004, 0.04, 0.012, 0.3);
-      g.fillStyle = c;
-      g.beginPath();
-      g.ellipse(x, y - 0.018, 0.03, 0.016, 0, 0, TAU);
-      g.fill();
-      g.beginPath();
-      g.ellipse(x - 0.032, y - 0.026, 0.011, 0.009, 0, 0, TAU);
-      g.fill();
-      g.strokeStyle = "rgba(20,15,10,.6)";
-      g.lineWidth = px * 0.8;
-      g.stroke();
-    }
+    softShadow(g, x + 0.03, y + 0.005, 0.05, 0.015, 0.3);
+    g.beginPath();
+    g.arc(x, y - 0.025, 0.028, 0, TAU);
+    g.fillStyle = "#d9c27c";
+    g.fill();
+    g.strokeStyle = "rgba(120,90,40,.7)";
+    g.lineWidth = Math.max(px, 0.005);
+    g.stroke();
+    g.beginPath();
+    g.arc(x, y - 0.025, 0.013, 0, TAU);
+    g.stroke();
   }
   // Feather the patch out toward the hex edge, so neighbouring pastures blend instead of showing the grid.
   g.globalCompositeOperation = "destination-in";

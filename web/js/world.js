@@ -16,6 +16,44 @@ export function cityXY(city, grid) {
 
 // pct group → the cover id whose colour represents it (for blending mixed cells).
 const PCT_COVER = { forest: 3, crop: 7, pasture: 6, grass: 5, shrub: 4, wetland: 8, developed: 9 };
+export const LIVESTOCK_HEADS_PER_GLYPH = 100000;
+const LIVESTOCK_KEYS = ["cattle", "sheep_goats", "horses", "camels"];
+
+/** Allocate sourced regional headcounts evenly over that region's grassland and pasture hexes. */
+export function livestockByCell(world, states, headsPerGlyph = LIVESTOCK_HEADS_PER_GLYPH) {
+  const out = new Array(world.owner.length).fill(null);
+  if (!Array.isArray(states) || !headsPerGlyph) return out;
+  for (let state = 0; state < states.length; state++) {
+    const source = states[state]?.livestock;
+    if (!source) continue;
+    const weights = LIVESTOCK_KEYS.map((key) => Number.isFinite(source[key]) ? source[key] : 0);
+    const total = weights.reduce((sum, value) => sum + value, 0);
+    const cells = [];
+    for (let cell = 0; cell < world.owner.length; cell++) {
+      if (world.owner[cell] === state && world.relief[cell] < 2 && (world.cover[cell] === 5 || world.cover[cell] === 6)) cells.push(cell);
+    }
+    if (!total || !cells.length) continue;
+    const glyphs = Math.round(total / headsPerGlyph);
+    if (!glyphs) continue;
+    const base = Math.floor(glyphs / cells.length), remainder = glyphs % cells.length;
+    const ordered = [...cells].sort((a, b) => hash01(a, 901) - hash01(b, 901) || a - b);
+    for (let rank = 0; rank < ordered.length; rank++) {
+      const cell = ordered[rank], count = base + (rank < remainder ? 1 : 0);
+      if (!count) continue;
+      const species = [];
+      for (let k = 0; k < count; k++) {
+        let pick = hash01(cell, 920 + k) * total, chosen = LIVESTOCK_KEYS[0];
+        for (let j = 0; j < weights.length; j++) {
+          pick -= weights[j];
+          if (pick <= 0) { chosen = LIVESTOCK_KEYS[j]; break; }
+        }
+        species.push(chosen);
+      }
+      out[cell] = { count, species, heads_per_glyph: headsPerGlyph };
+    }
+  }
+  return out;
+}
 
 export function prepareWorld(world, cities, extras = {}) {
   const grid = makeGrid(world.grid);
@@ -119,7 +157,7 @@ export function prepareWorld(world, cities, extras = {}) {
   const prepared = {
     raw: world, version: v2 ? 2 : 1, grid, water, relief, cover, pct, tables, shadeK, stateColor, bands,
     stateLines, nationLines, coastLines, foreignCoast, cities, citiesByCell, cityByCell, coverRGB: null, stateLabels: null,
-    resources: null, terrainColors: null, colors: null, rgb: null, dim: null,
+    resources: null, livestock: livestockByCell(world, extras.states), terrainColors: null, colors: null, rgb: null, dim: null,
   };
   prepared.coverRGB = tables.cover.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
   prepared.waterRGB = tables.water.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
