@@ -510,8 +510,8 @@ export const RU = Object.freeze({
   cityViewComparePopulationNote: "Сравнивается только опубликованная численность городов. Региональные показатели сюда не подставляются.",
   cityViewRegionalFooter: "Городские значения и региональный контекст показаны раздельно. Источники и даты находятся в Альманахе.",
   // P1: стабильный словарь для пакетов восстановления от P2 до P13.
-  numberThousand: "тыс.",
-  numberMillion: "млн",
+  numberThousand: "K",
+  numberMillion: "M",
   numberBillion: "млрд",
   numberTrillion: "трлн",
   peoplePerSquareKilometreUnit: "чел./км²",
