@@ -54,6 +54,7 @@ export function lensValueAt(lens, t) {
 
 const TERRAIN = { id: null, icon: "terrain", emoji: "🗺️", name: t("terrain") };
 const RECENT_KEY = "qazciv.recentLenses";
+const LEGEND_COLLAPSED_KEY = "qazciv.legendCollapsed";
 const DEFAULT_RECENT = ["density", "income", "bachelors"];
 const BINS = 40;
 const HOVER_HALF = 0.08; // half-width of the hover band, in ramp units
@@ -70,6 +71,12 @@ const loadRecent = () => {
 const saveRecent = (ids) => {
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(ids)); } catch { /* private mode: fine */ }
 };
+const loadLegendCollapsed = () => {
+  try { return localStorage.getItem(LEGEND_COLLAPSED_KEY) === "true"; } catch { return false; }
+};
+const saveLegendCollapsed = (collapsed) => {
+  try { localStorage.setItem(LEGEND_COLLAPSED_KEY, String(collapsed)); } catch { /* private mode: fine */ }
+};
 
 /**
  * opts: {lenses (lenses.json), sources (sources.json list), w (prepared world), onPick(lens|null), onBand(band|null)}
@@ -85,6 +92,7 @@ export function initLensDock(opts) {
   const legend = document.getElementById("legend");
   let active = null;
   let band = null;
+  let legendCollapsed = loadLegendCollapsed();
   let recent = (loadRecent() || DEFAULT_RECENT).filter((id) => byId.has(id));
   for (const l of lenses) if (recent.length < 3 && !recent.includes(l.id)) recent.push(l.id);
   recent = recent.slice(0, 3);
@@ -130,7 +138,8 @@ export function initLensDock(opts) {
   }
 
   function pick(id, fromPicker) {
-    const lens = id ? byId.get(id) || null : null;
+    let lens = id ? byId.get(id) || null : null;
+    if (lens && active?.id === lens.id) lens = null;
     if (lens && fromPicker && !recent.includes(lens.id)) {
       recent = [lens.id, ...recent].slice(0, 3);
       saveRecent(recent);
@@ -234,26 +243,47 @@ export function initLensDock(opts) {
   };
   const noteHtml = (l) => (l.note ? `<div class="lg-note">${esc(l.note)}</div>` : "");
 
+  function compactLegendHtml(l) {
+    const categorical = isCategorical(l);
+    const left = categorical ? l.categories[0]?.name : formatLensTick(l, 0, 0);
+    const right = categorical ? l.categories.at(-1)?.name : formatLensTick(l, 1, 4);
+    return `<div class="lg-compact">
+      <span class="title">${esc(l.name)}</span>
+      <span class="lg-compact-scale" aria-hidden="true">
+        <i class="ramp" style="background:linear-gradient(90deg, ${rampStops(l)})"></i>
+        <span class="lg-compact-ends"><span>${esc(left || "")}</span><span>${esc(right || "")}</span></span>
+      </span>
+      <button class="icon-btn lg-expand" aria-label="${t("legendExpand")}" title="${t("legendExpand")}">${icon("layers", "▤", { size: 12 })}</button>
+    </div>`;
+  }
+
+  function setLegendCollapsed(collapsed) {
+    legendCollapsed = collapsed;
+    saveLegendCollapsed(collapsed);
+    legend.classList.toggle("collapsed", collapsed);
+    legend.querySelector(".lg-expand")?.setAttribute("aria-expanded", String(!collapsed));
+  }
+
+  function wireLegendCollapse() {
+    legend.querySelector(".lg-close").onclick = () => setLegendCollapsed(true);
+    legend.querySelector(".lg-expand").onclick = () => setLegendCollapsed(false);
+    setLegendCollapsed(legendCollapsed);
+  }
+
   function renderCategoricalLegend(l) {
     const counts = catCounts(l);
     const sw = l.categories.map((c, k) => `<button type="button" class="lg-cat" data-k="${k}" aria-pressed="false"
         title="${esc(c.description || c.name)} (${counts[k]} hexes)"><i style="background:${esc(c.color || l.ramp[k] || "#888")}"></i><span>${esc(c.name)}</span></button>`).join("");
     legend.hidden = false;
-    legend.innerHTML = `
+    legend.innerHTML = `${compactLegendHtml(l)}<div class="lg-full">
       <div class="lg-head"><span class="lg-ic">${glyph(l, 18)}</span><span class="title">${esc(l.name)}</span>
-        <button class="icon-btn lg-more" aria-expanded="${legendExpanded}" aria-label="Show the full legend" title="Details">${legendExpanded ? "−" : "+"}</button>
-        <button class="icon-btn lg-close" aria-label="Turn the lens off (back to terrain)" title="Back to terrain">${icon("close", "✕", { size: 11 })}</button></div>
+        <button class="icon-btn lg-close" aria-label="${t("legendCollapse")}" title="${t("legendCollapse")}">${icon("close", "✕", { size: 11 })}</button></div>
       <div class="desc">${esc(l.description || l.unit || "")}</div>
       ${noteHtml(l)}
       <div class="lg-cats" role="group" aria-label="${esc(l.name)} categories: click one to show only it">${sw}</div>
       <div class="lg-meta"><span class="src">${sourceLine(l)}</span></div>
-      <div class="lg-hint" aria-live="polite">Click a category to show only it</div>`;
-    legend.querySelector(".lg-close").onclick = () => opts.onPick(null);
-    legend.classList.toggle("expanded", legendExpanded);
-    legend.querySelector(".lg-more").onclick = () => {
-      legendExpanded = !legendExpanded;
-      renderLegend();
-    };
+      <div class="lg-hint" aria-live="polite">Click a category to show only it</div></div>`;
+    wireLegendCollapse();
     legend.querySelector(".lg-cats").onclick = (e) => {
       const b = e.target.closest(".lg-cat");
       if (!b) return;
@@ -279,7 +309,6 @@ export function initLensDock(opts) {
     }
   }
 
-  let legendExpanded = false;
   function renderLegend() {
     if (!active) {
       legend.hidden = true;
@@ -291,16 +320,15 @@ export function initLensDock(opts) {
     const ticks = [0, 0.25, 0.5, 0.75, 1]
       .map((t, k) => `<span style="left:${t * 100}%;transform:translateX(-${t * 100}%)">${esc(formatLensTick(l, t, k))}</span>`)
       .join("");
-    const hib = l.higher_is === "good" ? `<span class="hib good">▲ Higher is better</span>`
-      : l.higher_is === "bad" ? `<span class="hib bad">▲ Higher is worse</span>` : "";
+    const hib = l.higher_is === "good" ? `<span class="hib good">▲ ${t("legendHigherBetter")}</span>`
+      : l.higher_is === "bad" ? `<span class="hib bad">▲ ${t("legendHigherWorse")}</span>` : "";
     legend.hidden = false;
-    legend.innerHTML = `
+    legend.innerHTML = `${compactLegendHtml(l)}<div class="lg-full">
       <div class="lg-head"><span class="lg-ic">${glyph(l, 18)}</span><span class="title">${esc(l.name)}</span>
-        <button class="icon-btn lg-more" aria-expanded="${legendExpanded}" aria-label="Show the full legend" title="Details">${legendExpanded ? "−" : "+"}</button>
-        <button class="icon-btn lg-close" aria-label="Turn the lens off (back to terrain)" title="Back to terrain">${icon("close", "✕", { size: 11 })}</button></div>
+        <button class="icon-btn lg-close" aria-label="${t("legendCollapse")}" title="${t("legendCollapse")}">${icon("close", "✕", { size: 11 })}</button></div>
       <div class="desc">${esc(l.description || l.unit || "")}</div>
       ${noteHtml(l)}
-      <div class="lg-scale" role="slider" tabindex="0" aria-label="Highlight a range of ${esc(l.name)} values. Hover or drag; arrow keys move the highlight, Escape clears it."
+      <div class="lg-scale" role="slider" tabindex="0" aria-label="${t("legendRangeControl")}"
         aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
         <canvas class="lg-hist" aria-hidden="true"></canvas>
         <div class="ramp" style="background:linear-gradient(90deg, ${l.ramp.map(esc).join(",")})"><div class="band-mark" hidden></div></div>
@@ -308,14 +336,8 @@ export function initLensDock(opts) {
       <div class="ticks">${ticks}</div>
       ${l.unit ? `<div class="lg-unit">${esc(l.unit)}</div>` : ""}
       <div class="lg-meta">${hib}<span class="src">${l.unit ? esc(l.unit) + " · " : ""}${sourceLine(l)}</span></div>
-      <div class="lg-hint" aria-live="polite">Hover or drag the scale to show only that range</div>`;
-    legend.querySelector(".lg-close").onclick = () => opts.onPick(null);
-    legend.classList.toggle("expanded", legendExpanded);
-    legend.querySelector(".lg-more").onclick = () => {
-      // Beside a docked dashboard the legend is a compact strip; this expands it (and remembers it for the session).
-      legendExpanded = !legendExpanded;
-      renderLegend();
-    };
+      <div class="lg-hint" aria-live="polite">${t("legendRangeHint")}</div></div>`;
+    wireLegendCollapse();
     wireScale(legend.querySelector(".lg-scale"));
     drawHist();
   }
@@ -356,7 +378,7 @@ export function initLensDock(opts) {
     if (!mark || !active) return;
     if (!band) {
       mark.hidden = true;
-      hint.textContent = "Hover or drag the scale to show only that range";
+      hint.textContent = t("legendRangeHint");
       hint.classList.remove("on");
     } else {
       const a = Math.max(0, band[0]), b = Math.min(1, band[1]);
@@ -435,9 +457,6 @@ export function initLensDock(opts) {
         e.preventDefault();
         center = Math.max(0, Math.min(1, center + step));
         setBand(normBand(center - HOVER_HALF, center + HOVER_HALF));
-      } else if (e.key === "Escape" && band) {
-        e.stopPropagation();
-        setBand(null);
       }
     });
     el.addEventListener("blur", () => band && dragFrom == null && setBand(null));

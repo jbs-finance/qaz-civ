@@ -340,8 +340,21 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 .lp-ramp { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; border-radius: 2px; }
 .lp-ramp.terrain { background: linear-gradient(90deg, #2d6d97, #4f7a35, #a8a05a, #8a7a64, #e6e6e6); }
 
-.legend { padding: 8px 10px 9px; width: 300px; max-width: 100%; font-size: 11px; }
+.legend { padding: 8px 10px 9px; width: 300px; max-width: 100%; max-height: 600px; overflow: hidden; font-size: 11px;
+  transition: max-height .16s ease, padding .16s ease, width .16s ease; }
 .legend.behind { display: none; }
+.lg-full { max-height: 560px; opacity: 1; transition: max-height .16s ease, opacity .12s ease .04s; }
+.lg-compact { display: flex; align-items: center; gap: 8px; max-height: 0; opacity: 0; overflow: hidden;
+  transition: max-height .16s ease, opacity .12s ease; }
+.legend.collapsed { width: 360px; max-height: 44px; padding: 5px 8px; }
+.legend.collapsed .lg-full { max-height: 0; opacity: 0; pointer-events: none; transition-delay: 0s; }
+.legend.collapsed .lg-compact { max-height: 32px; opacity: 1; transition-delay: .04s; }
+.lg-compact .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.lg-compact-scale { display: flex; flex-direction: column; width: 126px; min-width: 90px; flex: 0 1 126px; }
+.lg-compact-scale .ramp { display: block; width: 100%; height: 8px; }
+.lg-compact-ends { display: flex; justify-content: space-between; gap: 6px; color: var(--ink-dim); font-size: 9px;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lg-expand { width: 24px; height: 24px; flex: none; }
 .lg-head { display: flex; align-items: center; gap: 7px; margin-bottom: 3px; }
 .lg-ic { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #1b2838; border: 1px solid var(--gold); color: var(--gold-bright); flex: none; }
 .legend .title { font-family: var(--serif); color: var(--gold-bright); font-size: 15px; letter-spacing: .06em; flex: 1; }
@@ -387,19 +400,13 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
 .ml-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink-dim); transition: left .12s; }
 .ml-row.on .ml-switch { background: #5a4a24; border-color: var(--gold-bright); }
 .ml-row.on .ml-switch::after { left: 14px; background: var(--gold-bright); }
-/* The details toggle only matters beside a docked dashboard (advisors), where the legend is a compact strip at the
-   top right of the map instead of a card over the south-east. */
-.lg-more { display: none; width: 20px; height: 20px; font-size: 14px; line-height: 1; }
+/* Beside a docked dashboard the legend moves to the top right; its collapsed state is shared with the normal map. */
 @media (min-width: 701px) {
-  body.dock-open .lg-more { display: inline-grid; place-items: center; }
   body.dock-open #legend { position: absolute; right: 0; bottom: calc(100vh - 12px - var(--topbar-h) - 10px); transform: translateY(100%); }
-  body.dock-open #legend:not(.expanded) { width: 230px; padding: 5px 8px 4px; }
-  body.dock-open #legend:not(.expanded) .lg-ic { width: 20px; height: 20px; }
-  body.dock-open #legend:not(.expanded) .title { font-size: 13px; }
-  body.dock-open #legend:not(.expanded) :is(.desc, .lg-hist, .lg-meta, .lg-hint) { display: none; }
-  body.dock-open #legend:not(.expanded) .band-mark { top: -3px; }
-  body.dock-open #legend:not(.expanded) .ticks span:nth-child(2n) { display: none; }
-  body.dock-open #legend:not(.expanded) .lg-unit { display: block; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .legend, .lg-full, .lg-compact { transition: none; }
 }
 
 /* ---------- minimap ---------- */
@@ -512,7 +519,7 @@ body.panel-open #lens-area { right: calc(394px + var(--dock-right, 0px)); }
   .res-toggle span, .lens-more span:not(.caret) { display: none; }
   .map-layers-pop { margin: 0 8px; width: auto; align-self: stretch; }
   .ml-row { min-height: 42px; }
-  .legend { width: auto; margin: 0 8px; }
+  .legend, .legend.collapsed { width: auto; margin: 0 8px; }
   .legend .desc { display: none; }
   .lens-picker { width: auto; margin: 0 8px; max-height: 60vh; }
   .lp-body { grid-template-columns: 1fr; }

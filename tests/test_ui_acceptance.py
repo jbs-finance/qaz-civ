@@ -8,6 +8,27 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UiAcceptanceTests(unittest.TestCase):
+    def test_lens_legend_collapses_without_clearing_active_lens(self):
+        lenses = (ROOT / "web/js/ui/lenses.js").read_text()
+        main = (ROOT / "web/js/main.js").read_text()
+        css = (ROOT / "web/css/style.css").read_text()
+        ru = (ROOT / "web/js/i18n/ru.js").read_text()
+        en = (ROOT / "web/js/i18n/en.js").read_text()
+
+        self.assertIn('const LEGEND_COLLAPSED_KEY = "qazciv.legendCollapsed"', lenses)
+        self.assertIn('legend.querySelector(".lg-close").onclick = () => setLegendCollapsed(true)', lenses)
+        self.assertNotIn('legend.querySelector(".lg-close").onclick = () => opts.onPick(null)', lenses)
+        self.assertIn('if (lens && active?.id === lens.id) lens = null', lenses)
+        self.assertIn('if (state.lens) return setLens(null)', main)
+        self.assertRegex(css, r"\.legend\.collapsed\s*\{[^}]*max-height:\s*44px")
+        self.assertIn("@media (prefers-reduced-motion: reduce)", css)
+        for dictionary, collapse, hint in (
+            (ru, "Свернуть легенду", "Наведите указатель или протяните шкалу"),
+            (en, "Collapse legend", "Hover or drag the scale"),
+        ):
+            self.assertIn(collapse, dictionary)
+            self.assertIn(hint, dictionary)
+
     def test_empty_extension_dock_cannot_cover_map(self):
         css = (ROOT / "web/css/style.css").read_text()
         self.assertRegex(css, r"\.app-dock:empty\s*\{[^}]*display:\s*none\s*!important")
