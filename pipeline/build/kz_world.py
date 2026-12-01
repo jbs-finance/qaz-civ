@@ -411,7 +411,15 @@ def build():
                                   "Застройка показывается от 5%, класс 60 от 20% площади гекса, остальные классы по преобладанию."),
                         "thresholds": thresholds}}
     public_states = [{"fips": s["fips"], "abbr": s["abbr"], "name": short_region_name(s["name"])} for s in states]
-    public_counties = [{"geoid": c["geoid"], "name": c["name"]} for c in counties]
+    public_counties = [{
+        "geoid": c["geoid"],
+        # The canonical map label is the published Kazakh name. Keep all
+        # published languages so the browser never has to transliterate it.
+        "name": c.get("name_kk") or c["name"],
+        "name_ru": c["name"],
+        "name_kk": c.get("name_kk") or None,
+        "name_en": c.get("name_en") or None,
+    } for c in counties]
     out = {"version": 2, "grid": grid.to_dict(), "projection": proj.to_dict(),
            "width": round(width, 1), "height": round(height, 1),
            "margin": margin, "owner": owner, "foreign_country": foreign_country, "county": county, "elev": elev, "elev_max": elev_max,
@@ -438,8 +446,14 @@ def check(web_dir):
             ("PASS" if land else "FAIL", f"гексы Казахстана: {land}; соседние страны: {foreign}")]
     bad_names = [s.get("name") for s in w.get("states", [])
                  if not s.get("name") or str(s.get("name")).startswith("KZ-")]
-    rows.append(("FAIL" if bad_names else "PASS", "все 20 подписей регионов на русском" if not bad_names
-                 else f"нерусские подписи: {', '.join(map(str, bad_names))}"))
+    rows.append(("FAIL" if bad_names else "PASS", "все 20 подписей регионов заполнены" if not bad_names
+                 else f"пустые подписи: {', '.join(map(str, bad_names))}"))
+    district_names = w.get("counties", [])
+    missing_languages = [row.get("geoid") for row in district_names
+                         if not row.get("name_kk") or not row.get("name_en")]
+    rows.append(("FAIL" if missing_languages else "PASS",
+                 f"районы: казахские и английские издательские названия у {len(district_names)} из {len(district_names)}"
+                 if not missing_languages else f"районы без name_kk или name_en: {', '.join(map(str, missing_languages[:8]))}"))
     lake_counts = {lake.get("source_name"): lake.get("hexes", 0) for lake in w.get("tables", {}).get("lakes", [])}
     balkhash = lake_counts.get("Lake Balkhash", 0)
     aral = sum(lake_counts.get(name, 0) for name in ("North Aral Sea", "West Aral Sea", "East Aral Sea"))

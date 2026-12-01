@@ -7,6 +7,10 @@ import { drawPlaceHouse } from "../../render/art/city.js";
 const BBOX = [46, 40.5, 88, 55.5];
 const inside = (p, vp, pad = 0) => p[0] >= vp.x0 - pad && p[0] <= vp.x1 + pad && p[1] >= vp.y0 - pad && p[1] <= vp.y1 + pad;
 export const placeHouseSize = (type) => type === "city" ? 7 : type === "town" ? 6 : 5.2;
+// Camera.maxScale is 6 and keyboard zoom uses 1.5× steps. This is the first
+// of the final three steps: 6 / 1.5². Houses remain visible before labels.
+export const PLACE_LABEL_MIN_SCALE = 6 / (1.5 ** 2);
+export const placeLabelsVisible = (scale) => scale >= PLACE_LABEL_MIN_SCALE;
 
 const placeName = (place) => {
   if (getLanguage() === "en") return place.name_en || place.name;
@@ -76,10 +80,11 @@ function placesLayer(app, on, model) {
       const rows = model.rows.filter((p) => (village || !["village", "locality"].includes(p.type))
         && (p.population == null || p.population >= 100 || tiny) && inside([p.x, p.y], vp, 20 / vp.s)
         && !major.some(([x, y]) => Math.hypot(x - p.x, y - p.y) < 8))
-        // City, town, village and locality are the published hierarchy. Within
-        // it the only available numeric priority is the OSM population tag.
-        .sort((a, b) => ({ city: 4, town: 3, village: 2, locality: 1 }[b.type] - ({ city: 4, town: 3, village: 2, locality: 1 }[a.type])) ||
-          ((b.population || 0) - (a.population || 0)) || a.name.localeCompare(b.name, "ru"));
+        // Declutter gets the most populous sourced points first. Hierarchy is
+        // only the tie-breaker when OSM has no different population value.
+        .sort((a, b) => ((b.population || 0) - (a.population || 0)) ||
+          ({ city: 4, town: 3, village: 2, locality: 1 }[b.type] - ({ city: 4, town: 3, village: 2, locality: 1 }[a.type])) ||
+          a.name.localeCompare(b.name, "kk"));
       o.screen();
       ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
       ctx.textBaseline = "middle";
@@ -88,6 +93,7 @@ function placesLayer(app, on, model) {
         const [x, y] = o.toScreen(p.x, p.y);
         const radius = placeHouseSize(p.type);
         drawPlaceHouse(ctx, x, y + radius * 0.45, radius);
+        if (!placeLabelsVisible(vp.s)) continue;
         const locale = getLanguage() === "en" ? "en-US" : "ru-RU";
         const name = placeName(p);
         const text = p.population == null ? name : `${name} · ${p.population.toLocaleString(locale)}`;

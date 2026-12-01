@@ -260,12 +260,15 @@ def build():
         {"id": "culture", "name": "Культура", "name_ru": "Культура", "name_en": "Culture"},
     ], "lenses": lens_defs})
     write_web("resources.json", {"types": [], "items": [], "summary": {"note": "Фаза 4", "national": {}, "states": {}}})
-    columns = ["geoid", "name", "state", "population", "population_as_of", "land_km2", "density", "income", "home_value", "poverty",
+    columns = ["geoid", "name", "name_ru", "name_kk", "name_en", "state", "population", "population_as_of", "land_km2", "density", "income", "home_value", "poverty",
                "median_age", "foreign_born", "bachelors", "broadband", "commute", "homeownership", "uninsured",
                "forest", "crop", "pasture", "developed", "cbsa", "cell", "cell_reason"]
     field_meta = {
         "geoid": ("Идентификатор границы", "text", "", "kz_boundaries", "Идентификатор объекта в официальной выгрузке границ."),
-        "name": ("Название", "text", "", "kz_boundaries", "Название административной единицы в выгрузке границ."),
+        "name": ("Название", "text", "", "kz_boundaries", "Казахское название name:kk из выгрузки границ; при его отсутствии исходное название."),
+        "name_ru": ("Название на русском", "text", "", "kz_boundaries", "Опубликованное русское название административной единицы."),
+        "name_kk": ("Қазақша атауы", "text", "", "kz_boundaries", "Опубликованное казахское название name:kk административной единицы."),
+        "name_en": ("English name", "text", "", "kz_boundaries", "Опубликованное английское название name:en административной единицы."),
         "state": ("Регион", "text", "", "kz_boundaries", "Код региона KZ плюс двухзначный префикс КАТО."),
         "population": ("Население", "int", "человек", "kz_census2021", "БНС: численность населения района или города областного значения на начало 2025 года."),
         "population_as_of": ("Дата населения", "text", "", "kz_census2021", "Дата, на которую БНС опубликовало численность населения."),
@@ -296,8 +299,12 @@ def build():
         fields.append({"key": column, "label": label, "format": fmt, "unit": unit,
                        "higher_is": "neutral", "source": source, "description": description})
     rows = []
+    county_names = {item["geoid"]: item for item in bounds["counties"]}
     for record in county_records:
         row = {column: None for column in columns}; row.update(record)
+        names = county_names[record["geoid"]]
+        row.update({"name": names.get("name_kk") or names["name"], "name_ru": names["name"],
+                    "name_kk": names.get("name_kk") or None, "name_en": names.get("name_en") or None})
         rows.append([row[column] for column in columns])
     write_web("counties.json", {"vintage": "БНС: население на начало 2025 года; площади OSM", "fields": fields, "columns": columns, "rows": rows})
     # Transport is built separately from the OSM PBF by kz_infrastructure.

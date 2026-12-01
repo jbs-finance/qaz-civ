@@ -7,7 +7,7 @@
 //   field = {key, label, format, unit, higher_is, source, description, lens?, group, derived?}
 import { fin, ratio } from "./util.js";
 import { frameBox } from "./frame.js";
-import { t, tf } from "../../../i18n/ru.js";
+import { localizedDistrictName, t, tf } from "../../../i18n/ru.js";
 
 const COUNTY_LENS = {
   density: "density", income: "income", home_value: "home", poverty: "poverty", median_age: "age", foreign_born: "foreign_born",
@@ -425,13 +425,15 @@ function buildKazakhstanData(app) {
     const countyRows = counties.rows.map((raw, sourceIndex) => {
       const v = Object.fromEntries(cols.map((key, i) => [key, raw[i]]));
       const ref = worldByGeoid.get(v.geoid) ?? sourceIndex;
-      return { key: v.geoid, name: v.name, full: v.name, sub: v.state, level: "counties", ref, v };
+      const name = localizedDistrictName(v, v.name);
+      v.name = name;
+      return { key: v.geoid, name, full: name, sub: v.state, level: "counties", ref, v };
     });
     const rowByWorld = new Map(countyRows.map((r) => [r.ref, r]));
     const cellsOf = (row) => countyCells.get(row.ref) || (Number.isInteger(row.v.cell) ? [row.v.cell] : []);
     countiesLevel = makeLevel({
       id: "counties", label: t("advisorDistricts"), noun: t("districtLower"), rows: countyRows,
-      fields: counties.fields.filter((f) => !["geoid", "cell", "cell_reason", "cbsa"].includes(f.key)).map((f) => ({ ...F(f.key, f.label, f.format, { unit: f.unit, higher_is: f.higher_is, source: f.source, description: f.description, lens: COUNTY_LENS[f.key], group: groupOfKz(f.key) }) })),
+      fields: counties.fields.filter((f) => !["geoid", "cell", "cell_reason", "cbsa", "name_ru", "name_kk", "name_en"].includes(f.key)).map((f) => ({ ...F(f.key, f.label, f.format, { unit: f.unit, higher_is: f.higher_is, source: f.source, description: f.description, lens: COUNTY_LENS[f.key], group: groupOfKz(f.key) }) })),
       highlight: (rows) => ({ cells: new Set(rows.flatMap(cellsOf)) }),
       rowAtCell: (cell) => countyOf[cell] >= 0 ? rowByWorld.get(countyOf[cell]) || null : null,
       focus: (row) => {

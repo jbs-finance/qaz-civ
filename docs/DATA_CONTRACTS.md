@@ -69,7 +69,8 @@ Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + co
     "notes": {...}
   },
   "states":   [{"fips": "10", "abbr": "KZ-10", "name": "Абайская область"}],
-  "counties": [{"geoid": "osm-123456", "name": "Название района"}],
+  "counties": [{"geoid": "osm-123456", "name": "Нұра ауданы", "name_ru": "Нуринский район",
+                 "name_kk": "Нұра ауданы", "name_en": "Nura District"}],
   "neighbours": [{"id": "russia", "source_name": "Russia",
                     "rings": [[x0, y0, x1, y1, ...]]}], // optional; Natural Earth outlines for foreign fog and labels
   "rivers":   [{"name": "Mississippi", "rank": 1, "pts": [x0, y0, x1, y1, ...]}],  // clipped to the map; no lake centerlines
@@ -383,9 +384,11 @@ OSM settlement points used only for the close-zoom label layer:
 }
 ```
 
-`x`, `y` are the true projected OSM point and `cell` is the hex containing that point. Kazakhstan labels use the first
-published Cyrillic value among `name:kk`, `name:ru` and `name`, and use a Latin value only when no Cyrillic variant is
-published; `name_ru`, `name_kk` and `name_en` preserve every published language. `population` is present only when OSM has a positive `population` tag; no
+`x`, `y` are the true projected OSM point and `cell` is the hex containing that point. Kazakhstan labels prefer
+published `name:kk`, then `name:ru` and `name`, and use a Latin value only when no Cyrillic variant is published;
+`name_ru`, `name_kk` and `name_en` preserve every published language. Houses may appear from overview zooms, while
+settlement text appears only from scale 2.67 through the maximum scale 6, the final three keyboard zoom steps. Label
+decluttering considers sourced population descending before place hierarchy. `population` is present only when OSM has a positive `population` tag; no
 number is inferred. Date and source are `null` unless their OSM tags are present. This layer has no city banner.
 `locality` is reserved for the named `landuse=residential` control locality Восточный Коунрад; it is not reclassified
 as a village and has no population.
@@ -954,6 +957,11 @@ the official BNS city-administration table has no matching row; otherwise it rec
 relative difference and whether it replaced Wikidata. The newest referenced Wikidata statement is retained unless it
 differs from the current BNS row by more than 20 percent; then BNS supplies `population`, `population_year` and
 `source`, while `coordinate_source` remains Wikidata.
+
+Kazakhstan `world.json.counties` and `counties.json` preserve `name_ru`, `name_kk` and `name_en` from the OSM based
+boundary directory. The canonical `name` is the published Kazakh value. In the Russian UI a sourced `Нұра ауданы`
+is formatted as `район Нұра`; in English the published `Nura District` is used. Missing language variants are never
+transliterated by the project.
 
 Terrain field texture starts when `pct.crop >= 10`. Its visible polygon is quantised to tenths of the hex and has the
 same area share as `pct.crop`; dominant `cover` is not required. City-banner collision displacement is at most 1.5

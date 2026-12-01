@@ -116,6 +116,7 @@ export const RU = Object.freeze({
   mapCoordinatesTitle: "Параллели и меридианы через один градус",
   coordinateNorth: "{value}° с.ш.",
   coordinateEast: "{value}° в.д.",
+  scaleKilometres: "{value} км",
   mapTrade: "Торговые маршруты",
   mapTradeTitle: "Нет открытых данных о межрегиональных потоках",
   phase4NoTraffic: "Нет открытых данных о пассажиропотоке или грузообороте",
@@ -389,6 +390,7 @@ export const RU = Object.freeze({
   regionLower: "регион",
   cityLower: "город",
   districtLower: "район",
+  districtName: "район {name}",
   locationQuotientField: "Коэффициент локализации: {name}",
   locationQuotientUnit: "к доле по стране",
   landShareUnit: "доля суши",
@@ -658,6 +660,18 @@ export const localizedName = (row, fallback = "") => {
   if (!row) return fallback;
   if (activeLanguage === "en") return row.en || row.name_en || row.names?.en || row.name || fallback;
   return row.ru || row.name || row.name_ru || row.names?.ru || fallback; // name is the display label (Kazakh short region names, owner 30.11.2026)
+};
+
+/** Format a sourced Kazakhstan second-level name without transliteration. */
+export const localizedDistrictName = (row, fallback = "") => {
+  if (!row) return fallback;
+  if (activeLanguage === "en") {
+    const published = row.name_en || row.en || row.names?.en;
+    return published ? published.replace(/\bdistrict$/iu, "District") : (row.name_kk || row.name || fallback);
+  }
+  const published = row.name_kk || row.name || fallback;
+  const match = String(published).match(/^(.*?)\s+ауданы$/iu);
+  return match ? tf("districtName", { name: match[1] }) : published;
 };
 
 const YIELD_KEYS = Object.freeze({ food: "yieldFood", production: "yieldProduction", gold: "yieldGold", science: "yieldScience", culture: "yieldCulture" });
