@@ -349,8 +349,8 @@ function buildKazakhstanData(app) {
   const sourceById = new Map(sources.map((s) => [s.id, s]));
   const fields = {
     name: F("name", t("name"), "text", { group: t("advisorGroupName") }),
-    population: F("population", t("population"), "int", { unit: t("peopleUnit"), source: "kz_census2021", group: t("advisorGroupPeople"), lens: "population" }),
-    population_year: F("population_year", t("observationYear"), "int", { unit: t("yearUnit"), source: "kz_wikidata_cities", group: t("advisorGroupPeople") }),
+    population: F("population", t("population"), "int", { unit: t("peopleUnit"), source: "kz_bns_settlement_population", group: t("advisorGroupPeople"), lens: "population" }),
+    population_year: F("population_year", t("observationYear"), "int", { unit: t("yearUnit"), source: "kz_bns_settlement_population", group: t("advisorGroupPeople") }),
     employed: F("employed", t("employed"), "int", { unit: t("peopleUnit"), source: "kz_employment", group: t("advisorGroupEconomy") }),
     gdp: F("gdp", t("regionalProductShort"), "million_kzt", { unit: t("millionTengeUnit"), source: "kz_employment", group: t("advisorGroupEconomy") }),
     gdp_pc: F("gdp_pc", t("regionalProductPerPerson"), "kzt", { unit: t("tengePerPersonUnit"), source: "kz_employment", group: t("advisorGroupEconomy"), derived: true }),

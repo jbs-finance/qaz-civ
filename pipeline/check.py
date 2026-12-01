@@ -316,9 +316,9 @@ def check_cities(r: Report, cities, ctx: dict | None, yield_keys=YIELD_KEYS) -> 
     if bad_id:
         r.fail(f"cities.json: ids must be {'Wikidata Q identifiers' if is_kz else '5-digit CBSA strings'}: {_sample(bad_id)}")
     pops = [c.get("population") for c in cities]
-    if any(not is_num(p) or p <= 0 for p in pops):
-        r.fail("cities.json: every city needs a positive population")
-    elif pops != sorted(pops, reverse=True):
+    if any((p is None and not is_kz) or (p is not None and (not is_num(p) or p <= 0)) for p in pops):
+        r.fail("cities.json: population must be positive or null for a Kazakhstan city without a BNS row")
+    elif pops != sorted(pops, key=lambda p: (p is None, -(p or 0))):
         r.fail("cities.json: not sorted by population, descending")
     capitals = [c.get("name") for c in cities if c.get("capital") is True]
     if len(capitals) != 1:
@@ -391,6 +391,10 @@ def _check_city_ranks(r: Report, cities: list, keys: list, scoped_population=Fal
             for c in rows:
                 scope = c.get("population_rank_scope")
                 year = c.get("population_year")
+                if c.get("population") is None:
+                    if year is not None or scope is not None or c["ranks"][k] is not None:
+                        r.fail(f"cities.json {c.get('id')}: null population needs null year, scope and rank")
+                    continue
                 if not isinstance(year, int) or scope != {"year": year, "count": sum(x.get("population_year") == year for x in rows)}:
                     r.fail(f"cities.json {c.get('id')}: invalid population_rank_scope for year {year!r}")
                     continue

@@ -2,18 +2,23 @@ import unittest
 from unittest.mock import patch
 
 from pipeline.build.cities import (
-    _deduplicate_cities, _point, apply_kz_housing, bns_city_populations,
-    cities_from_wikidata, kz_economy, regional_wikidata_population,
+    _deduplicate_cities, _point, apply_kz_housing, bns_city_populations, bns_settlement_populations,
+    cities_from_wikidata, kz_economy,
 )
 from pipeline.build.states import build_kz_states
+from pipeline.sources.kz_wikidata_cities import QUERY
 
 
 class KazakhstanCitiesTest(unittest.TestCase):
+    def test_wikidata_query_has_no_population_property(self):
+        self.assertNotIn("P1082", QUERY)
+        self.assertNotIn("population", QUERY.casefold())
+
     def test_point_requires_wikidata_wkt(self):
         self.assertEqual(_point("Point(71.43 51.13)"), (71.43, 51.13))
         self.assertIsNone(_point("51.13,71.43"))
 
-    def test_keeps_newest_dated_statement_and_source(self):
+    def test_wikidata_population_is_never_used(self):
         world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
                  "owner": [0] * 9, "states": ["71"]}
         rows = [
@@ -24,11 +29,11 @@ class KazakhstanCitiesTest(unittest.TestCase):
         with patch("pipeline.build.cities.MapProjection", return_value=lambda lon, lat: (25, 25)):
             cities = cities_from_wikidata(world, rows)
         self.assertEqual(len(cities), 1)
-        self.assertEqual(cities[0]["population"], 11000)
-        self.assertEqual(cities[0]["year"], 2024)
-        self.assertEqual(cities[0]["population_year"], 2024)
-        self.assertEqual(cities[0]["source"]["id"], "kz_wikidata_cities")
-        self.assertEqual(cities[0]["source"]["url"], "https://example.test")
+        self.assertIsNone(cities[0]["population"])
+        self.assertIsNone(cities[0]["year"])
+        self.assertIsNone(cities[0]["population_year"])
+        self.assertEqual(cities[0]["source"]["id"], "kz_bns_settlement_population")
+        self.assertEqual(cities[0]["coordinate_source"], {"id": "kz_wikidata_cities", "item": "Q1"})
         self.assertEqual(cities[0]["states"], ["KZ-71"])
 
     def test_excludes_regions_and_districts(self):
@@ -59,14 +64,6 @@ class KazakhstanCitiesTest(unittest.TestCase):
                          {"Q35493": "Алматы", "Qcity": "Официальное имя"})
         self.assertEqual(next(city for city in cities if city["id"] == "Q35493")["population"], 2348103)
 
-    def test_region_fallback_requires_the_region_label(self):
-        rows = [
-            {"name": "Атырауская область", "kato": "230000000", "population": "700000", "date": "2024-01-01"},
-            {"name": "Атырау", "kato": "231010000", "population": "4000000", "date": "2025-01-01"},
-        ]
-        year, population, row = regional_wikidata_population(rows, "23", "Атырауская область")
-        self.assertEqual((year, population, row["name"]), (2024, 700000, "Атырауская область"))
-
     def test_deduplicates_qid_and_nearby_same_name_without_moving_cell(self):
         world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
                  "owner": [0] * 9, "states": ["62"]}
@@ -96,7 +93,7 @@ class KazakhstanCitiesTest(unittest.TestCase):
         ]
         self.assertEqual([row["id"] for row in _deduplicate_cities(rows)], ["Q740832"])
 
-    def test_population_ranks_and_peers_never_mix_years(self):
+    def test_null_population_has_null_rank_scope_and_still_has_peers(self):
         world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
                  "owner": [0] * 9, "states": ["71"]}
         rows = [
@@ -105,10 +102,9 @@ class KazakhstanCitiesTest(unittest.TestCase):
         ]
         with patch("pipeline.build.cities.MapProjection", return_value=lambda lon, lat: (25, 25)):
             cities = cities_from_wikidata(world, rows)
-        self.assertTrue(all(city["ranks"]["population"] == 1 for city in cities))
-        self.assertTrue(all(city["population_rank_scope"]["count"] == 1 for city in cities))
-        self.assertEqual(next(c for c in cities if c["id"] == "Qold")["source"]["url"],
-                         "https://www.wikidata.org/wiki/Qsrc")
+        self.assertTrue(all(city["ranks"]["population"] is None for city in cities))
+        self.assertTrue(all(city["population_rank_scope"] is None for city in cities))
+        self.assertTrue(all(len(city["peers"]) == 1 for city in cities))
 
     def test_bns_population_always_replaces_wikidata(self):
         world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
@@ -135,8 +131,20 @@ class KazakhstanCitiesTest(unittest.TestCase):
             self.assertEqual(by_id[qid]["population"], bns)
             self.assertEqual(by_id[qid]["population_year"], 2025)
             self.assertEqual(by_id[qid]["source"]["id"], "kz_census2021")
-            self.assertEqual(by_id[qid]["population_crosscheck"]["population"], bns)
-            self.assertTrue(by_id[qid]["population_crosscheck"]["used"])
+
+    def test_exact_settlement_row_fills_bns_fallback(self):
+        world = {"projection": {}, "grid": {"radius": 25, "cols": 3, "rows": 3},
+                 "owner": [0] * 9, "states": ["43"]}
+        rows = [{"id": "Q1", "name": "Аральск", "name_ru": "Аральск",
+                 "coord": "Point(1 1)", "parent": "Qx"}]
+        source = bns_settlement_populations({
+            "year": 2021, "as_of": "2021", "release_date": "2025-11-28",
+            "settlements": [{"kato": "433220100", "name": "г.Аральск", "population": 36004}],
+        })
+        with patch("pipeline.build.cities.MapProjection", return_value=lambda lon, lat: (25, 25)):
+            (city,) = cities_from_wikidata(world, rows, bns_settlements=source)
+        self.assertEqual((city["population"], city["population_year"]), (36004, 2021))
+        self.assertEqual(city["source"]["id"], "kz_bns_settlement_population")
 
     def test_republican_cities_fall_back_to_bns_region_totals(self):
         district = {"as_of": "2026-01-01", "regions": {"71": 1, "75": 2, "79": 3}, "districts": []}

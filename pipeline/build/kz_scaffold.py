@@ -22,7 +22,7 @@ from .kz_census_culture import attach_profiles, categorical_lenses
 REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_osm_places", "kz_unesco",
             "kz_employment", "kz_census2021", "kz_bns_migration", "kz_bns_labor", "kz_bns_wages",
             "kz_bns_housing", "kz_bns_higher_education", "kz_bns_age", "kz_census2021_religion",
-            "kz_bns_livestock"]
+            "kz_bns_livestock", "kz_bns_settlement_population"]
 PRODUCES = ["_kz_scaffold", "cities.json", "states.json", "nation.json", "lenses.json", "counties.json", "resources.json"]
 
 
@@ -156,6 +156,7 @@ def build():
     economy = bns_economy.get("data", bns_economy)
     employment = economy.get("employment", {})
     census = load_interim("kz_census2021")
+    settlement_population = load_interim("kz_bns_settlement_population")
     migration = load_interim("kz_bns_migration")
     labor = load_interim("kz_bns_labor")
     wages = load_interim("kz_bns_wages")
@@ -167,7 +168,9 @@ def build():
     current_population = census["population"]
     wikidata_rows = load_interim("kz_wikidata_cities")["rows"]
     osm_places = load_interim("kz_osm_places")["places"]
-    cities, housing_by_state = build_kz_cities(world, wikidata_rows, census, osm_places, housing)
+    cities, housing_by_state = build_kz_cities(
+        world, wikidata_rows, census, settlement_population, osm_places, housing,
+    )
     states = build_kz_states(
         world=world, bounds=bounds, macro=macro, economy=economy, census=census,
         migration=migration, labor=labor, wages=wages, housing=housing,
@@ -387,13 +390,18 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
         problems.append(f"неразумное число городов: {len(cities)}")
     for city in cities:
         source = city.get("source") if isinstance(city, dict) else None
-        if not isinstance(city.get("year"), int) or city["year"] < 1900 or not isinstance(source, dict) \
-                or source.get("id") not in {"kz_wikidata_cities", "kz_census2021"} or not source.get("as_of"):
-            problems.append(f"{city.get('id')}: нет года оценки или источника")
+        has_population = city.get("population") is not None
+        if not isinstance(source, dict) or source.get("id") not in {
+                "kz_census2021", "kz_bns_settlement_population"}:
+            problems.append(f"{city.get('id')}: население имеет недопустимый источник")
+        elif has_population and (not isinstance(city.get("year"), int) or city["year"] < 1900 or not source.get("as_of")):
+            problems.append(f"{city.get('id')}: у населения БНС нет года или даты")
+        elif not has_population and (city.get("year") is not None or city.get("population_year") is not None):
+            problems.append(f"{city.get('id')}: отсутствующее население должно иметь год null")
     if problems:
         return [("FAIL", f"cities.json: {problem}") for problem in problems[:12]]
-    years = [city["year"] for city in cities]
+    years = [city["year"] for city in cities if city["year"] is not None]
     return livestock_result + [
         ("PASS", "states.json: 20 административных центров ссылаются на cities.json и Wikidata"),
-        ("PASS", f"cities.json: {len(cities)} городов, годы оценки {min(years)}…{max(years)}, у каждого есть источник"),
+        ("PASS", f"cities.json: {len(cities)} городов, годы БНС {min(years)}…{max(years)}, пропуски сохранены как null"),
     ]
