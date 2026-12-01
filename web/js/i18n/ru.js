@@ -48,6 +48,7 @@ export const RU = Object.freeze({
   lensesButton: "Линзы",
   allLenses: "Все линзы (L: переключить)",
   turn: "Год",
+  turnDataTitle: "БНС: население на 1 октября {year} года, занятость за III квартал {year} года",
   noData: "Нет данных",
   noDataLower: "нет данных",
   noIndustryData: "Нет данных по отраслям.",

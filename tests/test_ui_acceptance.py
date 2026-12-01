@@ -20,6 +20,26 @@ class UiAcceptanceTests(unittest.TestCase):
         self.assertIn("Math.min(0.66 / width, 0.44 / height)", terrain)
         self.assertIn("g.clip(path)", terrain)
 
+    def test_desktop_topbar_keeps_almanac_visible_and_moves_data_period_to_tooltip(self):
+        topbar = (ROOT / "web/js/ui/topbar.js").read_text()
+        css = (ROOT / "web/css/style.css").read_text()
+        support = (ROOT / "web/js/ext/support/index.js").read_text()
+        ru = (ROOT / "web/js/i18n/ru.js").read_text()
+        en = (ROOT / "web/js/i18n/en.js").read_text()
+
+        self.assertIn('const COLLAPSE_ORDER = ["btn-share", "btn-advisors", "btn-support"]', topbar)
+        self.assertIn('turn.textContent = year', topbar)
+        self.assertIn('turn.title = period', topbar)
+        self.assertIn('turn.setAttribute("aria-label", period)', topbar)
+        self.assertNotIn('nation.vintage', topbar)
+        self.assertIn('button.id = "btn-support"', support)
+        self.assertIn('<span class="lbl">', support)
+        self.assertRegex(css, r"#topbar\s*\{[^}]*overflow-x:\s*hidden")
+        self.assertRegex(css, r"@media \(max-width: 1279px\)\s*\{\s*#topbar\s*\{\s*overflow-x:\s*auto")
+        self.assertNotRegex(css, r"body\.tb-ext \.turn\s*\{[^}]*display:\s*none")
+        self.assertIn("БНС: население на 1 октября {year} года, занятость за III квартал {year} года", ru)
+        self.assertIn("BNS: population on 1 October {year}, employment in the third quarter of {year}", en)
+
     def test_lens_legend_collapses_without_clearing_active_lens(self):
         lenses = (ROOT / "web/js/ui/lenses.js").read_text()
         main = (ROOT / "web/js/main.js").read_text()
