@@ -6,6 +6,106 @@
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
+const SQRT3_2 = Math.sqrt(3) / 2;
+
+// Find the maximum scale and a matching centre that keep every land hex inside `frame`, out of the rectangular UI
+// obstacles, and keep the viewport over world.json. Translation is sampled at each scale and the scale itself is
+// found by binary search. This runs only when the legend changes shape, not while drawing the map.
+export function fitHexesAroundObstacles({
+  hexes, radius, worldW, worldH, viewportW, viewportH, frame, obstacles = [], pad = 16,
+  ordinaryScale, minRatio = 0.85, preferredX = worldW / 2, preferredY = worldH / 2,
+}) {
+  if (!hexes?.length || !(radius > 0) || !(viewportW > 0) || !(viewportH > 0)) return null;
+  const hx = radius * SQRT3_2, hy = radius;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const bucketSize = radius * 4;
+  const buckets = new Map();
+  for (const p of hexes) {
+    minX = Math.min(minX, p[0] - hx); maxX = Math.max(maxX, p[0] + hx);
+    minY = Math.min(minY, p[1] - hy); maxY = Math.max(maxY, p[1] + hy);
+    const bx = Math.floor(p[0] / bucketSize), by = Math.floor(p[1] / bucketSize);
+    const key = `${bx},${by}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(p);
+  }
+  const safe = { x0: frame.x0 + pad, y0: frame.y0 + pad, x1: frame.x1 - pad, y1: frame.y1 - pad };
+  const cleanObstacles = obstacles
+    .map((r) => ({
+      x0: Math.max(0, r.x0), y0: Math.max(0, r.y0),
+      x1: Math.min(viewportW, r.x1), y1: Math.min(viewportH, r.y1),
+    }))
+    .filter((r) => r.x1 > r.x0 && r.y1 > r.y0);
+  const coverScale = Math.max(viewportW / worldW, viewportH / worldH);
+  const maxScale = Math.min((safe.x1 - safe.x0) / (maxX - minX), (safe.y1 - safe.y0) / (maxY - minY));
+  const minScale = Math.max(ordinaryScale * minRatio, coverScale);
+  if (!(maxScale >= minScale) || !Number.isFinite(maxScale)) return null;
+
+  const hexHitsRect = (x, y, s, tx, ty, r) => {
+    const cx = x * s + tx, cy = y * s + ty;
+    const rx = (r.x1 - r.x0) / 2, ry = (r.y1 - r.y0) / 2;
+    const dx = cx - (r.x0 + r.x1) / 2, dy = cy - (r.y0 + r.y1) / 2;
+    const apothem = hx * s;
+    if (Math.abs(dx) > apothem + rx || Math.abs(dy) > hy * s + ry) return false;
+    // Rectangle axes plus the two non-horizontal edge normals of a pointy-top regular hexagon.
+    if (Math.abs(0.5 * dx + SQRT3_2 * dy) > apothem + 0.5 * rx + SQRT3_2 * ry) return false;
+    if (Math.abs(0.5 * dx - SQRT3_2 * dy) > apothem + 0.5 * rx + SQRT3_2 * ry) return false;
+    return true;
+  };
+
+  const collides = (s, tx, ty) => {
+    for (const r of cleanObstacles) {
+      const wx0 = (r.x0 - tx) / s - hx, wx1 = (r.x1 - tx) / s + hx;
+      const wy0 = (r.y0 - ty) / s - hy, wy1 = (r.y1 - ty) / s + hy;
+      const bx0 = Math.floor(wx0 / bucketSize), bx1 = Math.floor(wx1 / bucketSize);
+      const by0 = Math.floor(wy0 / bucketSize), by1 = Math.floor(wy1 / bucketSize);
+      for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) {
+        for (const p of buckets.get(`${bx},${by}`) || []) {
+          if (hexHitsRect(p[0], p[1], s, tx, ty, r)) return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const axisSamples = (lo, hi, preferred) => {
+    if (hi < lo) return [];
+    const out = [lo, hi, Math.min(hi, Math.max(lo, preferred)), (lo + hi) / 2];
+    const step = Math.max(0.75, (hi - lo) / 32);
+    for (let v = lo; v <= hi; v += step) out.push(v);
+    return out;
+  };
+  const atScale = (s) => {
+    // screen = world * scale + translation. The first pair of limits contains the country; the second makes the
+    // projected world rectangle cover the complete viewport, preventing a dark strip beyond the texture.
+    const tx0 = Math.max(safe.x0 - minX * s, viewportW - worldW * s);
+    const tx1 = Math.min(safe.x1 - maxX * s, 0);
+    const ty0 = Math.max(safe.y0 - minY * s, viewportH - worldH * s);
+    const ty1 = Math.min(safe.y1 - maxY * s, 0);
+    if (tx1 < tx0 || ty1 < ty0) return null;
+    const ptx = viewportW / 2 - preferredX * s, pty = viewportH / 2 - preferredY * s;
+    const xs = axisSamples(tx0, tx1, ptx), ys = axisSamples(ty0, ty1, pty);
+    const candidates = [];
+    for (const tx of xs) for (const ty of ys) candidates.push([tx, ty, (tx - ptx) ** 2 + (ty - pty) ** 2]);
+    candidates.sort((a, b) => a[2] - b[2]);
+    for (const [tx, ty] of candidates) {
+      if (!collides(s, tx, ty)) return { x: (viewportW / 2 - tx) / s, y: (viewportH / 2 - ty) / s, scale: s };
+    }
+    return null;
+  };
+
+  let best = atScale(minScale);
+  if (!best) return null;
+  const top = atScale(maxScale);
+  if (top) return top;
+  let lo = minScale, hi = maxScale;
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2;
+    const candidate = atScale(mid);
+    if (candidate) { lo = mid; best = candidate; } else hi = mid;
+  }
+  return best;
+}
+
 export class Camera {
   constructor(worldW, worldH) {
     this.worldW = worldW;
@@ -151,8 +251,11 @@ export class Camera {
   }
 
   clamp() {
-    this.x = Math.min(this.worldW, Math.max(0, this.x));
-    this.y = Math.min(this.worldH, Math.max(0, this.y));
+    const halfW = this.w / (2 * this.scale), halfH = this.h / (2 * this.scale);
+    this.x = halfW * 2 <= this.worldW
+      ? Math.min(this.worldW - halfW, Math.max(halfW, this.x)) : this.worldW / 2;
+    this.y = halfH * 2 <= this.worldH
+      ? Math.min(this.worldH - halfH, Math.max(halfH, this.y)) : this.worldH / 2;
   }
 
   view() {

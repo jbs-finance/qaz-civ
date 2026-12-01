@@ -39,19 +39,58 @@ class UiAcceptanceTests(unittest.TestCase):
         self.assertIn("getBoundingClientRect()", main)
         self.assertIn("const LENS_FRAME_PAD = 16", main)
         self.assertIn("if (userMoved)", main)
-        self.assertIn("padRight = Math.max(padRight, a.x1 - lr.left + LENS_FRAME_PAD)", main)
-        self.assertIn("padBottom = Math.max(padBottom, a.y1 - lr.top + LENS_FRAME_PAD)", main)
-        self.assertIn("trackUser: false, allowBelowMin: true", main)
+        self.assertIn("fitHexesAroundObstacles", main)
+        self.assertIn("ordinaryScale: h.fs", main)
+        self.assertIn("obstacles: [rect(lr), rect(br)]", main)
         self.assertIn('matchMedia("(prefers-reduced-motion: reduce)").matches', main)
         self.assertIn("if (ms <= 0)", camera)
         script = r"""
-          import { Camera } from './web/js/camera.js';
-          const cam = new Camera(100, 100);
+          import { Camera, fitHexesAroundObstacles } from './web/js/camera.js';
+          const cam = new Camera(1000, 1000);
           cam.resize(800, 600);
-          cam.flyTo(25, 30, 2, 0);
-          if (cam.moving || cam.x !== 25 || cam.y !== 30 || cam.scale !== 2) {
+          cam.flyTo(250, 300, 2, 0);
+          if (cam.moving || cam.x !== 250 || cam.y !== 300 || cam.scale !== 2) {
             throw new Error('reduced-motion flight was not immediate');
           }
+          cam.flyTo(1, 50, 10, 0);
+          if (cam.view().x0 < -1e-9) throw new Error('camera exposed the left edge of world.json');
+
+          const hexes = [];
+          for (let y = 20; y <= 60; y += 10) for (let x = 20; x <= 80; x += 10) {
+            if (!(x > 65 && y > 45)) hexes.push([x, y]);
+          }
+          const fit = fitHexesAroundObstacles({
+            hexes, radius: 4, worldW: 120, worldH: 90, viewportW: 600, viewportH: 450,
+            frame: {x0: 0, y0: 0, x1: 600, y1: 450},
+            obstacles: [{x0: 430, y0: 300, x1: 590, y1: 440}], pad: 16,
+            ordinaryScale: 5,
+          });
+          if (!fit || fit.scale < 4.25) throw new Error('corner obstacle caused stripe-style over-shrinking');
+          const tx = 300 - fit.x * fit.scale, ty = 225 - fit.y * fit.scale;
+          if (tx > 1e-6 || tx + 120 * fit.scale < 600 - 1e-6 ||
+              ty > 1e-6 || ty + 90 * fit.scale < 450 - 1e-6) {
+            throw new Error('fitted camera exposed an edge of world.json');
+          }
+          const obstacle = {x0: 430, y0: 300, x1: 590, y1: 440};
+          const hx = Math.sqrt(3) * 2 * fit.scale, hy = 4 * fit.scale;
+          for (const [x, y] of hexes) {
+            const sx = x * fit.scale + tx, sy = y * fit.scale + ty;
+            if (sx + hx >= obstacle.x0 && sx - hx <= obstacle.x1 &&
+                sy + hy >= obstacle.y0 && sy - hy <= obstacle.y1) {
+              throw new Error('a fitted land hex intersects the corner obstacle');
+            }
+            if (sx - hx < 16 - 1e-6 || sx + hx > 584 + 1e-6 ||
+                sy - hy < 16 - 1e-6 || sy + hy > 434 + 1e-6) {
+              throw new Error('a fitted land hex lost the 16 px screen padding');
+            }
+          }
+          const blocked = fitHexesAroundObstacles({
+            hexes, radius: 4, worldW: 120, worldH: 90, viewportW: 600, viewportH: 450,
+            frame: {x0: 0, y0: 0, x1: 600, y1: 450},
+            obstacles: [{x0: 0, y0: 180, x1: 600, y1: 450}], pad: 16,
+            ordinaryScale: 5,
+          });
+          if (blocked) throw new Error('fit below the 85 percent threshold was accepted');
         """
         subprocess.run(
             ["node", "--no-warnings", "--input-type=module", "-e", script],

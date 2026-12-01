@@ -1,4 +1,4 @@
-import { Camera } from "./camera.js";
+import { Camera, fitHexesAroundObstacles } from "./camera.js";
 import { prepareWorld, applyLens, cityXY, stateIndex } from "./world.js";
 import * as mapRender from "./render/map.js";
 import { drawBanners } from "./render/banners.js";
@@ -337,6 +337,11 @@ async function main() {
     if (!Number.isFinite(x0)) return { x0: HOME_M, y0: HOME_M, x1: world.width - HOME_M, y1: world.height - HOME_M };
     return { x0: x0 - g.R, y0: y0 - g.R, x1: x1 + g.R, y1: y1 + g.R };
   })();
+  const landHexes = (() => {
+    const out = [];
+    for (let i = 0; i < w.grid.size; i++) if (w.raw.owner[i] >= 0) out.push([w.grid.cx(i), w.grid.cy(i)]);
+    return out;
+  })();
   // Portrait phones: the whole country would be a thin strip between big bands of fog, so start closer in.
   const isPortraitPhone = () => cam.w <= 700 && cam.h > cam.w * 1.15;
   const PORTRAIT_ZOOM = 1.3; // the country fills the width (Maine and Washington crop a little; banners stay on screen)
@@ -495,26 +500,20 @@ async function main() {
   }
 
   // Frame a km rectangle in the visible area, with extra css-px padding on each side. Returns the target scale.
-  function fitBounds(x0, y0, x1, y1, {
-    padLeft = 24, padRight = 24, padTop = 24, padBottom = 24,
-    maxScale = cam.maxScale, ms = 750, trackUser = true, allowBelowMin = false,
-  } = {}) {
+  function fitBounds(x0, y0, x1, y1, { padLeft = 24, padRight = 24, padTop = 24, padBottom = 24, maxScale = cam.maxScale, ms = 750 } = {}) {
     hideTooltip();
     updateMinScale();
     const a = visibleArea();
     const ax0 = a.x0 + padLeft, ax1 = a.x1 - padRight, ay0 = a.y0 + padTop, ay1 = a.y1 - padBottom;
     const bw = Math.max(1e-6, x1 - x0), bh = Math.max(1e-6, y1 - y0);
     let s = Math.min(Math.max(20, ax1 - ax0) / bw, Math.max(20, ay1 - ay0) / bh);
-    if (allowBelowMin && s > 0 && Number.isFinite(s)) cam.minScale = Math.min(cam.minScale, s);
     s = cam.clampScale(Math.min(maxScale, s));
     const vx = (ax0 + ax1) / 2, vy = (ay0 + ay1) / 2;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     cam.flyTo(cx - (vx - cam.w / 2) / s, cy - (vy - cam.h / 2) / s, s, ms);
-    if (trackUser) {
-      userMoved = true;
-      dockFramed = false;
-      lensFramed = false;
-    }
+    userMoved = true;
+    dockFramed = false;
+    lensFramed = false;
     requestDraw();
     return s;
   }
@@ -573,20 +572,26 @@ async function main() {
     const lr = lensLayout.legend?.getBoundingClientRect();
     const br = lensLayout.bottom?.getBoundingClientRect();
     if (!lr || lr.width <= 0 || lr.height <= 0 || !br || br.height <= 0) return;
-    let padRight = LENS_FRAME_PAD;
-    let padBottom = Math.max(LENS_FRAME_PAD, a.y1 - br.top + LENS_FRAME_PAD);
-    // A phone legend spans the map: reserve the band above it. On wider screens it is a bottom-right obstacle,
-    // so keeping the country's eastern edge to its left leaves only neighbouring land beneath the panel.
-    if (lr.width >= (a.x1 - a.x0) * 0.65) {
-      padBottom = Math.max(padBottom, a.y1 - lr.top + LENS_FRAME_PAD);
-    } else {
-      padRight = Math.max(padRight, a.x1 - lr.left + LENS_FRAME_PAD);
-    }
-    fitBounds(landBox.x0, landBox.y0, landBox.x1, landBox.y1, {
-      padLeft: LENS_FRAME_PAD, padRight, padTop: LENS_FRAME_PAD, padBottom,
-      ms: reducedMotion() ? 0 : 450, trackUser: false, allowBelowMin: true,
+    const h = homeView();
+    const rect = (r) => ({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom });
+    const target = fitHexesAroundObstacles({
+      hexes: landHexes, radius: w.grid.R, worldW: world.width, worldH: world.height,
+      viewportW: cam.w, viewportH: cam.h, frame: a, obstacles: [rect(lr), rect(br)], pad: LENS_FRAME_PAD,
+      ordinaryScale: h.fs, preferredX: h.x, preferredY: h.y,
     });
+    // A corner panel is allowed to be collapsible when avoiding it would make the country markedly smaller, or
+    // when the resulting camera would expose an edge beyond world.json.
+    if (!target) {
+      updateMinScale(h.fs);
+      if (lensFramed) cam.flyTo(h.x, h.y, h.s, reducedMotion() ? 0 : 450);
+      lensFramed = false;
+      requestDraw();
+      return;
+    }
+    cam.minScale = Math.min(cam.minScale, target.scale);
+    cam.flyTo(target.x, target.y, target.scale, reducedMotion() ? 0 : 450);
     lensFramed = true;
+    requestDraw();
   }
 
   let minimapQueued = false;
