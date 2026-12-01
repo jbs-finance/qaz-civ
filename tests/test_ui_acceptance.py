@@ -8,6 +8,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UiAcceptanceTests(unittest.TestCase):
+    def test_livestock_art_uses_full_horse_and_readable_sheep(self):
+        icons = (ROOT / "web/js/render/art/livestock-icons.js").read_text()
+        terrain = (ROOT / "web/js/render/art/terrain.js").read_text()
+        attribution = (ROOT / "web/assets/livestock/LICENSE.md").read_text()
+
+        self.assertNotIn("horse-head", icons + attribution)
+        self.assertIn("Font Awesome Free 7.3.1", attribution)
+        self.assertIn("bounds: [0, 0, 576, 512]", icons)
+        self.assertIn("darkRects", icons)
+        self.assertIn("Math.min(0.66 / width, 0.44 / height)", terrain)
+        self.assertIn("g.clip(path)", terrain)
+
     def test_lens_legend_collapses_without_clearing_active_lens(self):
         lenses = (ROOT / "web/js/ui/lenses.js").read_text()
         main = (ROOT / "web/js/main.js").read_text()

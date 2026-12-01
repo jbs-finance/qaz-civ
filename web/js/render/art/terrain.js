@@ -52,7 +52,7 @@ import { css, mix, shade, parseHex } from "../../color.js";
 import { cityIsDot, metroSpill, SUBURB_ART } from "./city.js";
 import { lodFor, atLeast } from "./lod.js";
 import { bucketPx, deviceScale, getSprite, drawSprite, makePattern, wrapDraw, rng, spriteStats } from "./sprites.js";
-import { LIVESTOCK_ICON_PATHS } from "./livestock-icons.js";
+import { LIVESTOCK_ICON_ART } from "./livestock-icons.js";
 
 /** Below this hex radius (css px) no terrain art is drawn at all (map.js checks it too). */
 // Kazakhstan uses 12.5 km hexes, half usaciv's radius.  A 7 px cutoff hid all
@@ -2138,20 +2138,27 @@ function paintBarn(g, upx, v) {
 }
 
 function paintAnimal(g, upx, v, kind) {
-  const pathData = LIVESTOCK_ICON_PATHS[kind] || LIVESTOCK_ICON_PATHS.cattle;
-  const path = new Path2D(pathData);
+  const art = LIVESTOCK_ICON_ART[kind] || LIVESTOCK_ICON_ART.cattle;
+  const path = new Path2D(art.path);
+  const [x, y, width, height] = art.bounds;
   const flip = v % 2 ? -1 : 1;
-  const size = 0.7, scale = size / 512;
+  const scale = Math.min(0.66 / width, 0.44 / height);
   g.save();
   g.scale(flip, 1);
   softShadow(g, 0.025, 0.075, 0.27, 0.055, 0.34);
-  g.translate(-size / 2, 0.07 - size);
+  g.translate(-(x + width / 2) * scale, 0.07 - (y + height) * scale);
   g.scale(scale, scale);
-  // A restrained terrain-coloured silhouette with the same pale keyline used
-  // to separate resource markers from a busy map background.
-  g.fillStyle = v % 3 === 0 ? "#3f3026" : v % 3 === 1 ? "#513a2a" : "#604733";
+  const sheep = kind === "sheep_goats";
+  g.fillStyle = sheep ? "#eee3c3" : v % 3 === 0 ? "#3f3026" : v % 3 === 1 ? "#513a2a" : "#604733";
   g.fill(path);
-  g.strokeStyle = "rgba(244,232,199,.82)";
+  if (sheep) {
+    g.save();
+    g.clip(path);
+    g.fillStyle = "#3f3026";
+    for (const [rx, ry, rw, rh] of art.darkRects) g.fillRect(rx, ry, rw, rh);
+    g.restore();
+  }
+  g.strokeStyle = sheep ? "rgba(63,48,38,.9)" : "rgba(244,232,199,.82)";
   g.lineWidth = Math.max(5.5, 1.05 / (upx * scale));
   g.stroke(path);
   g.restore();
