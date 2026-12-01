@@ -47,11 +47,12 @@
 // else the constants of the shipped grid). Worlds without one (the dev gallery) fall back to hash-based choices.
 import { hash01 } from "../../hex.js";
 import { COVER } from "../../terrain.js";
-import { FOREIGN } from "../../world.js";
+import { FOREIGN, livestockGlyphs } from "../../world.js";
 import { css, mix, shade, parseHex } from "../../color.js";
 import { cityIsDot, metroSpill, SUBURB_ART } from "./city.js";
 import { lodFor, atLeast } from "./lod.js";
 import { bucketPx, deviceScale, getSprite, drawSprite, makePattern, wrapDraw, rng, spriteStats } from "./sprites.js";
+import { LIVESTOCK_ICON_PATHS } from "./livestock-icons.js";
 
 /** Below this hex radius (css px) no terrain art is drawn at all (map.js checks it too). */
 // Kazakhstan uses 12.5 km hexes, half usaciv's radius.  A 7 px cutoff hid all
@@ -882,9 +883,10 @@ function planCell(env, i) {
 
   // Sourced regional livestock, allocated only to eligible grassland and pasture cells.
   if (near && (cv === COVER.GRASS || cv === COVER.PASTURE) && w.livestock?.[i]) {
-    const animals = w.livestock[i].species;
+    const animals = livestockGlyphs(w.livestock[i]);
+    const iconScale = lod === "close" ? 0.92 : 0.8;
     spots(animals.length, 500).forEach(([px, py], k) =>
-      up("animal", animals[k], vary(520 + k, 8), px, py + 0.08, 1.15 + h(540 + k) * 0.15));
+      up("animal", animals[k], vary(520 + k, 8), px, py + 0.08, iconScale, py + 0.08));
   }
 
   // Scattered trees in non-forest cells (woodlots, hedgerows, riparian strips).
@@ -1102,7 +1104,7 @@ const SPRITES = {
   rocks: { box: { x0: -0.22, y0: -0.2, x1: 0.32, y1: 0.07 }, paint: paintRocks },
   dune: { box: { x0: -0.46, y0: -0.2, x1: 0.6, y1: 0.12 }, paint: paintDune },
   barn: { box: { x0: -0.3, y0: -0.36, x1: 0.42, y1: 0.09 }, paint: paintBarn },
-  animal: { box: { x0: -0.34, y0: -0.34, x1: 0.36, y1: 0.14 }, paint: paintAnimal },
+  animal: { box: { x0: -0.39, y0: -0.4, x1: 0.39, y1: 0.14 }, paint: paintAnimal },
   pivot: { box: { x0: -0.38, y0: -0.38, x1: 0.42, y1: 0.4 }, paint: paintPivot },
   pasture: { box: HEX_BOX, paint: paintPasture },
   meadow: { box: HEX_BOX, paint: paintMeadow },
@@ -2136,74 +2138,22 @@ function paintBarn(g, upx, v) {
 }
 
 function paintAnimal(g, upx, v, kind) {
-  const px = 1 / upx, flip = v % 2 ? -1 : 1;
-  const outline = "#241b16", line = Math.max(px * 1.15, 0.009);
-  const body = kind === "sheep_goats" ? (v % 2 ? "#d6cbb7" : "#f0eadc")
-    : kind === "camels" ? (v % 2 ? "#9b6738" : "#c08b52")
-      : kind === "horses" ? (v % 2 ? "#4b3023" : "#895433")
-        : (v % 3 === 0 ? "#f0e7d5" : v % 3 === 1 ? "#8a5735" : "#3c3028");
-  const fillStroke = () => { g.fillStyle = body; g.fill(); g.strokeStyle = outline; g.lineWidth = line; g.stroke(); };
-  const leg = (x, y0, x1 = x) => {
-    g.beginPath(); g.moveTo(x, y0); g.lineTo(x1, 0.078); g.lineTo(x1 + 0.014, 0.078);
-    g.strokeStyle = outline; g.lineWidth = Math.max(line * 1.45, 0.014); g.stroke();
-  };
-
-  g.save(); g.scale(flip, 1); g.lineCap = "round"; g.lineJoin = "round";
-  softShadow(g, 0.025, 0.075, kind === "camels" ? 0.22 : 0.18, 0.035, 0.38);
-
-  if (kind === "sheep_goats") {
-    for (const x of [-0.075, 0.065]) leg(x, -0.01, x - 0.006);
-    // A scalloped fleece edge stays legible after the sprite is downscaled.
-    g.beginPath(); g.moveTo(-0.125, -0.075);
-    g.bezierCurveTo(-0.13, -0.145, -0.055, -0.155, -0.02, -0.13);
-    g.bezierCurveTo(0.035, -0.165, 0.13, -0.12, 0.132, -0.055);
-    g.bezierCurveTo(0.145, 0.01, 0.055, 0.035, 0.005, 0.015);
-    g.bezierCurveTo(-0.055, 0.04, -0.135, -0.005, -0.125, -0.075); g.closePath(); fillStroke();
-    g.fillStyle = "#332820"; g.beginPath();
-    g.moveTo(-0.12, -0.105); g.quadraticCurveTo(-0.19, -0.11, -0.19, -0.055);
-    g.quadraticCurveTo(-0.18, -0.015, -0.125, -0.025); g.closePath(); g.fill(); g.stroke();
-    g.beginPath(); g.moveTo(-0.165, -0.095); g.lineTo(-0.215, -0.12); g.lineTo(-0.18, -0.07); g.fill();
-  } else if (kind === "horses") {
-    for (const x of [-0.09, 0.085]) leg(x, -0.005, x + (x < 0 ? -0.018 : 0.012));
-    // Torso, raised neck and a narrow horse head form one readable silhouette.
-    g.beginPath(); g.moveTo(-0.13, -0.105); g.quadraticCurveTo(-0.02, -0.145, 0.12, -0.09);
-    g.lineTo(0.17, -0.205); g.lineTo(0.205, -0.255); g.lineTo(0.255, -0.24);
-    g.lineTo(0.225, -0.195); g.lineTo(0.165, -0.17); g.lineTo(0.135, -0.005);
-    g.quadraticCurveTo(0.0, 0.035, -0.13, -0.005); g.closePath(); fillStroke();
-    g.strokeStyle = "#2a201c"; g.lineWidth = Math.max(line * 1.8, 0.016);
-    g.beginPath(); g.moveTo(0.16, -0.205); g.lineTo(0.13, -0.105); g.stroke(); // mane
-    g.beginPath(); g.moveTo(-0.13, -0.09); g.quadraticCurveTo(-0.23, -0.055, -0.205, 0.045); g.stroke(); // tail
-    g.fillStyle = outline; g.beginPath(); g.moveTo(0.202, -0.25); g.lineTo(0.205, -0.29); g.lineTo(0.225, -0.252); g.fill();
-  } else if (kind === "camels") {
-    for (const x of [-0.11, -0.035, 0.075, 0.13]) leg(x, 0.0, x + (x < 0 ? -0.012 : 0.012));
-    // The two separated humps are deliberately exaggerated at map size.
-    g.beginPath(); g.moveTo(-0.16, -0.02); g.lineTo(-0.145, -0.085);
-    g.quadraticCurveTo(-0.105, -0.225, -0.035, -0.085);
-    g.quadraticCurveTo(0.025, -0.235, 0.095, -0.075);
-    g.lineTo(0.145, -0.055); g.lineTo(0.185, -0.205); g.lineTo(0.225, -0.275);
-    g.lineTo(0.275, -0.27); g.lineTo(0.285, -0.235); g.lineTo(0.23, -0.215);
-    g.lineTo(0.175, -0.015); g.quadraticCurveTo(0.0, 0.035, -0.16, -0.02); g.closePath(); fillStroke();
-    g.fillStyle = outline; g.beginPath(); g.moveTo(0.225, -0.275); g.lineTo(0.218, -0.31); g.lineTo(0.245, -0.278); g.fill();
-    g.strokeStyle = "rgba(255,226,170,.38)"; g.lineWidth = line;
-    g.beginPath(); g.moveTo(-0.125, -0.085); g.quadraticCurveTo(-0.09, -0.19, -0.045, -0.09);
-    g.moveTo(-0.005, -0.095); g.quadraticCurveTo(0.03, -0.2, 0.075, -0.08); g.stroke();
-  } else {
-    for (const x of [-0.09, 0.075]) leg(x, -0.005, x + (x < 0 ? -0.008 : 0.008));
-    g.beginPath(); g.moveTo(-0.14, -0.105); g.quadraticCurveTo(-0.025, -0.145, 0.14, -0.095);
-    g.lineTo(0.145, -0.01); g.quadraticCurveTo(0.0, 0.035, -0.14, -0.005); g.closePath(); fillStroke();
-    g.beginPath(); g.ellipse(-0.17, -0.09, 0.052, 0.038, -0.12, 0, TAU); fillStroke();
-    // Ears and short horns make the cattle silhouette distinct from a horse.
-    g.fillStyle = body; g.beginPath(); g.moveTo(-0.19, -0.115); g.lineTo(-0.245, -0.145); g.lineTo(-0.205, -0.09);
-    g.moveTo(-0.145, -0.12); g.lineTo(-0.105, -0.15); g.lineTo(-0.135, -0.09); g.fill(); g.stroke();
-    g.strokeStyle = "#ead7a1"; g.lineWidth = line;
-    g.beginPath(); g.moveTo(-0.2, -0.12); g.quadraticCurveTo(-0.225, -0.165, -0.25, -0.15);
-    g.moveTo(-0.145, -0.12); g.quadraticCurveTo(-0.12, -0.165, -0.095, -0.145); g.stroke();
-    if (v % 3 === 0) { // restrained hide patches, inside the silhouette rather than white blobs over it
-      g.fillStyle = "#594538"; g.beginPath(); g.ellipse(0.03, -0.07, 0.045, 0.035, 0.3, 0, TAU); g.fill();
-    }
-    g.strokeStyle = outline; g.lineWidth = Math.max(line * 1.3, 0.013);
-    g.beginPath(); g.moveTo(0.135, -0.085); g.quadraticCurveTo(0.205, -0.055, 0.19, 0.03); g.stroke();
-  }
+  const pathData = LIVESTOCK_ICON_PATHS[kind] || LIVESTOCK_ICON_PATHS.cattle;
+  const path = new Path2D(pathData);
+  const flip = v % 2 ? -1 : 1;
+  const size = 0.7, scale = size / 512;
+  g.save();
+  g.scale(flip, 1);
+  softShadow(g, 0.025, 0.075, 0.27, 0.055, 0.34);
+  g.translate(-size / 2, 0.07 - size);
+  g.scale(scale, scale);
+  // A restrained terrain-coloured silhouette with the same pale keyline used
+  // to separate resource markers from a busy map background.
+  g.fillStyle = v % 3 === 0 ? "#3f3026" : v % 3 === 1 ? "#513a2a" : "#604733";
+  g.fill(path);
+  g.strokeStyle = "rgba(244,232,199,.82)";
+  g.lineWidth = Math.max(5.5, 1.05 / (upx * scale));
+  g.stroke(path);
   g.restore();
 }
 

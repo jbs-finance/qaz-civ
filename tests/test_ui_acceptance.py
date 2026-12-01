@@ -232,7 +232,7 @@ class UiAcceptanceTests(unittest.TestCase):
 
     def test_livestock_fills_every_grazing_hex_by_national_median_density(self):
         script = r"""
-          import { livestockByCell } from './web/js/world.js';
+          import { livestockByCell, livestockGlyphs } from './web/js/world.js';
           import { placeHouseSize, placeLabelsVisible, PLACE_LABEL_MIN_SCALE } from './web/js/ext/geo/index.js';
           import { scaleBarMeasure } from './web/js/ui/scaleBar.js';
           import { localizedDistrictName, setLanguage } from './web/js/i18n/ru.js';
@@ -258,6 +258,7 @@ class UiAcceptanceTests(unittest.TestCase):
           if (!first.flatMap(row => row?.species || []).every(key => ['cattle', 'sheep_goats', 'horses', 'camels'].includes(key))) {
             throw new Error('unknown livestock species');
           }
+          if (first.some(row => livestockGlyphs(row).length > 2)) throw new Error('more than two visible livestock glyphs');
           if (placeHouseSize('village') < 5 || placeHouseSize('town') <= placeHouseSize('village')) {
             throw new Error('settlement house is still too small');
           }

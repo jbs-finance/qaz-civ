@@ -194,9 +194,10 @@ Also, per state:
 * **`livestock`** (Kazakhstan): official BNS headcounts in all farm categories as of the published date. The four
   values are cattle, sheep plus goats, horses and camels. A species omitted by the publisher for a region is `null`,
   never zero. The terrain renderer divides the regional grazing total by that region's non-mountain grassland and
-  pasture hexes. Every eligible hex draws 1..4 deterministic glyphs: two at the national median heads-per-eligible-hex
-  density, rounded from `2 × regional density / national median` and clamped to 1..4. Species follow the region's
-  published shares. This is map symbolism and never replaces the exact values in `states.json`.
+  pasture hexes. Every eligible hex retains a deterministic allocation weight of 1..4: two at the national median
+  heads-per-eligible-hex density, rounded from `2 × regional density / national median` and clamped to 1..4. Species
+  follow the region's published shares. The renderer shows at most the first two marks and hides all marks below the
+  near zoom tier. This is map symbolism and never replaces the exact values in `states.json`.
 * **`land`**: land-cover shares as **0..1 fractions**: the mean of world.json `pct` over the state's cells
   (`owner == index`) that have land-cover samples (`cover > 0`). Keys are world.json `pct` keys. `null` for a state
   without such cells (DC).
