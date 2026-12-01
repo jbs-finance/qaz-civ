@@ -25,7 +25,7 @@ export function compact(n) {
   const scaled = n / divisor;
   const digits = divisor === 1e12 ? (a >= 1e13 ? 1 : 2) : (a >= divisor * 100 ? 0 : 1);
   const suffix = getLanguage() === "en" ? englishSuffix : t(suffixKey);
-  return `${localizedDecimal(scaled, digits)}${getLanguage() === "en" ? "" : " "}${suffix}`;
+  return `${localizedDecimal(scaled, digits)}${getLanguage() === "en" || suffix === "K" ? "" : " "}${suffix}`;
 }
 
 export const money = (n) => (n == null ? MISSING_VALUE : "$" + compact(n));
