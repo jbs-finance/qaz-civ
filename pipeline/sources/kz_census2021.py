@@ -1,7 +1,7 @@
 """Open BNS population publications, read with the standard library only."""
 from __future__ import annotations
 
-import csv
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from ..core.source import Source, SourceInfo
@@ -10,7 +10,7 @@ from ..core.kz_regions import BY_KATO
 
 
 POPULATION_URL = "https://stat.gov.kz/api/iblock/element/348013/file/ru/"
-DISTRICT_POPULATION_URL = "https://stat.gov.kz/api/iblock/element/6584/csv/file/ru/"
+DISTRICT_POPULATION_URL = "https://stat.gov.kz/api/iblock/element/6584/file/ru/"
 AGE_GROUPS_URL = "https://stat.gov.kz/api/iblock/element/511295/file/ru/"
 LICENSE = "Официальная статистика БНС АСПиР РК: свободное, бесплатное и бессрочное использование в любых целях со ссылкой на источник (условия: https://stat.gov.kz/ru/description/)"
 
@@ -23,11 +23,6 @@ POPULATION_ALIASES = {
     "восточно-казахстанская": "63", "г. астана": "71", "г. алматы": "75",
     "г. шымкент": "79",
 }
-REGION_NAMES = {" ".join(meta[2].casefold().replace("ё", "е").split()): code for code, meta in BY_KATO.items()}
-REGION_NAMES.update({
-    "область абай": "10", "область жетісу": "33", "область ұлытау": "62",
-    "г.астана": "71", "г.алматы": "75", "г.шымкент": "79",
-})
 CENSUS_ATTEMPTS = [
     {"url": "https://stat.gov.kz/api/iblock/element/99300/file/ru/",
      "response": "HTTP 200, application/pdf: Население Республики Казахстан, I том"},
@@ -85,30 +80,38 @@ def population_workbook(path):
     return {"as_of": "2026-10-01", "national": national, "states": states}
 
 
-def district_population_csv(path):
-    """Read the newest all-population row for regions and second-level units."""
-    with open(path, encoding="utf-8-sig", newline="") as stream:
-        rows = list(csv.DictReader(stream, delimiter="\t"))
-    periods = [str(row.get("PERIOD") or "") for row in rows]
-    period = max((p for p in periods if len(p) == 6), default=None)
-    if period is None:
-        raise ValueError("district population CSV has no period")
-    selected = [row for row in rows if row.get("PERIOD") == period
-                and _norm(row.get("СПТМ (по каталогу)")) == "всего"]
+def district_population_workbook(path):
+    """Read the newest all-population column for regions and second-level units."""
+    workbook = workbook_rows(path)
+    rows = workbook.get("по районам", [])
+    if len(rows) < 5:
+        raise ValueError("district population workbook has no district sheet")
+    next_group = min((column for column, value in rows[1].items()
+                      if column > 2 and str(value).strip()), default=float("inf"))
+    years = {column: int(value) for column, value in rows[3].items()
+             if 2 <= column < next_group and str(value).isdigit() and len(str(value)) == 4}
+    if not years:
+        raise ValueError("district population workbook has no year columns")
+    column, year = max(years.items(), key=lambda item: item[1])
     regions, districts, national = {}, [], None
-    for row in selected:
-        name, value = str(row.get("КАТО(по каталогу)") or "").strip(), _integer(row.get("VAL"))
+    for row in rows[4:]:
+        kato = str(row.get(0) or "").strip()
+        name, value = str(row.get(1) or "").strip(), _integer(row.get(column))
         normalized = _norm(name)
         if normalized == "республика казахстан":
             national = value
-        elif normalized in REGION_NAMES:
-            regions[REGION_NAMES[normalized]] = value
+        elif len(kato) == 9 and kato.endswith("0000000") and kato[:2] in BY_KATO:
+            regions[kato[:2]] = value
         elif value is not None:
-            districts.append({"name": name, "population": value})
+            districts.append({"kato": kato, "name": name, "population": value})
     if national is None or set(regions) != set(BY_KATO):
-        raise ValueError(f"district population CSV: expected nation and 20 regions, got {len(regions)}")
-    return {"period": period, "as_of": f"{period[:4]}-01-01", "national": national,
-            "regions": regions, "districts": districts}
+        raise ValueError(f"district population workbook: expected nation and 20 regions, got {len(regions)}")
+    metadata = workbook.get("Метаданные", [])
+    serial = next((_integer(row.get(1)) for row in metadata
+                   if _norm(row.get(0)) == "дата последней актуализации:"), None)
+    release_date = str(date(1899, 12, 30) + timedelta(days=serial)) if serial is not None else None
+    return {"period": str(year), "as_of": f"{year}-01-01", "release_date": release_date,
+            "national": national, "regions": regions, "districts": districts}
 
 
 def age_groups_workbook(path):
@@ -161,21 +164,21 @@ class KazakhstanCensus2021(Source):
         homepage="https://stat.gov.kz/ru/national/2021/",
         license=LICENSE,
         description="Открытые публикации БНС о численности населения и возрастных группах. Переписные показатели публикуются только при наличии сопоставимого регионального файла.",
-        used_for=["Население регионов и районов", "Региональные возрастные группы в City View", "City View: перепись 2021, где опубликована"],
+        used_for=["Население регионов, районов и городов", "Региональные возрастные группы в City View", "City View: перепись 2021, где опубликована"],
     )
 
     def fetch(self, force=False):
         self.download(POPULATION_URL, "population_2026-10.xlsx", force=force, expect_binary=True)
-        self.download(DISTRICT_POPULATION_URL, "population_by_district.csv", force=force)
+        self.download(DISTRICT_POPULATION_URL, "population_by_district.xlsx", force=force, expect_binary=True)
         self.download(AGE_GROUPS_URL, "population_by_age_groups.xlsx", force=force, expect_binary=True)
 
     def process(self):
         path = self.raw_dir / "population_2026-10.xlsx"
-        district_path = self.raw_dir / "population_by_district.csv"
-        return {"vintage": "БНС: население регионов на 1 октября 2026 года; районов на начало 2025 года",
-                "_files": ["population_2026-10.xlsx", "population_by_district.csv", "population_by_age_groups.xlsx"],
+        district_path = self.raw_dir / "population_by_district.xlsx"
+        return {"vintage": "БНС: население регионов на 1 октября 2026 года; районов на начало 2026 года",
+                "_files": ["population_2026-10.xlsx", "population_by_district.xlsx", "population_by_age_groups.xlsx"],
                 "sheets": xlsx_sheet_names(path), "population": population_workbook(path),
-                "district_population": district_population_csv(district_path),
+                "district_population": district_population_workbook(district_path),
                 "age_groups": age_groups_workbook(self.raw_dir / "population_by_age_groups.xlsx"),
                 "census2021": {"available": False, "attempts": CENSUS_ATTEMPTS,
                     "reason": "На странице итогов переписи 2021 найдены PDF, но не XLSX. PDF не разбирается пайплайном без внешней библиотеки."}}

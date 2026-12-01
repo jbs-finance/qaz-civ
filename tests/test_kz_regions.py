@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pipeline.sources.kz_census2021 import (
     age_groups_workbook,
-    district_population_csv,
+    district_population_workbook,
     population_workbook,
     xlsx_sheet_names,
 )
@@ -42,12 +42,14 @@ class KazakhstanRegionDirectoryTest(unittest.TestCase):
         self.assertEqual(sum(data["states"].values()), data["national"])
 
     def test_bns_district_population_has_all_publisher_controls(self):
-        path = Path("data/raw/kz_census2021/population_by_district.csv")
-        if not path.exists(): self.skipTest("BNS district CSV is not cached")
-        data = district_population_csv(path)
+        path = Path("data/raw/kz_census2021/population_by_district.xlsx")
+        if not path.exists(): self.skipTest("BNS district workbook is not cached")
+        data = district_population_workbook(path)
         self.assertEqual(set(data["regions"]), set(BY_KATO))
         self.assertEqual(sum(data["regions"].values()), data["national"])
-        self.assertEqual(len(data["districts"]), 227)
+        self.assertEqual(data["as_of"], "2026-01-01")
+        self.assertEqual(data["release_date"], "2026-04-30")
+        self.assertEqual(len(data["districts"]), 228)
 
     def test_bns_age_groups_cover_twenty_regions_and_sum_to_totals(self):
         path = Path("data/raw/kz_census2021/population_by_age_groups.xlsx")
