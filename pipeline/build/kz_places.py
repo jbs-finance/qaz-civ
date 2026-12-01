@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from ..core.geo import MapProjection, Shape, ShapeIndex
@@ -12,6 +13,17 @@ from ..core.store import load_interim, load_interim_payload, write_web
 
 REQUIRES = ["_kz_world", "kz_osm_places", "kz_boundaries"]
 PRODUCES = ["places.json"]
+
+CYRILLIC = re.compile(r"[\u0400-\u04ff]")
+
+
+def display_name(row):
+    """Prefer a published Kazakh/Russian Cyrillic label; use Latin only as fallback."""
+    candidates = [row.get("name_kk"), row.get("name_ru"), row.get("name")]
+    for value in candidates:
+        if isinstance(value, str) and value.strip() and CYRILLIC.search(value):
+            return value.strip()
+    return next((value.strip() for value in candidates if isinstance(value, str) and value.strip()), "")
 
 
 def build():
@@ -32,7 +44,7 @@ def build():
             continue
         places.append({
             "id": row["id"], "type": row["type"],
-            "name": row.get("name_kk") or row["name"], "name_osm": row["name"],
+            "name": display_name(row), "name_osm": row["name"],
             "name_ru": row.get("name_ru"), "name_kk": row.get("name_kk"), "name_en": row.get("name_en"),
             "x": round(x, 3), "y": round(y, 3), "cell": cell,
             "population": row.get("population"), "population_date": row.get("population_date"),

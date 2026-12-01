@@ -230,6 +230,38 @@ class UiAcceptanceTests(unittest.TestCase):
         """
         subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
 
+    def test_livestock_fills_every_grazing_hex_by_national_median_density(self):
+        script = r"""
+          import { livestockByCell } from './web/js/world.js';
+          import { placeHouseSize } from './web/js/ext/geo/index.js';
+          const world = {
+            owner: [0, 0, 1, 1, 1, 1, 2, 2],
+            relief: [0, 0, 0, 0, 0, 0, 0, 0],
+            cover: [5, 6, 5, 5, 6, 5, 5, 4],
+          };
+          const livestock = (cattle, sheep_goats, horses = 0, camels = 0) =>
+            ({livestock: {cattle, sheep_goats, horses, camels}});
+          // Eligible densities are 50, 100 and 1000 heads per hex. Repeated by
+          // eligible hex, the national median is 100, which maps to two icons.
+          const states = [livestock(100, 0), livestock(0, 400), livestock(500, 0, 300, 200)];
+          const first = livestockByCell(world, states), second = livestockByCell(world, states);
+          if (JSON.stringify(first) !== JSON.stringify(second)) throw new Error('livestock allocation is not deterministic');
+          for (const cell of [0, 1, 2, 3, 4, 5, 6]) {
+            if (!first[cell] || first[cell].count < 1 || first[cell].count > 4) throw new Error(`missing grazing cell ${cell}`);
+          }
+          if (first[0].count !== 1 || first[2].count !== 2 || first[6].count !== 4) {
+            throw new Error(`density scale: ${first[0].count},${first[2].count},${first[6].count}`);
+          }
+          if (first[7] !== null) throw new Error('non-grazing cell received livestock');
+          if (!first.flatMap(row => row?.species || []).every(key => ['cattle', 'sheep_goats', 'horses', 'camels'].includes(key))) {
+            throw new Error('unknown livestock species');
+          }
+          if (placeHouseSize('village') < 5 || placeHouseSize('town') <= placeHouseSize('village')) {
+            throw new Error('settlement house is still too small');
+          }
+        """
+        subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
+
     def test_city_search_indexes_all_three_languages(self):
         script = r"""
           import fs from 'node:fs';

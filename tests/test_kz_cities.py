@@ -193,6 +193,9 @@ class KazakhstanStatesTest(unittest.TestCase):
             "housing": {"as_of": "2026-10"},
             "higher_education": {"as_of": "2025/26", "regions": {"71": {"students": 10}}},
             "age": {"as_of": "2026-01-01", "regions": {"71": {"shares": {"age_65_plus": .1}}}},
+            "livestock": {"as_of": "2026-10-01", "unit": "голов", "regions": {"71": {
+                "cattle": 20, "sheep_goats": 30, "horses": 10, "camels": None,
+            }}},
             "wikidata_rows": [], "housing_by_state": {0: 600},
         }
         written = {}
@@ -207,4 +210,8 @@ class KazakhstanStatesTest(unittest.TestCase):
             "food": 1, "production": 1, "gold": 1, "science": 1, "culture": 1,
         })
         self.assertEqual(states[0]["source_refs"]["housing"], ["kz_bns_housing", "2026-10"])
+        self.assertEqual(states[0]["livestock"], {
+            "cattle": 20, "sheep_goats": 30, "horses": 10, "camels": None,
+            "as_of": "2026-10-01", "unit": "голов",
+        })
         self.assertIsNone(states[0]["energy"])

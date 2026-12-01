@@ -37,6 +37,18 @@ function censusProfiles(state) {
     <p class="muted">${t("census2021BoundaryNote")}</p>`;
 }
 
+function livestockRows(state) {
+  const data = state?.livestock;
+  if (!data) return "";
+  const locale = getLanguage() === "en" ? "en-US" : "ru-RU";
+  const rows = [
+    ["livestockCattle", data.cattle], ["livestockSheepGoats", data.sheep_goats],
+    ["livestockHorses", data.horses], ["livestockCamels", data.camels],
+  ];
+  return `<div class="stat-row"><span class="sl">${esc(t("livestock"))}</span><span>${rows.map(([key, value]) =>
+    `${esc(t(key))}: <b>${value == null ? esc(t("noDataLower")) : value.toLocaleString(locale)}</b>`).join(" · ")}</span></div>`;
+}
+
 /**
  * Opens the panel for state `idx` (index into world.json states / states.json).
  * ctx: {w, nation, states (states.json or null), cities, onClose, onPedia, onCity(city)}
@@ -73,7 +85,7 @@ export function openStatePanel(idx, ctx) {
     sub: `${esc(abbr)}${geo.fips ? ` · ${t("kato")} ${esc(geo.fips)}` : ""}`,
     headExtra: hasEcon ? popLine(st, growthSpan(st, n)) : "",
     sections: [
-      st.yields && { title: t("panelEconomy"), html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>${gdpRow(st, nation)}` },
+      st.yields && { title: t("panelEconomy"), html: `<div class="yield-grid">${yieldGrid(nation, st.yields, st.ranks, count)}</div>${gdpRow(st, nation)}${livestockRows(st)}` },
       hasEcon && { title: t("panelHousing"), html: `${amenities(st, n)}${st.housing_level ? `<p class="muted">${t("housingMajorCityLevel")}</p>` : ""}` },
       st.support_coverage != null && { title: t("stateSupport"), html: `<p>${tf("stateSupportValue", { value: st.support_coverage })}</p>` },
       st.jobs && { title: t("panelIndustries"), html: industries(st, nation, 8) },

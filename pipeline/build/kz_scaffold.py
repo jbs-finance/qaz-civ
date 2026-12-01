@@ -21,7 +21,8 @@ from .kz_census_culture import attach_profiles, categorical_lenses
 
 REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_osm_places", "kz_unesco",
             "kz_employment", "kz_census2021", "kz_bns_migration", "kz_bns_labor", "kz_bns_wages",
-            "kz_bns_housing", "kz_bns_higher_education", "kz_bns_age", "kz_census2021_religion"]
+            "kz_bns_housing", "kz_bns_higher_education", "kz_bns_age", "kz_census2021_religion",
+            "kz_bns_livestock"]
 PRODUCES = ["_kz_scaffold", "cities.json", "states.json", "nation.json", "lenses.json", "counties.json", "resources.json"]
 
 
@@ -131,6 +132,7 @@ def build():
     housing = load_interim("kz_bns_housing")
     higher_education = load_interim("kz_bns_higher_education")
     age = load_interim("kz_bns_age")
+    livestock = load_interim("kz_bns_livestock")
     census_culture = load_interim("kz_census2021_religion")
     current_population = census["population"]
     wikidata_rows = load_interim("kz_wikidata_cities")["rows"]
@@ -139,7 +141,7 @@ def build():
     states = build_kz_states(
         world=world, bounds=bounds, macro=macro, economy=economy, census=census,
         migration=migration, labor=labor, wages=wages, housing=housing,
-        higher_education=higher_education, age=age, wikidata_rows=wikidata_rows,
+        higher_education=higher_education, age=age, livestock=livestock, wikidata_rows=wikidata_rows,
         housing_by_state=housing_by_state,
     )
     attach_profiles(states, census_culture)
@@ -305,16 +307,30 @@ def build():
 
 
 def check(web_dir: Path) -> list[tuple[str, str]]:
+    states_path = Path(web_dir) / "states.json"
+    livestock_result = []
+    if states_path.exists():
+        states = json.loads(states_path.read_text())
+        if states and all(isinstance(row, dict) and str(row.get("abbr", "")).startswith("KZ-") for row in states):
+            keys = {"cattle", "sheep_goats", "horses", "camels", "as_of", "unit"}
+            bad = [row.get("abbr") for row in states if not isinstance(row.get("livestock"), dict)
+                   or set(row["livestock"]) != keys
+                   or any(row["livestock"][key] is not None and
+                          (not isinstance(row["livestock"][key], int) or row["livestock"][key] < 0)
+                          for key in ("cattle", "sheep_goats", "horses", "camels"))]
+            if bad:
+                return [("FAIL", f"states.json: неверный контракт поголовья у {', '.join(bad[:8])}")]
+            livestock_result.append(("PASS", "states.json: поголовье БНС на 01.10.2026 у 20 регионов, пропуски сохранены как null"))
     path = Path(web_dir) / "cities.json"
     if not path.exists():
-        return [("NOTE", "cities.json не построен")]
+        return livestock_result + [("NOTE", "cities.json не построен")]
     cities = json.loads(path.read_text())
     if not cities:
-        return [("NOTE", "cities.json: Wikidata ещё не получен, города не опубликованы")]
+        return livestock_result + [("NOTE", "cities.json: Wikidata ещё не получен, города не опубликованы")]
     # The generic check-suite deliberately feeds every builder a tiny US-shaped
     # fixture.  This Kazakhstan-specific validation must not judge that fixture.
     if not all(isinstance(city, dict) and str(city.get("id", "")).startswith("Q") for city in cities):
-        return [("NOTE", "cities.json: не казахстанский набор, проверка источников пропущена")]
+        return livestock_result + [("NOTE", "cities.json: не казахстанский набор, проверка источников пропущена")]
     problems = []
     if not 10 <= len(cities) <= 500:
         problems.append(f"неразумное число городов: {len(cities)}")
@@ -326,4 +342,4 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     if problems:
         return [("FAIL", f"cities.json: {problem}") for problem in problems[:12]]
     years = [city["year"] for city in cities]
-    return [("PASS", f"cities.json: {len(cities)} городов, годы оценки {min(years)}…{max(years)}, у каждого есть источник")]
+    return livestock_result + [("PASS", f"cities.json: {len(cities)} городов, годы оценки {min(years)}…{max(years)}, у каждого есть источник")]

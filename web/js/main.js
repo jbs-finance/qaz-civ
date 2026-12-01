@@ -84,7 +84,7 @@ async function main() {
   // Map labels are read from world.json. Use the directory's English name in
   // memory when it exists, while leaving the committed data untouched.
   world.states?.forEach((row, i) => { row.name = localizedName(states?.[i] || row, row.name); });
-  const w = prepareWorld(world, cities, { resources });
+  const w = prepareWorld(world, cities, { resources, states });
   const state = {
     cities, lens: null, band: null, hoverCell: -1, selectedCity: null, selectedState: null, showResources: !!w.resources,
     highlight: null, // {cells?, cities?, states?, resources?, dimOthers?, color?} (render/overlays.js)

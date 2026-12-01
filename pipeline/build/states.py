@@ -195,7 +195,7 @@ def _kz_metric(rows, code, *words):
 
 
 def build_kz_states(*, world, bounds, macro, economy, census, migration, labor, wages,
-                    housing, higher_education, age, wikidata_rows, housing_by_state):
+                    housing, higher_education, age, livestock, wikidata_rows, housing_by_state):
     """Write the 20 KZ region rows using region-granularity values only."""
     grid = HexGrid(**world["grid"])
     grp = economy.get("grp", {})
@@ -226,6 +226,7 @@ def build_kz_states(*, world, bounds, macro, economy, census, migration, labor, 
             "higher_education_students": higher_education["regions"][code]["students"],
             "higher_education_as_of": higher_education["as_of"],
             "age": {**age["regions"][code], "as_of": age["as_of"]},
+            "livestock": {**livestock["regions"][code], "as_of": livestock["as_of"], "unit": livestock["unit"]},
             "source_refs": {
                 "population": [population_source, population_as_of],
                 "employed": ["kz_bns_labor", labor["as_of"]],
@@ -236,6 +237,7 @@ def build_kz_states(*, world, bounds, macro, economy, census, migration, labor, 
                 "migration": ["kz_bns_migration", migration["as_of"]],
                 "higher_education_students": ["kz_bns_higher_education", higher_education["as_of"]],
                 "age": ["kz_bns_age", age["as_of"]],
+                "livestock": ["kz_bns_livestock", livestock["as_of"]],
             },
         })
         data["population_as_of"] = population_as_of

@@ -187,6 +187,30 @@ function hull(pts) {
 const shadowOf = (F, h) => hull(F.concat(F.map((p) => [p[0] + h * 0.62, p[1] + h * 0.26])));
 const pick = (arr, t) => arr[Math.min(arr.length - 1, Math.floor(t * arr.length))];
 
+/** Small screen-space house for sourced settlement points in the close-zoom place layer. */
+export function drawPlaceHouse(ctx, x, y, size = 5) {
+  const w = size * 1.5, h = size * 0.9, roof = size * 0.75;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(0.8, size * 0.18);
+  ctx.strokeStyle = "rgba(12,28,30,0.92)";
+  ctx.fillStyle = "#eadba8";
+  ctx.beginPath();
+  ctx.rect(-w / 2, -h, w, h);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#9a5538";
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.62, -h);
+  ctx.lineTo(0, -h - roof);
+  ctx.lineTo(w * 0.62, -h);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#4f3428";
+  ctx.fillRect(-size * 0.15, -h * 0.55, size * 0.3, h * 0.55);
+  ctx.restore();
+}
+
 /** A gabled house body on footprint F: walls of height hw, roof rise hr; ridge along A (along = 0) or B (1). */
 function gable(g, F, hw, hr, wall, roof, along, lineW) {
   const [N, E, S, W] = F;

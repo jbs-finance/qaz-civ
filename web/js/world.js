@@ -16,6 +16,65 @@ export function cityXY(city, grid) {
 
 // pct group → the cover id whose colour represents it (for blending mixed cells).
 const PCT_COVER = { forest: 3, crop: 7, pasture: 6, grass: 5, shrub: 4, wetland: 8, developed: 9 };
+const LIVESTOCK_KEYS = ["cattle", "sheep_goats", "horses", "camels"];
+
+const median = (values) => {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b), m = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
+};
+
+/**
+ * Put 1..4 sourced livestock glyphs on every eligible grazing hex.
+ *
+ * Regional totals remain regional: the renderer divides each total by that
+ * region's eligible grassland/pasture cells, then compares the resulting
+ * heads-per-hex density with the median eligible hex in Kazakhstan.  Median
+ * density draws two glyphs; the result is rounded and clamped to 1..4.
+ */
+export function livestockByCell(world, states) {
+  const out = new Array(world.owner.length).fill(null);
+  if (!Array.isArray(states)) return out;
+  const regions = [];
+  for (let state = 0; state < states.length; state++) {
+    const source = states[state]?.livestock;
+    if (!source) continue;
+    const weights = LIVESTOCK_KEYS.map((key) => Number.isFinite(source[key]) ? source[key] : 0);
+    const total = weights.reduce((sum, value) => sum + value, 0);
+    const cells = [];
+    for (let cell = 0; cell < world.owner.length; cell++) {
+      if (world.owner[cell] === state && world.relief[cell] < 2 && (world.cover[cell] === 5 || world.cover[cell] === 6)) cells.push(cell);
+    }
+    if (!total || !cells.length) continue;
+    regions.push({ cells, total, weights, density: total / cells.length });
+  }
+  // Repeat regional densities per eligible cell: this is the median grazing
+  // hex of the country, not the median administrative region.
+  const nationalMedian = median(regions.flatMap(({ cells, density }) => cells.map(() => density)));
+  if (!(nationalMedian > 0)) return out;
+  for (const { cells, total, weights, density } of regions) {
+    const count = Math.max(1, Math.min(4, Math.round(2 * density / nationalMedian)));
+    for (const cell of cells) {
+      const species = [];
+      for (let k = 0; k < count; k++) {
+        // A deterministic stratified draw follows the regional species shares
+        // while avoiding clusters made from repeated independent random picks.
+        let pick = ((hash01(cell, 920) + k / count) % 1) * total;
+        let chosen = LIVESTOCK_KEYS[0];
+        for (let j = weights.length - 1; j >= 0; j--) {
+          if (weights[j] > 0) { chosen = LIVESTOCK_KEYS[j]; break; }
+        }
+        for (let j = 0; j < weights.length; j++) {
+          if (pick < weights[j]) { chosen = LIVESTOCK_KEYS[j]; break; }
+          pick -= weights[j];
+        }
+        species.push(chosen);
+      }
+      out[cell] = { count, species, heads_per_cell: density, national_median_heads_per_cell: nationalMedian };
+    }
+  }
+  return out;
+}
 
 export function prepareWorld(world, cities, extras = {}) {
   const grid = makeGrid(world.grid);
@@ -119,7 +178,7 @@ export function prepareWorld(world, cities, extras = {}) {
   const prepared = {
     raw: world, version: v2 ? 2 : 1, grid, water, relief, cover, pct, tables, shadeK, stateColor, bands,
     stateLines, nationLines, coastLines, foreignCoast, cities, citiesByCell, cityByCell, coverRGB: null, stateLabels: null,
-    resources: null, terrainColors: null, colors: null, rgb: null, dim: null,
+    resources: null, livestock: livestockByCell(world, extras.states), terrainColors: null, colors: null, rgb: null, dim: null,
   };
   prepared.coverRGB = tables.cover.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
   prepared.waterRGB = tables.water.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
