@@ -79,7 +79,8 @@ const saveLegendCollapsed = (collapsed) => {
 };
 
 /**
- * opts: {lenses (lenses.json), sources (sources.json list), w (prepared world), onPick(lens|null), onBand(band|null)}
+ * opts: {lenses (lenses.json), sources (sources.json list), w (prepared world), onPick(lens|null), onBand(band|null),
+ *        onLegendLayout({active, expanded, legend, bottom})}
  */
 export function initLensDock(opts) {
   const { lenses: lensFile, w } = opts;
@@ -97,7 +98,21 @@ export function initLensDock(opts) {
   for (const l of lenses) if (recent.length < 3 && !recent.includes(l.id)) recent.push(l.id);
   recent = recent.slice(0, 3);
   let restoreFocus = null;
+  let layoutFrame = 0;
   const histCache = new Map();
+
+  function notifyLegendLayout() {
+    cancelAnimationFrame(layoutFrame);
+    layoutFrame = requestAnimationFrame(() => {
+      layoutFrame = 0;
+      opts.onLegendLayout?.({
+        active: !!active,
+        expanded: !!active && !legendCollapsed,
+        legend,
+        bottom: document.getElementById("lens-dock"),
+      });
+    });
+  }
 
   // ---- quick row + picker -------------------------------------------------------------------------------------
   // CSS gradient stops: a smooth ramp, or hard-edged blocks for a categorical lens.
@@ -262,6 +277,7 @@ export function initLensDock(opts) {
     saveLegendCollapsed(collapsed);
     legend.classList.toggle("collapsed", collapsed);
     legend.querySelector(".lg-expand")?.setAttribute("aria-expanded", String(!collapsed));
+    notifyLegendLayout();
   }
 
   function wireLegendCollapse() {
@@ -462,7 +478,7 @@ export function initLensDock(opts) {
     el.addEventListener("blur", () => band && dragFrom == null && setBand(null));
   }
 
-  window.addEventListener("resize", () => drawHist());
+  window.addEventListener("resize", () => { drawHist(); notifyLegendLayout(); });
 
   return {
     // Called by main whenever the lens changes (band is reset by main at the same time).
@@ -473,6 +489,7 @@ export function initLensDock(opts) {
       if (!picker.hidden) renderPicker();
       renderLegend();
       showBand();
+      notifyLegendLayout();
     },
     remember(id) {
       if (!byId.has(id) || recent.includes(id)) return;

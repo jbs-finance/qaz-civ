@@ -110,6 +110,8 @@ async function main() {
   let hits = [];
   let queued = false;
   let userMoved = false;
+  let lensFramed = false; // expanded lens legend owns the automatic home framing until the viewer moves the map
+  let lensLayout = { active: false, expanded: false, legend: null, bottom: null };
   let gestureZoom = false; // a two-finger pinch is in progress: keep blitting the scaled cache, render at the end
   let dockFramed = false; // the camera was framed for open docks (onDocksChanged) and the user has not moved it since
   let lastFrame = 0;
@@ -384,11 +386,13 @@ async function main() {
     if (!userMoved || !(cam.scale > 0)) home();
     else updateMinScale();
     requestDraw();
+    queueLensFrame();
     events.emit("resize", { w: cam.w, h: cam.h, dpr });
   }
 
   function moved() {
     userMoved = true;
+    lensFramed = false;
     dockFramed = false;
     hideTooltip();
     url.schedule();
@@ -491,19 +495,26 @@ async function main() {
   }
 
   // Frame a km rectangle in the visible area, with extra css-px padding on each side. Returns the target scale.
-  function fitBounds(x0, y0, x1, y1, { padLeft = 24, padRight = 24, padTop = 24, padBottom = 24, maxScale = cam.maxScale, ms = 750 } = {}) {
+  function fitBounds(x0, y0, x1, y1, {
+    padLeft = 24, padRight = 24, padTop = 24, padBottom = 24,
+    maxScale = cam.maxScale, ms = 750, trackUser = true, allowBelowMin = false,
+  } = {}) {
     hideTooltip();
     updateMinScale();
     const a = visibleArea();
     const ax0 = a.x0 + padLeft, ax1 = a.x1 - padRight, ay0 = a.y0 + padTop, ay1 = a.y1 - padBottom;
     const bw = Math.max(1e-6, x1 - x0), bh = Math.max(1e-6, y1 - y0);
     let s = Math.min(Math.max(20, ax1 - ax0) / bw, Math.max(20, ay1 - ay0) / bh);
+    if (allowBelowMin && s > 0 && Number.isFinite(s)) cam.minScale = Math.min(cam.minScale, s);
     s = cam.clampScale(Math.min(maxScale, s));
     const vx = (ax0 + ax1) / 2, vy = (ay0 + ay1) / 2;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     cam.flyTo(cx - (vx - cam.w / 2) / s, cy - (vy - cam.h / 2) / s, s, ms);
-    userMoved = true;
-    dockFramed = false;
+    if (trackUser) {
+      userMoved = true;
+      dockFramed = false;
+      lensFramed = false;
+    }
     requestDraw();
     return s;
   }
@@ -522,7 +533,61 @@ async function main() {
     lenses: lensFile, sources: sources || [], w,
     onPick: (lens) => setLens(lens),
     onBand: (band) => setBand(band),
+    onLegendLayout: (layout) => {
+      lensLayout = layout;
+      syncLensFraming();
+    },
   });
+
+  const LENS_FRAME_PAD = 16;
+  const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let lensFrameQueued = false;
+  function queueLensFrame() {
+    if (lensFrameQueued) return;
+    lensFrameQueued = true;
+    requestAnimationFrame(() => {
+      lensFrameQueued = false;
+      syncLensFraming();
+    });
+  }
+
+  function syncLensFraming() {
+    if (!(cam.w > 160 && cam.h > 160)) return;
+    if (userMoved) {
+      // Closing the lens must restore the ordinary zoom limit without moving the viewer's chosen camera.
+      if (!lensLayout.active || !lensLayout.expanded) updateMinScale();
+      return;
+    }
+    if (!lensLayout.active || !lensLayout.expanded) {
+      if (!lensFramed) return updateMinScale();
+      const h = homeView();
+      cam.fitScale = h.fs;
+      updateMinScale(h.fs);
+      cam.flyTo(h.x, h.y, h.s, reducedMotion() ? 0 : 450);
+      lensFramed = false;
+      requestDraw();
+      return;
+    }
+
+    const a = visibleArea();
+    const lr = lensLayout.legend?.getBoundingClientRect();
+    const br = lensLayout.bottom?.getBoundingClientRect();
+    if (!lr || lr.width <= 0 || lr.height <= 0 || !br || br.height <= 0) return;
+    let padRight = LENS_FRAME_PAD;
+    let padBottom = Math.max(LENS_FRAME_PAD, a.y1 - br.top + LENS_FRAME_PAD);
+    // A phone legend spans the map: reserve the band above it. On wider screens it is a bottom-right obstacle,
+    // so keeping the country's eastern edge to its left leaves only neighbouring land beneath the panel.
+    if (lr.width >= (a.x1 - a.x0) * 0.65) {
+      padBottom = Math.max(padBottom, a.y1 - lr.top + LENS_FRAME_PAD);
+    } else {
+      padRight = Math.max(padRight, a.x1 - lr.left + LENS_FRAME_PAD);
+    }
+    fitBounds(landBox.x0, landBox.y0, landBox.x1, landBox.y1, {
+      padLeft: LENS_FRAME_PAD, padRight, padTop: LENS_FRAME_PAD, padBottom,
+      ms: reducedMotion() ? 0 : 450, trackUser: false, allowBelowMin: true,
+    });
+    lensFramed = true;
+  }
 
   let minimapQueued = false;
   const rebuildMinimap = () => {
@@ -682,6 +747,8 @@ async function main() {
         const h = homeView();
         cam.flyTo(h.x, h.y, h.s, 650);
         userMoved = false;
+        lensFramed = false;
+        queueLensFrame();
       }
       requestDraw();
     },
@@ -1276,7 +1343,14 @@ async function main() {
     setBand,
     flyTo(x, y, scale = cam.scale, ms = 750) { flyToVisible(x, y, scale, ms); },
     fitBounds,
-    home() { const h = homeView(); cam.flyTo(h.x, h.y, h.s, 750); userMoved = false; requestDraw(); },
+    home() {
+      const h = homeView();
+      cam.flyTo(h.x, h.y, h.s, reducedMotion() ? 0 : 750);
+      userMoved = false;
+      lensFramed = false;
+      syncLensFraming();
+      requestDraw();
+    },
     visibleArea: () => visibleArea(),
     isMobile,
     // hit testing (screen css px)

@@ -29,6 +29,35 @@ class UiAcceptanceTests(unittest.TestCase):
             self.assertIn(collapse, dictionary)
             self.assertIn(hint, dictionary)
 
+    def test_expanded_lens_legend_reframes_only_the_untouched_home_view(self):
+        lenses = (ROOT / "web/js/ui/lenses.js").read_text()
+        main = (ROOT / "web/js/main.js").read_text()
+        camera = (ROOT / "web/js/camera.js").read_text()
+
+        self.assertIn("onLegendLayout", lenses)
+        self.assertIn('document.getElementById("lens-dock")', lenses)
+        self.assertIn("getBoundingClientRect()", main)
+        self.assertIn("const LENS_FRAME_PAD = 16", main)
+        self.assertIn("if (userMoved)", main)
+        self.assertIn("padRight = Math.max(padRight, a.x1 - lr.left + LENS_FRAME_PAD)", main)
+        self.assertIn("padBottom = Math.max(padBottom, a.y1 - lr.top + LENS_FRAME_PAD)", main)
+        self.assertIn("trackUser: false, allowBelowMin: true", main)
+        self.assertIn('matchMedia("(prefers-reduced-motion: reduce)").matches', main)
+        self.assertIn("if (ms <= 0)", camera)
+        script = r"""
+          import { Camera } from './web/js/camera.js';
+          const cam = new Camera(100, 100);
+          cam.resize(800, 600);
+          cam.flyTo(25, 30, 2, 0);
+          if (cam.moving || cam.x !== 25 || cam.y !== 30 || cam.scale !== 2) {
+            throw new Error('reduced-motion flight was not immediate');
+          }
+        """
+        subprocess.run(
+            ["node", "--no-warnings", "--input-type=module", "-e", script],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+        )
+
     def test_empty_extension_dock_cannot_cover_map(self):
         css = (ROOT / "web/css/style.css").read_text()
         self.assertRegex(css, r"\.app-dock:empty\s*\{[^}]*display:\s*none\s*!important")
