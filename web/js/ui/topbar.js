@@ -1,7 +1,21 @@
 import { esc } from "../format.js";
 import { icon, glyph } from "./icon.js";
 import { statDefs, fmtStat } from "./yieldReport.js";
-import { t } from "../i18n/ru.js";
+import { t, tf } from "../i18n/ru.js";
+
+const COLLAPSE_ORDER = ["btn-share", "btn-advisors", "btn-support"];
+
+function fitBar(bar) {
+  if (!bar) return;
+  const buttons = COLLAPSE_ORDER.map((id) => document.getElementById(id)).filter(Boolean);
+  for (const button of buttons) button.classList.remove("topbar-icon-only");
+  bar.classList.remove("compact-yields");
+  for (const button of buttons) {
+    if (bar.scrollWidth <= bar.clientWidth + 1) break;
+    button.classList.add("topbar-icon-only");
+  }
+  if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add("compact-yields");
+}
 
 // The national stats are buttons: each opens its report (ui/yieldReport.js, wired in main.js).
 export function renderTopbar(nation) {
@@ -22,7 +36,12 @@ export function renderTopbar(nation) {
   if (typeof ResizeObserver === "function") new ResizeObserver(check).observe(el);
   check();
   watchBarOverflow(document.getElementById("topbar"));
-  document.getElementById("turn").innerHTML = `${t("turn")} <b>${esc(nation.year ?? "")}</b> · ${esc(nation.vintage || "")}`;
+  const turn = document.getElementById("turn");
+  const year = String(nation.year ?? "");
+  const period = tf("turnDataTitle", { year });
+  turn.textContent = year;
+  turn.title = period;
+  turn.setAttribute("aria-label", period);
 }
 
 // Phones scroll the whole bar sideways. Mark which ends have more to show (.more-l / .more-r) so CSS can fade
@@ -33,6 +52,7 @@ function watchBarOverflow(bar) {
   let raf = 0;
   const update = () => {
     raf = 0;
+    fitBar(bar);
     const max = bar.scrollWidth - bar.clientWidth;
     bar.classList.toggle("more-l", max > 1 && bar.scrollLeft > 1);
     bar.classList.toggle("more-r", max > 1 && bar.scrollLeft < max - 1);
@@ -46,6 +66,8 @@ function watchBarOverflow(bar) {
     for (const child of bar.children) ro.observe(child);
   }
   // Extensions add top-bar buttons later.
-  if (typeof MutationObserver === "function") new MutationObserver(queue).observe(bar, { childList: true, subtree: true });
+  if (typeof MutationObserver === "function") {
+    new MutationObserver(queue).observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  }
   queue();
 }
