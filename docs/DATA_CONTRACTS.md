@@ -970,6 +970,14 @@ Kazakhstan aggregates are retained in the source CSV as `19+33`, `35+62` and `63
 both profiles are null for current KATO 10, 19, 33, 35, 62 and 63, with the explanation in
 `census2021_profile_reason`; the other 14 current regions have exact source rows.
 
+For Kazakhstan, `livestock` has `cattle`, `sheep_goats`, `horses`, `camels`, `as_of` and `unit`. Its values are
+published BNS regional headcounts. A missing publisher value remains null. Rendered animal marks are map symbolism,
+not locations of animals.
+
+For Kazakhstan, `administrative_center` is mandatory and has `city_id`, `kind`, `property`, `source` and `url`.
+`city_id` references `cities.json`. `kind` is `regional_capital` or `republican_city`. `property` is Wikidata P36 or
+P31. The reference sets mandatory banner priority and does not create a separate population value.
+
 The Kazakhstan `housing_new_m2` lens uses the 20 BNS rows for major cities. Each published city value is repeated over the land hexes of its owning region so the lens has regional map coverage. Its description must begin with the level marker `Уровень: крупный город региона` and state that the value is neither the price of the whole region nor land value. The corresponding state row carries `home_value`, `housing_level`, `housing_as_of` and a `source_refs.housing` citation. No city value is inferred or averaged.
 
 The categorical Kazakhstan lenses `faith_tradition` and `culture_group` repeat each exact region's largest published
