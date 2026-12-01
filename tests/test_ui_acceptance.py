@@ -8,6 +8,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UiAcceptanceTests(unittest.TestCase):
+    def test_livestock_art_uses_full_horse_and_readable_sheep(self):
+        icons = (ROOT / "web/js/render/art/livestock-icons.js").read_text()
+        terrain = (ROOT / "web/js/render/art/terrain.js").read_text()
+        attribution = (ROOT / "web/assets/livestock/LICENSE.md").read_text()
+
+        self.assertNotIn("horse-head", icons + attribution)
+        self.assertIn("Font Awesome Free 7.3.1", attribution)
+        self.assertIn("bounds: [0, 0, 576, 512]", icons)
+        self.assertIn("darkRects", icons)
+        self.assertIn("Math.min(0.66 / width, 0.44 / height)", terrain)
+        self.assertIn("g.clip(path)", terrain)
+
     def test_desktop_topbar_keeps_almanac_visible_and_moves_data_period_to_tooltip(self):
         topbar = (ROOT / "web/js/ui/topbar.js").read_text()
         css = (ROOT / "web/css/style.css").read_text()
@@ -252,8 +264,10 @@ class UiAcceptanceTests(unittest.TestCase):
 
     def test_livestock_fills_every_grazing_hex_by_national_median_density(self):
         script = r"""
-          import { livestockByCell } from './web/js/world.js';
-          import { placeHouseSize } from './web/js/ext/geo/index.js';
+          import { livestockByCell, livestockGlyphs } from './web/js/world.js';
+          import { placeHouseSize, placeLabelsVisible, PLACE_LABEL_MIN_SCALE } from './web/js/ext/geo/index.js';
+          import { scaleBarMeasure } from './web/js/ui/scaleBar.js';
+          import { localizedDistrictName, setLanguage } from './web/js/i18n/ru.js';
           const world = {
             owner: [0, 0, 1, 1, 1, 1, 2, 2],
             relief: [0, 0, 0, 0, 0, 0, 0, 0],
@@ -276,9 +290,21 @@ class UiAcceptanceTests(unittest.TestCase):
           if (!first.flatMap(row => row?.species || []).every(key => ['cattle', 'sheep_goats', 'horses', 'camels'].includes(key))) {
             throw new Error('unknown livestock species');
           }
+          if (first.some(row => livestockGlyphs(row).length > 2)) throw new Error('more than two visible livestock glyphs');
           if (placeHouseSize('village') < 5 || placeHouseSize('town') <= placeHouseSize('village')) {
             throw new Error('settlement house is still too small');
           }
+          if (placeLabelsVisible(PLACE_LABEL_MIN_SCALE - .01) || !placeLabelsVisible(PLACE_LABEL_MIN_SCALE)) {
+            throw new Error('settlement labels do not start on the final three zoom steps');
+          }
+          const bar = scaleBarMeasure(2, 96);
+          if (bar.km !== 20 || bar.px !== 40) throw new Error(`bad scale bar: ${JSON.stringify(bar)}`);
+          const district = {name: 'Нұра ауданы', name_kk: 'Нұра ауданы', name_ru: 'Нуринский район', name_en: 'Nura district'};
+          setLanguage('ru', false);
+          if (localizedDistrictName(district) !== 'район Нұра') throw new Error('Russian district format lost Kazakh name');
+          setLanguage('en', false);
+          if (localizedDistrictName(district) !== 'Nura District') throw new Error('English district source was not used');
+          setLanguage('ru', false);
         """
         subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
 

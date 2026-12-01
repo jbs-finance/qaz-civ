@@ -22,6 +22,7 @@ import { install as installBizlens } from "./ext/bizlens/index.js";
 import { install as installSupport } from "./ext/support/index.js";
 import { initShare } from "./app/share.js";
 import { initHelp } from "./app/help.js";
+import { updateScaleBar } from "./ui/scaleBar.js";
 import { applyDocumentStrings, getLanguage, localizedName, localizedYieldName, setLanguage, t } from "./i18n/ru.js";
 
 applyDocumentStrings();
@@ -104,6 +105,7 @@ async function main() {
   const snapshot = await snapshotModule;
 
   const canvas = document.getElementById("map");
+  const scaleBar = document.getElementById("scale-bar");
   const ctx = canvas.getContext("2d");
   const cam = new Camera(world.width, world.height);
   let dpr = 1;
@@ -277,6 +279,7 @@ async function main() {
     if (overlays.length) drawOverlays(ctx, cam, overlays, app, { dpr, zMin: 100 });
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     minimap.draw();
+    updateScaleBar(scaleBar, cam.scale);
     record(perf.frame, performance.now() - t0);
   }
 

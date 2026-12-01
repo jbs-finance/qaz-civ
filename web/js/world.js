@@ -76,6 +76,11 @@ export function livestockByCell(world, states) {
   return out;
 }
 
+/** Presentation-only cap: allocation metadata remains unchanged. */
+export function livestockGlyphs(row) {
+  return Array.isArray(row?.species) ? row.species.slice(0, 2) : [];
+}
+
 export function prepareWorld(world, cities, extras = {}) {
   const grid = makeGrid(world.grid);
   const n = grid.size;
