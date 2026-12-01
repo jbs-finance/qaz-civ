@@ -20,5 +20,5 @@ export const LIVESTOCK_ICON_ART = Object.freeze(Object.fromEntries(
 ));
 
 export const LIVESTOCK_ICONS_READY = canLoadImages
-  ? Promise.all(Object.values(LIVESTOCK_ICON_ART).map(({ image }) => image.decode()))
+  ? Promise.all(Object.values(LIVESTOCK_ICON_ART).map(({ image }) => image.decode().catch(() => null)))
   : Promise.resolve();
