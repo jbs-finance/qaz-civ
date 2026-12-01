@@ -263,6 +263,9 @@ class UiAcceptanceTests(unittest.TestCase):
           const large = {x: 0, y: 0, population: 500000}, junior = {x: 30, y: 0, population: 180000};
           if (cityBannerTier(junior, [large, junior], .8) !== 'hidden') throw new Error('junior visible too early');
           if (cityBannerTier(junior, [large, junior], 1.2) !== 'compact') throw new Error('junior is not compact');
+          const unknown = {x: 20, y: 0, population: null};
+          if (cityBannerTier(unknown, [large, unknown], .8) !== 'hidden') throw new Error('null population is not a junior city');
+          if (cityBannerTier(unknown, [large, unknown], 1.2) !== 'compact') throw new Error('null population is not compact');
         """
         subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
 

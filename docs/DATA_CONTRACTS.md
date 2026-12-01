@@ -953,11 +953,11 @@ world.json v2 has grid, projection, dimensions, per cell owner, county, elev, el
 cities.json is population descending dated settlement data: true x, y, containing land cell, population, date, source, yield and economic fields, growth, ranks and peers. They are settlements, not metros. Missing comparable Kazakhstan fields are null; a city coordinate is never moved to a cell.
 
 Kazakhstan city rows also carry `name_ru`, `name_kk`, `name_en` and matching `full_*` fields. The default map label is
-Kazakh, English mode uses `name_en`, and search indexes every available language. `population_crosscheck` is null when
-the official BNS city-administration table has no matching row; otherwise it records its source, date, population,
-relative difference and whether it replaced Wikidata. The newest referenced Wikidata statement is retained unless it
-differs from the current BNS row by more than 20 percent; then BNS supplies `population`, `population_year` and
-`source`, while `coordinate_source` remains Wikidata.
+Kazakh, English mode uses `name_en`, and search indexes every available language. Population is always a BNS value:
+the newest city-administration observation where an individual city row is available, otherwise the exact settlement
+row from table 3.1 of the 2021 census release published on 2025-11-28. A missing BNS row produces null `population`,
+`population_year`, `year`, population rank and rank scope. `coordinate_source` may be Wikidata, but Wikidata P1082 is
+neither requested nor used. The fixed map roster is `pipeline/data/kz_city_qids.txt`.
 
 Kazakhstan `world.json.counties` and `counties.json` preserve `name_ru`, `name_kk` and `name_en` from the OSM based
 boundary directory. The canonical `name` is the published Kazakh value. In the Russian UI a sourced `Нұра ауданы`

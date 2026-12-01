@@ -23,7 +23,7 @@ from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
 from .growth import Growth
 from .yields import YIELDS, economy, gdp_profile
-from .cities import KZ_YIELD_KEYS, kz_economy, regional_wikidata_population
+from .cities import KZ_YIELD_KEYS, kz_economy
 
 REQUIRES = ["_world", "census_boundaries", "acs_1yr", "bea_gdp", "pep_population", "resources.json"]
 PRODUCES = ["states.json"]
@@ -206,9 +206,6 @@ def build_kz_states(*, world, bounds, macro, economy, census, migration, labor, 
         code = meta["fips"]
         population = current_population["states"].get(code)
         population_source, population_as_of = "kz_census2021", current_population["as_of"]
-        wiki_year, wiki_population, _ = regional_wikidata_population(wikidata_rows, code, meta["name"])
-        if population is None and wiki_population is not None:
-            population, population_source, population_as_of = wiki_population, "kz_wikidata_cities", str(wiki_year)
         employment_row = employment.get("regions", {}).get(code, {})
         labor_row = labor["regions"][code]
         doctors, doctors_series, doctors_as_of = _kz_metric(macro, code, "врачей", "10")

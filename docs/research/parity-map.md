@@ -259,7 +259,7 @@
 | `kz_osm_power.py` | да | PBF parser для power objects |
 | `kz_support_map.py` | да | Provenance внешней карты поддержки |
 | `kz_unesco.py` | да | UNESCO API adapter |
-| `kz_wikidata_cities.py` | да | Dated/source-qualified population statements |
+| `kz_wikidata_cities.py` | да | Coordinates and multilingual names only; population comes from BNS |
 | `kz_worldcover.py` | да | ESA RGB/WMS decoder |
 | `web/js/ext/advisors/views/kazakhstan.js` | да | KZ dashboards не следует смешивать с US views |
 | `web/js/ext/bizlens/index.js` | да, условно | Новый продукт; должен оставаться disabled/empty без score |

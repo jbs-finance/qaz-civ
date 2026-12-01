@@ -144,7 +144,7 @@ function measure(ctx, city, yields, nation, L) {
   const capital = isCapital(city);
   if (capital) nameW += L.star + 3;
   ctx.font = L.pop;
-  const pop = `${popShort(city.population)}${city.population_year ? ` · ${city.population_year}` : ""}`;
+  const pop = city.population == null ? "" : `${popShort(city.population)}${city.population_year ? ` · ${city.population_year}` : ""}`;
   const popW = ctx.measureText(pop).width;
   const shortPopulation = ` · ${popShort(city.population)}`;
   const namePopulationW = nameW + ctx.measureText(shortPopulation).width;
@@ -625,8 +625,9 @@ export const MAX_CALLOUT_HEX_RADII = 1.5;
 /** Junior cities in one agglomeration wait for a closer zoom and keep a smaller plate. */
 export function cityBannerTier(city, cities, scale, pinned = false) {
   if (pinned) return "full";
+  const population = Number.isFinite(city?.population) ? city.population : 0;
   const nearLarger = Number.isFinite(city?.x) && Number.isFinite(city?.y)
-    && cities.some((other) => other !== city && other.population > city.population
+    && cities.some((other) => other !== city && (Number.isFinite(other.population) ? other.population : 0) > population
       && Number.isFinite(other.x) && Number.isFinite(other.y)
       && Math.hypot(other.x - city.x, other.y - city.y) < NEARBY_CITY_KM);
   if (!nearLarger) return "full";
@@ -702,7 +703,7 @@ export function drawBanners(ctx, cam, w, state, yields, nation = state.nation) {
   for (const entry of queue) {
     const { city, pinned, administrativeCenter } = entry;
     if (!pinned && !administrativeCenter) {
-      if (city.population < minPop || shown >= budget) break; // cities are sorted by population
+      if ((Number.isFinite(city.population) ? city.population : 0) < minPop || shown >= budget) break; // null is the smallest tier
     }
     if (city.cell == null) continue;
     const bannerTier = cityBannerTier(city, cities, cam.scale, pinned || administrativeCenter);
