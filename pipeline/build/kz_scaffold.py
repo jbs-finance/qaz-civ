@@ -48,15 +48,43 @@ def _region_code(boundary):
 
 
 def match_district_population(counties, population):
-    """Match 227 BNS rows to OSM units, resolving duplicate names by regional sums."""
-    aliases = {"а.алатау": "г.а.алатау"}
+    """Match BNS rows to OSM units, resolving duplicate names by regional sums."""
+    aliases = {
+        "а.алатау": "г.а.алатау",
+        "район беимбета майлина": "район беймбета майлина",
+        "район им.габита мусрепова": "район габита мусрепова",
+        "район туран": "район тұран",
+        "сарканский район": "саркандский район",
+        "шиелийский район": "чиилийский район",
+    }
+
+    def district_name(value):
+        name = _normal(value)
+        return "г.а." + name[:-5] if name.endswith(" г.а.") else name
+
+    boundary_names = {aliases.get(district_name(county["name"]), district_name(county["name"]))
+                      for county in counties}
+    unmatched_rows = [row for row in population["districts"]
+                      if district_name(row["name"]) not in boundary_names]
+    unexpected = [row["name"] for row in unmatched_rows if district_name(row["name"]) != "район сарайшық"]
+    if unexpected:
+        raise ValueError(f"district population rows have no boundary: {unexpected}")
+    excluded_codes = {
+        str(row.get("kato") or "")[:2] for row in unmatched_rows
+    }
     source = defaultdict(list)
     for row in population["districts"]:
-        source[_normal(row["name"])].append(row["population"])
+        if str(row.get("kato") or "")[:2] not in excluded_codes:
+            source[district_name(row["name"])].append(row["population"])
     boundary_groups = defaultdict(list)
+    assigned = {}
     for index, county in enumerate(counties):
-        boundary_groups[aliases.get(_normal(county["name"]), _normal(county["name"]))].append(index)
-    assigned, duplicate_groups = {}, []
+        if _region_code(county) in excluded_codes:
+            assigned[index] = None
+            continue
+        name = district_name(county["name"])
+        boundary_groups[aliases.get(name, name)].append(index)
+    duplicate_groups = []
     for name, indices in boundary_groups.items():
         values = source.get(name, [])
         if len(indices) == len(values) == 1:
@@ -67,12 +95,14 @@ def match_district_population(counties, population):
             raise ValueError(f"district population name mismatch: {name!r}, {len(indices)} boundaries, {len(values)} rows")
     base = Counter()
     for index, value in assigned.items():
-        base[_region_code(counties[index])] += value
+        if value is not None:
+            base[_region_code(counties[index])] += value
     solutions = []
 
     def search(group_index, additions, values_by_index):
         if group_index == len(duplicate_groups):
-            if all(base[code] + additions[code] == population["regions"][code] for code in BY_KATO):
+            if all(code in excluded_codes or base[code] + additions[code] == population["regions"][code]
+                   for code in BY_KATO):
                 solutions.append(dict(values_by_index))
             return
         indices, values = duplicate_groups[group_index]
@@ -186,7 +216,8 @@ def build():
         land = county_land_shares(world, county_index)
         county_records.append({"geoid": county["geoid"], "name": county["name"], "state": f"KZ-{code}",
                                "population": population, "population_as_of": census["district_population"]["as_of"],
-                               "land_km2": round(area, 1), "density": round(population / area, 2) if area else None,
+                               "land_km2": round(area, 1),
+                               "density": round(population / area, 2) if population is not None and area else None,
                                **land, "cell": cells[0] if cells else None,
                                "cell_reason": None if cells else "Ни один центр гекса не попал в границу этой административной единицы."})
 
@@ -251,7 +282,7 @@ def build():
         if 0 <= county_index < len(county_records) and world["owner"][cell] >= 0:
             density_values[cell] = county_records[county_index]["density"]
     lens_defs.append(lens(density_values, "density", "Плотность населения", "человек на км²", "float", "log", "neutral",
-                          "Население района на начало 2025 года, делённое на площадь его границы OSM в равновеликой проекции.", "kz_census2021"))
+                          "Население района на начало 2026 года, делённое на площадь его границы OSM в равновеликой проекции.", "kz_census2021"))
     lens_defs.extend(categorical_lenses(world, states, census_culture))
     write_web("lenses.json", {"vintage": "БНС и MacroRadar: даты указаны в описании показателя", "groups": [
         {"id": "people", "name": "Люди", "name_ru": "Люди", "name_en": "People"},
@@ -270,7 +301,7 @@ def build():
         "name_kk": ("Қазақша атауы", "text", "", "kz_boundaries", "Опубликованное казахское название name:kk административной единицы."),
         "name_en": ("English name", "text", "", "kz_boundaries", "Опубликованное английское название name:en административной единицы."),
         "state": ("Регион", "text", "", "kz_boundaries", "Код региона KZ плюс двухзначный префикс КАТО."),
-        "population": ("Население", "int", "человек", "kz_census2021", "БНС: численность населения района или города областного значения на начало 2025 года."),
+        "population": ("Население", "int", "человек", "kz_census2021", "БНС: численность населения района или города областного значения на начало 2026 года."),
         "population_as_of": ("Дата населения", "text", "", "kz_census2021", "Дата, на которую БНС опубликовало численность населения."),
         "land_km2": ("Площадь суши", "km2", "км²", "kz_boundaries", "Площадь границы OSM в равновеликой проекции."),
         "density": ("Плотность населения", "float", "человек на км²", "kz_census2021", "Население БНС, делённое на площадь границы OSM."),
@@ -306,7 +337,7 @@ def build():
         row.update({"name": names.get("name_kk") or names["name"], "name_ru": names["name"],
                     "name_kk": names.get("name_kk") or None, "name_en": names.get("name_en") or None})
         rows.append([row[column] for column in columns])
-    write_web("counties.json", {"vintage": "БНС: население на начало 2025 года; площади OSM", "fields": fields, "columns": columns, "rows": rows})
+    write_web("counties.json", {"vintage": "БНС: население на начало 2026 года; площади OSM", "fields": fields, "columns": columns, "rows": rows})
     # Transport is built separately from the OSM PBF by kz_infrastructure.
     # Keep phase-4's documented empty resources and published wonders here.
     build_phase4(infrastructure=False)
