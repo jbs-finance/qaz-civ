@@ -19,7 +19,7 @@ from ..core.geo import MapProjection
 from .cities import build_kz_cities, kz_economy
 from .kz_census_culture import attach_profiles, categorical_lenses
 
-REQUIRES = ["_kz_world", "kz_boundaries", "kz_macroradar", "kz_support_map", "kz_wikidata_cities", "kz_osm_places", "kz_unesco",
+REQUIRES = ["_kz_world", "kz_boundaries", "kz_bns_taldau", "kz_support_map", "kz_wikidata_cities", "kz_osm_places", "kz_unesco",
             "kz_employment", "kz_census2021", "kz_bns_migration", "kz_bns_labor", "kz_bns_wages",
             "kz_bns_housing", "kz_bns_higher_education", "kz_bns_age", "kz_census2021_religion",
             "kz_bns_livestock", "kz_bns_settlement_population"]
@@ -31,7 +31,7 @@ def _normal(value):
     return " ".join((value or "").casefold().replace("ё", "е").split())
 
 
-def lens(values, lid, name, unit, fmt, scale, higher, description, source="kz_macroradar"):
+def lens(values, lid, name, unit, fmt, scale, higher, description, source="kz_bns_taldau"):
     good = sorted(v for v in values if v is not None)
     domain = [good[max(0, round((len(good) - 1) * .02))], good[min(len(good) - 1, round((len(good) - 1) * .98))]] if good else [0, 1]
     if domain[0] == domain[1]: domain[1] = domain[0] + 1
@@ -151,11 +151,18 @@ def county_land_shares(world, county_index):
 
 def build():
     world = load_interim("_kz_world"); bounds = load_interim("kz_boundaries"); grid = HexGrid(**world["grid"])
-    macro = load_interim("kz_macroradar")["rows"]
+    taldau = load_interim("kz_bns_taldau")["indicators"]
     bns_economy = load_interim_payload("kz_employment")
     economy = bns_economy.get("data", bns_economy)
     employment = economy.get("employment", {})
     census = load_interim("kz_census2021")
+    population_history = census["district_population"].get("region_history", {})
+    if "2025" not in population_history or "2026" not in population_history:
+        raise ValueError("БНС: для роста населения нужны сопоставимые региональные значения 2025 и 2026 годов")
+    taldau["population_growth"] = {
+        "code": "611101", "as_of": "2026-01-01", "periods": {code: [2025, 2026] for code in BY_KATO},
+        "regions": {code: population_history["2026"][code] / population_history["2025"][code] - 1 for code in BY_KATO},
+    }
     settlement_population = load_interim("kz_bns_settlement_population")
     migration = load_interim("kz_bns_migration")
     labor = load_interim("kz_bns_labor")
@@ -169,10 +176,10 @@ def build():
     wikidata_rows = load_interim("kz_wikidata_cities")["rows"]
     osm_places = load_interim("kz_osm_places")["places"]
     cities, housing_by_state = build_kz_cities(
-        world, wikidata_rows, census, settlement_population, osm_places, housing,
+        world, wikidata_rows, census, settlement_population, osm_places, housing, taldau,
     )
     states = build_kz_states(
-        world=world, bounds=bounds, macro=macro, economy=economy, census=census,
+        world=world, bounds=bounds, taldau=taldau, economy=economy, census=census,
         migration=migration, labor=labor, wages=wages, housing=housing,
         higher_education=higher_education, age=age, livestock=livestock, wikidata_rows=wikidata_rows,
         housing_by_state=housing_by_state,
@@ -200,13 +207,14 @@ def build():
     national["gdp"] = sum(s["gdp"] or 0 for s in states) or None
     national["gdp_year"] = max((s["gdp_year"] for s in states if s["gdp_year"]), default=None)
     national["yields"]["gold"] = national["gdp"]
-    # MacroRadar remains preferred for regional totals.  It currently has no
-    # complete approved population series, so a city sum is not promoted to a
-    # national estimate.
+    national_population_history = census["district_population"].get("national_history", {})
+    if "2025" in national_population_history and "2026" in national_population_history:
+        national["growth"] = national_population_history["2026"] / national_population_history["2025"] - 1
+        national["growth_years"] = [2025, 2026]
     write_web("nation.json", {"vintage": "БНС: население на 1 октября 2026 года, занятость за III квартал 2026 года", "year": 2026,
-                               "gdp_vintage": economy.get("grp_vintage"), "nation": national, "yields": KZ_YIELDS,
+                               "gdp_vintage": "Талдау: ВРП за 2025 год, млн тенге", "nation": national, "yields": KZ_YIELDS,
                                "industries": KZ_OKED_INDUSTRIES,
-                               "notes": ["Население регионов: БНС на 1 октября 2026 года. Занятость: БНС, III квартал 2026 года. ВРП опубликован только для регионов: Gold городов остаётся null."]})
+                               "notes": ["Население регионов: БНС на 1 октября 2026 года. Занятость: БНС, III квартал 2026 года. ВРП регионов: Талдау, 2025 год. Городские значения остаются null, кроме городов республиканского значения."]})
 
     district_population = match_district_population(bounds["counties"], census["district_population"])
     projection = MapProjection(**world["projection"])
@@ -230,7 +238,7 @@ def build():
     lens_defs = []
     metrics = [("unemployment", "Безработица", "доля рабочей силы", "pct", "linear", "bad", "unemployment",
                 "Уровень безработицы = безработные / рабочая сила. III квартал 2026 года. БНС, выборочное обследование занятости."),
-               ("salary", "Зарплата", "тенге в месяц", "int", "log", "good", "median_income",
+               ("salary", "Зарплата", "тенге в месяц", "int", "log", "good", "salary",
                 "Среднемесячная номинальная зарплата = фонд начисленной зарплаты / фактическая численность работников / 3 месяца. II квартал 2026 года, БНС."),]
     for lid, name, unit, fmt, scale, higher, field, tooltip in metrics:
         values = [None] * grid.size
@@ -242,7 +250,13 @@ def build():
                                   "kz_bns_labor" if lid == "unemployment" else "kz_bns_wages"))
     regional_lenses = [
         ("population", "Население", "человек", "int", "log", "neutral", lambda s: s["population"], "kz_census2021", "Численность населения региона на 1 октября 2026 года."),
-        ("gdp_per_capita", "ВРП на душу", "тенге на человека", "int", "log", "good", lambda s: round(s["gdp"] * 1_000_000 / s["population"]) if s.get("gdp") is not None and s.get("population") else None, "kz_employment", "ВРП 2023 года в текущих тенге на одного жителя по численности 2026 года: годы различаются, показатель служит только обзорной линзой."),
+        ("gdp_per_capita", "ВРП на душу", "тенге на человека", "int", "log", "good", lambda s: s.get("gdp_per_capita"), "kz_bns_taldau", "ВРП на душу населения за последний полный сопоставимый период 2026 года, Талдау, код 111209."),
+        ("grp_growth", "Рост ВРП", "изменение к прошлому году", "pct", "linear", "good", lambda s: s.get("grp_growth"), "kz_bns_taldau", "Индекс физического объема ВРП за 2025 год минус 100 процентов, Талдау, код 11120801."),
+        ("investment", "Инвестиции", "млн тенге", "int", "log", "good", lambda s: s.get("investment"), "kz_bns_taldau", "Инвестиции в основной капитал за 2025 год, Талдау, код 161101."),
+        ("industry", "Промышленность", "млн тенге", "int", "log", "good", lambda s: s.get("industry"), "kz_bns_taldau", "Объем промышленной продукции за последний полный сопоставимый период 2026 года, Талдау, код 15110101."),
+        ("agriculture", "Сельское хозяйство", "млн тенге", "int", "log", "good", lambda s: s.get("agriculture"), "kz_bns_taldau", "Валовой выпуск продукции сельского хозяйства за последний полный сопоставимый период 2026 года, Талдау, код 14110101."),
+        ("income", "Доходы", "тенге в месяц", "int", "log", "good", lambda s: s.get("income"), "kz_bns_taldau", "Среднедушевые номинальные денежные доходы за последний полный сопоставимый квартал 2026 года, Талдау, код 641101."),
+        ("prices", "Потребительские цены", "изменение к прошлому году", "pct", "linear", "bad", lambda s: s.get("prices"), "kz_bns_taldau", "Индекс потребительских цен за последний полный сопоставимый период 2026 года минус 100 процентов, Талдау, код 261601."),
     ]
     for yield_key, title in (("food", "Доля занятых: еда"), ("production", "Доля занятых: производство"),
                              ("science", "Доля занятых: наука"), ("culture", "Доля занятых: культура")):
@@ -287,7 +301,7 @@ def build():
     lens_defs.append(lens(density_values, "density", "Плотность населения", "человек на км²", "float", "log", "neutral",
                           "Население района на начало 2026 года, делённое на площадь его границы OSM в равновеликой проекции.", "kz_census2021"))
     lens_defs.extend(categorical_lenses(world, states, census_culture))
-    write_web("lenses.json", {"vintage": "БНС и MacroRadar: даты указаны в описании показателя", "groups": [
+    write_web("lenses.json", {"vintage": "БНС и Талдау: даты указаны в описании показателя", "groups": [
         {"id": "people", "name": "Люди", "name_ru": "Люди", "name_en": "People"},
         {"id": "prosperity", "name": "Экономика", "name_ru": "Экономика", "name_en": "Economy"},
         {"id": "faith", "name": "Религия", "name_ru": "Религия", "name_en": "Religion"},
@@ -344,7 +358,7 @@ def build():
     # Transport is built separately from the OSM PBF by kz_infrastructure.
     # Keep phase-4's documented empty resources and published wonders here.
     build_phase4(infrastructure=False)
-    save_interim("_kz_scaffold", {"version": 2, "regions": len(states), "cities": len(cities), "macro_rows": len(macro)})
+    save_interim("_kz_scaffold", {"version": 2, "regions": len(states), "cities": len(cities), "taldau_indicators": len(taldau)})
 
 
 def check(web_dir: Path) -> list[tuple[str, str]]:

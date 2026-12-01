@@ -435,13 +435,53 @@ def apply_kz_housing(cities, housing, world):
     return by_state
 
 
-def build_kz_cities(world, wikidata_rows, census, settlement_population, osm_places, housing):
+def build_kz_cities(world, wikidata_rows, census, settlement_population, osm_places, housing, taldau=None):
     """Write cities.json and return its rows plus the city-level housing projection by region."""
     cities = cities_from_wikidata(
         world, wikidata_rows, bns_city_populations(census["district_population"]),
         bns_settlement_populations(settlement_population), osm_places, KZ_CITY_ROSTER,
     )
     housing_by_state = apply_kz_housing(cities, housing, world)
+    if taldau:
+        republican = {"Q1520": "71", "Q35493": "75", "Q485496": "79"}
+        for city in cities:
+            code = republican.get(city["id"])
+            if code is None:
+                continue
+            city.update({
+                "gdp": taldau["gdp"]["regions"][code],
+                "gdp_year": int(taldau["gdp"]["as_of"].split(".")[-1]),
+                "growth": taldau["population_growth"]["regions"][code],
+                "growth_years": taldau["population_growth"]["periods"][code],
+                "median_income": taldau["income"]["regions"][code],
+                "unemployment": taldau["unemployment"]["regions"][code],
+                "gdp_per_capita": taldau["gdp_per_capita"]["regions"][code],
+                "grp_growth": taldau["grp_volume_growth"]["regions"][code],
+                "investment": taldau["investment"]["regions"][code],
+                "industry": taldau["industry"]["regions"][code],
+                "agriculture": taldau["agriculture"]["regions"][code],
+                "prices": taldau["prices"]["regions"][code],
+            })
+            city["yields"]["gold"] = city["gdp"]
+            city.setdefault("source_refs", {}).update({
+                key: ["kz_bns_taldau", taldau[source]["as_of"]]
+                for key, source in {
+                    "gdp": "gdp", "income": "income",
+                    "unemployment": "unemployment", "gdp_per_capita": "gdp_per_capita",
+                    "grp_growth": "grp_volume_growth", "investment": "investment",
+                    "industry": "industry", "agriculture": "agriculture", "prices": "prices",
+                }.items()
+            })
+            city["source_refs"]["growth"] = ["kz_census2021", taldau["population_growth"]["as_of"]]
+        for key in ("gdp", "gdp_per_capita", "growth", "gold"):
+            def value(row):
+                if key == "gold": return row["yields"]["gold"]
+                if key == "gdp_per_capita":
+                    return row["gdp"] / row["population"] if row.get("gdp") is not None and row.get("population") else None
+                return row.get(key)
+            ranked = sorted((row for row in cities if value(row) is not None), key=lambda row: -value(row))
+            for rank, row in enumerate(ranked, 1):
+                row["ranks"][key] = rank
     write_web("cities.json", cities)
     return cities, housing_by_state
 

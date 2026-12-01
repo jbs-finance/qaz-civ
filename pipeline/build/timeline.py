@@ -1,4 +1,4 @@
-"""Published, regional MacroRadar time series for the map time slider."""
+"""Published regional BNS series for the map time slider."""
 from __future__ import annotations
 
 import json
@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..core.store import load_interim, write_web
 
-REQUIRES = ["kz_macroradar", "_kz_world"]
+REQUIRES = ["kz_bns_taldau", "kz_bns_wages", "kz_bns_housing", "_kz_world"]
 PRODUCES = ["timeline.json"]
 
 METRICS = (
@@ -16,29 +16,23 @@ METRICS = (
 )
 
 
-def _pick(rows, words):
-    return [r for r in rows if all(word in str(r.get("name") or "").lower() for word in words)
-            and len(r.get("history") or []) >= 2]
-
-
 def build():
-    rows = load_interim("kz_macroradar")["rows"]
+    indicators = load_interim("kz_bns_taldau")["indicators"]
     metrics = []
-    for mid, name, words, unit in METRICS:
-        candidates = _pick(rows, words)
-        by_region = {r["kato"]: r for r in candidates}
-        # A slider must compare like with like.  Do not show a partial series
-        # as a regional comparison, even when one region happens to have it.
-        if len(by_region) != 20:
+    for mid, name, _words, unit in METRICS:
+        source = indicators.get(mid)
+        if source is None:
             metrics.append({"id": mid, "name": name, "unit": unit, "regions": {}, "series_ids": [],
-                            "reason": "Нет опубликованного ряда MacroRadar с 2020 года для всех 20 регионов."})
+                            "reason": "БНС публикует используемый выпуск как один период без сопоставимой истории в этом источнике."})
             continue
         metrics.append({"id": mid, "name": name, "unit": unit, "reason": None,
-                        "series_ids": sorted(r["series_id"] for r in by_region.values()),
-                        "regions": {code: {"series_id": r["series_id"], "as_of": r["as_of"],
-                                           "values": r["history"]} for code, r in sorted(by_region.items())}})
-    write_web("timeline.json", {"version": 1, "vintage": "MacroRadar: опубликованные наблюдения с 2020 года",
-                                 "sources": ["kz_macroradar"], "metrics": metrics})
+                        "series_ids": [source["code"]],
+                        "regions": {code: {"series_id": source["code"], "as_of": source["as_of"],
+                                           "values": [{"period": row["period"], "value": row["value"]}
+                                                      for row in source["history"][code]]}
+                                    for code in sorted(source["regions"])}})
+    write_web("timeline.json", {"version": 1, "vintage": "БНС и Талдау: опубликованные наблюдения с 2020 года",
+                                 "sources": ["kz_bns_taldau", "kz_bns_wages", "kz_bns_housing"], "metrics": metrics})
 
 
 def check(web_dir: Path):

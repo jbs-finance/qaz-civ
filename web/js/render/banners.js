@@ -22,6 +22,7 @@ import { css, luminance, shade } from "../color.js";
 import { drawIcon, hasIcon } from "../icons.js";
 import { compact, popShort } from "../ext/cityView/fmt.js"; // format.js plus a 1000K → 1.0M roll-over fix
 import { cityXY, isCapital } from "../world.js";
+import { millionKzt } from "../format.js";
 import { cityIsDot } from "./art/city.js";
 import { LabelDeclutter, rect } from "./declutter.js";
 
@@ -153,7 +154,8 @@ function measure(ctx, city, yields, nation, L) {
   const capW = Math.ceil(Math.max(L.capMin, popW + chevW + 14));
   ctx.font = L.yieldFont;
   const parts = (yields || []).map((yd) => {
-    const t = compact(city.yields?.[yd.key]);
+    const v = city.yields?.[yd.key];
+    const t = yd.unit === "million_kzt" && v != null ? millionKzt(v) : compact(v);
     return { yd, t, w: ctx.measureText(t).width };
   });
   const yieldsW = parts.reduce((a, p) => a + L.yieldIcon + 2 + p.w + L.yieldGap, 0) - L.yieldGap;
