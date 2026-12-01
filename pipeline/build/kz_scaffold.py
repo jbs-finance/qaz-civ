@@ -332,6 +332,19 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     if not all(isinstance(city, dict) and str(city.get("id", "")).startswith("Q") for city in cities):
         return livestock_result + [("NOTE", "cities.json: не казахстанский набор, проверка источников пропущена")]
     problems = []
+    city_ids = {city.get("id") for city in cities}
+    centres = [state.get("administrative_center") for state in states]
+    if len(centres) != 20 or any(not isinstance(row, dict) for row in centres):
+        problems.append("states.json: нужны 20 административных центров")
+    else:
+        centre_ids = [row.get("city_id") for row in centres]
+        if len(set(centre_ids)) != 20 or set(centre_ids) - city_ids:
+            problems.append("states.json: административные центры не дают 20 уникальных строк cities.json")
+        if any(row.get("source") != "kz_wikidata_cities" or row.get("property") not in {"P31", "P36"}
+               or not str(row.get("url", "")).startswith("https://www.wikidata.org/wiki/Q") for row in centres):
+            problems.append("states.json: у административного центра нет ссылки Wikidata P36 или P31")
+        if next((row for row in cities if row.get("id") == "Q1001104"), None) and "Q1001104" in centre_ids:
+            problems.append("states.json: Теміртау ошибочно отмечен административным центром")
     if not 10 <= len(cities) <= 500:
         problems.append(f"неразумное число городов: {len(cities)}")
     for city in cities:
@@ -342,4 +355,7 @@ def check(web_dir: Path) -> list[tuple[str, str]]:
     if problems:
         return [("FAIL", f"cities.json: {problem}") for problem in problems[:12]]
     years = [city["year"] for city in cities]
-    return livestock_result + [("PASS", f"cities.json: {len(cities)} городов, годы оценки {min(years)}…{max(years)}, у каждого есть источник")]
+    return livestock_result + [
+        ("PASS", "states.json: 20 административных центров ссылаются на cities.json и Wikidata"),
+        ("PASS", f"cities.json: {len(cities)} городов, годы оценки {min(years)}…{max(years)}, у каждого есть источник"),
+    ]

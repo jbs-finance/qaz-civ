@@ -175,10 +175,13 @@ export function prepareWorld(world, cities, extras = {}) {
         && String(city.id) < String(current.id))) cityByCell.set(city.cell, city);
   }
 
+  const administrativeCenterIds = new Set((extras.states || [])
+    .map((state) => state?.administrative_center?.city_id).filter(Boolean));
   const prepared = {
     raw: world, version: v2 ? 2 : 1, grid, water, relief, cover, pct, tables, shadeK, stateColor, bands,
     stateLines, nationLines, coastLines, foreignCoast, cities, citiesByCell, cityByCell, coverRGB: null, stateLabels: null,
-    resources: null, livestock: livestockByCell(world, extras.states), terrainColors: null, colors: null, rgb: null, dim: null,
+    resources: null, livestock: livestockByCell(world, extras.states), administrativeCenterIds,
+    terrainColors: null, colors: null, rgb: null, dim: null,
   };
   prepared.coverRGB = tables.cover.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);
   prepared.waterRGB = tables.water.reduce((a, t) => ((a[t.id] = t.color ? parseHex(t.color) : null), a), []);

@@ -30,6 +30,12 @@ export class LabelDeclutter {
     return true;
   }
 
+  /** Reserve a mandatory label even when every candidate collides. */
+  reserve(box) {
+    this.boxes.push({ ...box });
+    return box;
+  }
+
   /** Reserve the first free candidate and return it, or null when none fits. */
   placeFirst(candidates) {
     for (const candidate of candidates) if (this.place(candidate)) return candidate;

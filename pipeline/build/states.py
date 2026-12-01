@@ -18,7 +18,7 @@ import math
 from collections import deque
 
 from ..core.hexgrid import HexGrid
-from ..core.kz_regions import BY_KATO, short_region_name
+from ..core.kz_regions import ADMINISTRATIVE_CENTRES, BY_KATO, short_region_name
 from ..core.paths import WEB_DATA
 from ..core.store import load_interim, write_web
 from .growth import Growth
@@ -252,11 +252,19 @@ def build_kz_states(*, world, bounds, macro, economy, census, migration, labor, 
             data["yields"]["gold"] = data["gdp"]
         short = short_region_name(meta["name"])
         canonical = BY_KATO[code]
+        centre_id = ADMINISTRATIVE_CENTRES[code]
         states.append({
             "fips": code, "abbr": meta["abbr"], "name": short,
             "name_ru": canonical[2], "name_kk": canonical[3], "name_en": canonical[4],
             **data,
             "ranks": {key: None for key in KZ_YIELD_KEYS},
+            "administrative_center": {
+                "city_id": centre_id,
+                "kind": "republican_city" if code in {"71", "75", "79"} else "regional_capital",
+                "property": "P31" if code in {"71", "75", "79"} else "P36",
+                "source": "kz_wikidata_cities",
+                "url": f"https://www.wikidata.org/wiki/{centre_id}",
+            },
             "label": label_anchor(grid, world["owner"], index, short),
             "land": land_shares(world, index), "energy": None,
         })
