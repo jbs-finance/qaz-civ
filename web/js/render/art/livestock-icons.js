@@ -14,7 +14,7 @@ const canLoadImages = typeof Image !== "undefined";
 export const LIVESTOCK_ICON_ART = Object.freeze(Object.fromEntries(
   Object.entries(DEFINITIONS).map(([kind, definition]) => {
     const image = canLoadImages ? new Image() : null;
-    if (image) image.src = new URL(`../../../assets/livestock/${definition.file}`, import.meta.url).href;
+    if (image) image.src = new URL(`assets/livestock/${definition.file}`, document.baseURI).href;
     return [kind, Object.freeze({ ...definition, image, flipX: true })];
   }),
 ));
