@@ -587,6 +587,12 @@ export const RU = Object.freeze({
   legendSource: "Источник линзы",
   legendCaveat: "Как читать показатель",
   legendCategories: "Категории",
+  legendCollapse: "Свернуть легенду",
+  legendExpand: "Развернуть легенду",
+  legendHigherBetter: "Чем больше, тем лучше",
+  legendHigherWorse: "Чем больше, тем хуже",
+  legendRangeHint: "Наведите указатель или протяните шкалу, чтобы показать только этот диапазон",
+  legendRangeControl: "Диапазон показателя. Наведите указатель или протяните шкалу для выделения диапазона. Стрелки перемещают выделение.",
   helpTitle: "Управление",
   helpClose: "Закрыть справку",
   helpMovement: "Движение",
@@ -613,7 +619,7 @@ export const I18N_KEY_GROUPS = Object.freeze({
   advisors: Object.freeze(["advisorsTitle", "advisorCouncil", "advisorSectionOverview", "advisorSectionRanking", "advisorSectionDistribution", "advisorSectionComparison", "advisorUnavailableReason", "advisorNoComparableData", "advisorNullPolicy"]),
   cityView: Object.freeze(["cityViewTitle", "cityViewSections", "cityViewTabResidents", "cityViewTabDistricts", "cityViewTabEconomy", "cityViewTabWorkforce", "cityViewTabResources", "cityViewTabPeers", "cityViewTabCompare", "cityViewUnavailable", "cityViewRegionalOnly", "cityViewRegionalFooter"]),
   layers: Object.freeze(["mapLayers", "mapRoads", "mapRail", "mapHubs", "mapMilitary", "mapWonders", "mapPlaces", "mapCoordinates", "mapTrade", "mapDisasters", "mapPowerGrid", "mapResources", "disasterGroupName", "disasterLensName", "disasterLensUnit", "disasterLensDescription", "disasterLensNote", "disasterToast", "layerAvailable", "layerPartial", "layerUnavailable", "layerUnavailableReason"]),
-  legend: Object.freeze(["legend", "legendTerrain", "legendNoData", "legendLower", "legendHigher", "legendRange", "legendSource", "legendCaveat", "legendCategories"]),
+  legend: Object.freeze(["legend", "legendTerrain", "legendNoData", "legendLower", "legendHigher", "legendRange", "legendSource", "legendCaveat", "legendCategories", "legendCollapse", "legendExpand", "legendHigherBetter", "legendHigherWorse", "legendRangeHint", "legendRangeControl"]),
   help: Object.freeze(["helpTitle", "helpClose", "helpMovement", "helpExplore", "helpPanels", "helpFootnote"]),
 });
 

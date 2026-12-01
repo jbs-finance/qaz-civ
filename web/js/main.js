@@ -1,4 +1,4 @@
-import { Camera } from "./camera.js";
+import { Camera, fitHexesAroundObstacles } from "./camera.js";
 import { prepareWorld, applyLens, cityXY, stateIndex } from "./world.js";
 import * as mapRender from "./render/map.js";
 import { drawBanners } from "./render/banners.js";
@@ -110,6 +110,8 @@ async function main() {
   let hits = [];
   let queued = false;
   let userMoved = false;
+  let lensFramed = false; // expanded lens legend owns the automatic home framing until the viewer moves the map
+  let lensLayout = { active: false, expanded: false, legend: null, bottom: null };
   let gestureZoom = false; // a two-finger pinch is in progress: keep blitting the scaled cache, render at the end
   let dockFramed = false; // the camera was framed for open docks (onDocksChanged) and the user has not moved it since
   let lastFrame = 0;
@@ -335,6 +337,11 @@ async function main() {
     if (!Number.isFinite(x0)) return { x0: HOME_M, y0: HOME_M, x1: world.width - HOME_M, y1: world.height - HOME_M };
     return { x0: x0 - g.R, y0: y0 - g.R, x1: x1 + g.R, y1: y1 + g.R };
   })();
+  const landHexes = (() => {
+    const out = [];
+    for (let i = 0; i < w.grid.size; i++) if (w.raw.owner[i] >= 0) out.push([w.grid.cx(i), w.grid.cy(i)]);
+    return out;
+  })();
   // Portrait phones: the whole country would be a thin strip between big bands of fog, so start closer in.
   const isPortraitPhone = () => cam.w <= 700 && cam.h > cam.w * 1.15;
   const PORTRAIT_ZOOM = 1.3; // the country fills the width (Maine and Washington crop a little; banners stay on screen)
@@ -384,11 +391,13 @@ async function main() {
     if (!userMoved || !(cam.scale > 0)) home();
     else updateMinScale();
     requestDraw();
+    queueLensFrame();
     events.emit("resize", { w: cam.w, h: cam.h, dpr });
   }
 
   function moved() {
     userMoved = true;
+    lensFramed = false;
     dockFramed = false;
     hideTooltip();
     url.schedule();
@@ -504,6 +513,7 @@ async function main() {
     cam.flyTo(cx - (vx - cam.w / 2) / s, cy - (vy - cam.h / 2) / s, s, ms);
     userMoved = true;
     dockFramed = false;
+    lensFramed = false;
     requestDraw();
     return s;
   }
@@ -522,7 +532,67 @@ async function main() {
     lenses: lensFile, sources: sources || [], w,
     onPick: (lens) => setLens(lens),
     onBand: (band) => setBand(band),
+    onLegendLayout: (layout) => {
+      lensLayout = layout;
+      syncLensFraming();
+    },
   });
+
+  const LENS_FRAME_PAD = 16;
+  const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let lensFrameQueued = false;
+  function queueLensFrame() {
+    if (lensFrameQueued) return;
+    lensFrameQueued = true;
+    requestAnimationFrame(() => {
+      lensFrameQueued = false;
+      syncLensFraming();
+    });
+  }
+
+  function syncLensFraming() {
+    if (!(cam.w > 160 && cam.h > 160)) return;
+    if (userMoved) {
+      // Closing the lens must restore the ordinary zoom limit without moving the viewer's chosen camera.
+      if (!lensLayout.active || !lensLayout.expanded) updateMinScale();
+      return;
+    }
+    if (!lensLayout.active || !lensLayout.expanded) {
+      if (!lensFramed) return updateMinScale();
+      const h = homeView();
+      cam.fitScale = h.fs;
+      updateMinScale(h.fs);
+      cam.flyTo(h.x, h.y, h.s, reducedMotion() ? 0 : 450);
+      lensFramed = false;
+      requestDraw();
+      return;
+    }
+
+    const a = visibleArea();
+    const lr = lensLayout.legend?.getBoundingClientRect();
+    const br = lensLayout.bottom?.getBoundingClientRect();
+    if (!lr || lr.width <= 0 || lr.height <= 0 || !br || br.height <= 0) return;
+    const h = homeView();
+    const rect = (r) => ({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom });
+    const target = fitHexesAroundObstacles({
+      hexes: landHexes, radius: w.grid.R, worldW: world.width, worldH: world.height,
+      viewportW: cam.w, viewportH: cam.h, frame: a, obstacles: [rect(lr), rect(br)], pad: LENS_FRAME_PAD,
+      ordinaryScale: h.fs, preferredX: h.x, preferredY: h.y,
+    });
+    // A corner panel is allowed to be collapsible when avoiding it would make the country markedly smaller, or
+    // when the resulting camera would expose an edge beyond world.json.
+    if (!target) {
+      updateMinScale(h.fs);
+      if (lensFramed) cam.flyTo(h.x, h.y, h.s, reducedMotion() ? 0 : 450);
+      lensFramed = false;
+      requestDraw();
+      return;
+    }
+    cam.minScale = Math.min(cam.minScale, target.scale);
+    cam.flyTo(target.x, target.y, target.scale, reducedMotion() ? 0 : 450);
+    lensFramed = true;
+    requestDraw();
+  }
 
   let minimapQueued = false;
   const rebuildMinimap = () => {
@@ -682,6 +752,8 @@ async function main() {
         const h = homeView();
         cam.flyTo(h.x, h.y, h.s, 650);
         userMoved = false;
+        lensFramed = false;
+        queueLensFrame();
       }
       requestDraw();
     },
@@ -1146,6 +1218,7 @@ async function main() {
     if (pedia.isOpen) return pedia.close();
     if (modes.escape()) return; // the active mode (e.g. the City view) goes before the panels
     if (events.emit("escape", {})) return;
+    if (state.lens) return setLens(null);
     if (state.selectedCity || state.selectedState != null) return clearSelection();
   }
 
@@ -1275,7 +1348,14 @@ async function main() {
     setBand,
     flyTo(x, y, scale = cam.scale, ms = 750) { flyToVisible(x, y, scale, ms); },
     fitBounds,
-    home() { const h = homeView(); cam.flyTo(h.x, h.y, h.s, 750); userMoved = false; requestDraw(); },
+    home() {
+      const h = homeView();
+      cam.flyTo(h.x, h.y, h.s, reducedMotion() ? 0 : 750);
+      userMoved = false;
+      lensFramed = false;
+      syncLensFraming();
+      requestDraw();
+    },
     visibleArea: () => visibleArea(),
     isMobile,
     // hit testing (screen css px)
