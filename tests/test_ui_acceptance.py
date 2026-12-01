@@ -8,21 +8,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UiAcceptanceTests(unittest.TestCase):
-    def test_livestock_art_uses_one_complete_open_icon_set(self):
+    def test_livestock_art_uses_original_complete_icon_set(self):
         icons = (ROOT / "web/js/render/art/livestock-icons.js").read_text()
         terrain = (ROOT / "web/js/render/art/terrain.js").read_text()
-        attribution = (ROOT / "web/assets/livestock/LICENSE.md").read_text()
+        methodology = (ROOT / "docs/METHODOLOGY.md").read_text()
 
-        for name in ("cattle.svg", "sheep-goats.svg", "horse.svg", "camel.svg"):
+        for name in ("cattle.svg", "sheep.svg", "goat.svg", "horse.svg", "camel.svg"):
             self.assertTrue((ROOT / "web/assets/livestock" / name).is_file())
-            self.assertIn(name, icons + attribution)
-        self.assertIn("Twemoji", attribution)
-        self.assertIn("CC BY 4.0", attribution)
-        self.assertNotIn("Game-icons", icons + attribution)
-        self.assertNotIn("Font Awesome", icons + attribution)
-        self.assertIn("flipX: true", icons)
-        self.assertIn("g.scale(-1, 1)", terrain)
-        self.assertIn("g.drawImage(art.image", terrain)
+            self.assertIn(name, icons)
+        self.assertFalse((ROOT / "web/assets/livestock/LICENSE.md").exists())
+        self.assertIn("распространяются по лицензии MIT", methodology)
+        self.assertIn("document.baseURI", icons)
+        self.assertNotIn("flipX", icons)
+        self.assertIn("g.drawImage(image", terrain)
 
     def test_desktop_topbar_keeps_almanac_visible_and_moves_data_period_to_tooltip(self):
         topbar = (ROOT / "web/js/ui/topbar.js").read_text()

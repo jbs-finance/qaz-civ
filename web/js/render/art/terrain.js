@@ -884,9 +884,9 @@ function planCell(env, i) {
   // Sourced regional livestock, allocated only to eligible grassland and pasture cells.
   if (near && (cv === COVER.GRASS || cv === COVER.PASTURE) && w.livestock?.[i]) {
     const animals = livestockGlyphs(w.livestock[i]);
-    const iconScale = lod === "close" ? 0.92 : 0.8;
+    const iconScale = lod === "close" ? 0.8 : 0.7;
     spots(animals.length, 500).forEach(([px, py], k) =>
-      up("animal", animals[k], vary(520 + k, 8), px, py + 0.08, iconScale, py + 0.08));
+      up("animal", animals[k], vary(520 + k, 8), px, py + 0.08, iconScale, Number.POSITIVE_INFINITY));
   }
 
   // Scattered trees in non-forest cells (woodlots, hedgerows, riparian strips).
@@ -1104,7 +1104,7 @@ const SPRITES = {
   rocks: { box: { x0: -0.22, y0: -0.2, x1: 0.32, y1: 0.07 }, paint: paintRocks },
   dune: { box: { x0: -0.46, y0: -0.2, x1: 0.6, y1: 0.12 }, paint: paintDune },
   barn: { box: { x0: -0.3, y0: -0.36, x1: 0.42, y1: 0.09 }, paint: paintBarn },
-  animal: { box: { x0: -0.4, y0: -0.47, x1: 0.4, y1: 0.15 }, paint: paintAnimal },
+  animal: { box: { x0: -0.32, y0: -0.36, x1: 0.32, y1: 0.12 }, paint: paintAnimal },
   pivot: { box: { x0: -0.38, y0: -0.38, x1: 0.42, y1: 0.4 }, paint: paintPivot },
   pasture: { box: HEX_BOX, paint: paintPasture },
   meadow: { box: HEX_BOX, paint: paintMeadow },
@@ -2139,13 +2139,12 @@ function paintBarn(g, upx, v) {
 
 function paintAnimal(g, upx, v, kind) {
   const art = LIVESTOCK_ICON_ART[kind] || LIVESTOCK_ICON_ART.cattle;
-  if (!art.image?.complete || !art.image.naturalWidth) return;
+  const image = art.images[v % art.images.length];
+  if (!image?.complete || !image.naturalWidth) return;
   const [x0, y0, x1, y1] = art.bounds;
   const size = art.height * 512 / (y1 - y0);
   g.save();
-  softShadow(g, 0.025, 0.075, 0.27, 0.055, 0.34);
-  if (art.flipX) g.scale(-1, 1);
-  g.drawImage(art.image, -size * (x0 + x1) / 1024, 0.06 - size * y1 / 512, size, size);
+  g.drawImage(image, -size * (x0 + x1) / 1024, 0.06 - size * y1 / 512, size, size);
   g.restore();
 }
 
