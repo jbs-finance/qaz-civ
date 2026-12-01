@@ -122,7 +122,7 @@ _KZ_CAPABILITIES = {
     ),
     "timeline": Capability(
         "unavailable", ("timeline.json",), "region time series",
-        "MacroRadar does not yet publish one comparable series from 2020 for all 20 regions for each required metric.",
+        "BNS and Taldau provide a comparable regional unemployment history, but the selected wage and housing releases are single period files.",
     ),
     "business_lens": Capability(
         "unavailable", ("bizlens.json",), "region score",

@@ -107,8 +107,8 @@ const firstValue = (o, keys) => keys.map((key) => o?.[key]).find((value) => valu
 const kzt = (value) => value == null || !Number.isFinite(value) ? t("noDataLower") : tenge(value);
 const kztSquareMeter = (value) => value == null || !Number.isFinite(value) ? t("noDataLower") : tengePerSquareMeter(value);
 
-// Kazakhstan regional indicators. City cards pass their owning region because
-// MacroRadar publishes these values by region, not by city.
+// Kazakhstan regional indicators. City cards pass their owning region when an
+// official BNS value is published only for the first level administrative unit.
 export function amenities(o, n = {}) {
   const unemployment = firstValue(o, ["unemployment"]);
   const salary = firstValue(o, ["average_salary", "salary", "avg_salary", "median_income"]);

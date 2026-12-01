@@ -194,8 +194,9 @@ def _kz_metric(rows, code, *words):
     )
 
 
-def build_kz_states(*, world, bounds, macro, economy, census, migration, labor, wages,
-                    housing, higher_education, age, livestock, wikidata_rows, housing_by_state):
+def build_kz_states(*, world, bounds, economy, census, migration, labor, wages,
+                    housing, higher_education, age, livestock, wikidata_rows, housing_by_state,
+                    taldau=None, macro=None):
     """Write the 20 KZ region rows using region-granularity values only."""
     grid = HexGrid(**world["grid"])
     grp = economy.get("grp", {})
@@ -208,15 +209,23 @@ def build_kz_states(*, world, bounds, macro, economy, census, migration, labor, 
         population_source, population_as_of = "kz_census2021", current_population["as_of"]
         employment_row = employment.get("regions", {}).get(code, {})
         labor_row = labor["regions"][code]
-        doctors, doctors_series, doctors_as_of = _kz_metric(macro, code, "врачей", "10")
-        support, support_series, support_as_of = _kz_metric(macro, code, "support.region_coverage")
+        def tvalue(key, default=None):
+            return taldau[key]["regions"][code] if taldau and key in taldau else default
         data = kz_economy()
         data.update({
             "population": round(population) if population is not None else None,
             "employed": round(labor_row["employed"]) if labor_row["employed"] is not None else None,
-            "median_income": wages["regions"][code]["average_monthly"],
+            "median_income": tvalue("income", wages["regions"][code]["average_monthly"]),
+            "salary": wages["regions"][code]["average_monthly"],
             "unemployment": labor_row["unemployment"],
-            "support_coverage": round(support) if support is not None else None,
+            "support_coverage": None,
+            "gdp_per_capita": tvalue("gdp_per_capita"),
+            "grp_growth": tvalue("grp_volume_growth"),
+            "investment": tvalue("investment"),
+            "industry": tvalue("industry"),
+            "agriculture": tvalue("agriculture"),
+            "income": tvalue("income"),
+            "prices": tvalue("prices"),
             "labor_force": labor_row["labor_force"],
             "unemployed": labor_row["unemployed"],
             "migration": {**migration["regions"][code], "as_of": migration["as_of"]},
@@ -229,8 +238,7 @@ def build_kz_states(*, world, bounds, macro, economy, census, migration, labor, 
                 "employed": ["kz_bns_labor", labor["as_of"]],
                 "unemployment": ["kz_bns_labor", labor["as_of"]],
                 "salary": ["kz_bns_wages", wages["as_of"]],
-                "doctors": [doctors_series, doctors_as_of],
-                "support": [support_series, support_as_of],
+                "support": ["kz_support_map", None],
                 "migration": ["kz_bns_migration", migration["as_of"]],
                 "higher_education_students": ["kz_bns_higher_education", higher_education["as_of"]],
                 "age": ["kz_bns_age", age["as_of"]],
@@ -239,11 +247,29 @@ def build_kz_states(*, world, bounds, macro, economy, census, migration, labor, 
         })
         data["population_as_of"] = population_as_of
         data["employment_as_of"] = labor["as_of"]
+        if taldau:
+            data["source_refs"].update({
+                "gdp": ["kz_bns_taldau", taldau["gdp"]["as_of"]],
+                "gdp_per_capita": ["kz_bns_taldau", taldau["gdp_per_capita"]["as_of"]],
+                "growth": ["kz_census2021", taldau["population_growth"]["as_of"]],
+                "grp_growth": ["kz_bns_taldau", taldau["grp_volume_growth"]["as_of"]],
+                "investment": ["kz_bns_taldau", taldau["investment"]["as_of"]],
+                "industry": ["kz_bns_taldau", taldau["industry"]["as_of"]],
+                "agriculture": ["kz_bns_taldau", taldau["agriculture"]["as_of"]],
+                "income": ["kz_bns_taldau", taldau["income"]["as_of"]],
+                "prices": ["kz_bns_taldau", taldau["prices"]["as_of"]],
+            })
+            data["growth"] = taldau["population_growth"]["regions"][code]
+            data["growth_years"] = taldau["population_growth"]["periods"][code]
         for yield_key in ("food", "production", "science", "culture"):
             data["yields"][yield_key] = employment_row.get(yield_key)
             data["yield_jobs"][yield_key] = employment_row.get(yield_key)
         data["jobs"] = {oked: employment_row.get(yield_key) for oked, yield_key in KZ_OKED_JOBS.items()}
-        if code in grp:
+        if taldau:
+            data["gdp"] = taldau["gdp"]["regions"][code]
+            data["gdp_year"] = int(taldau["gdp"]["as_of"].split(".")[-1])
+            data["yields"]["gold"] = data["gdp"]
+        elif code in grp:
             data["gdp"] = grp[code]["value"]
             data["gdp_year"] = int(grp[code]["period"][:4])
             data["yields"]["gold"] = data["gdp"]

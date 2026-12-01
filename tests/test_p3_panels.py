@@ -33,7 +33,8 @@ class PanelContractTests(unittest.TestCase):
         """)
         self.assertTrue(result["population"])
         self.assertRegex(result["population"][0]["sub"], r"\b\d{4}\b")
-        self.assertEqual(result["gold"], [])
+        self.assertEqual(len(result["gold"]), 3)
+        self.assertEqual({row["name"] for row in result["gold"]}, {"Астана", "Алматы", "Шымкент"})
 
     def test_panels_expose_metric_periods_and_rank_scope(self):
         result = self.run_node(r"""

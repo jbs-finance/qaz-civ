@@ -93,25 +93,35 @@ def district_population_workbook(path):
     if not years:
         raise ValueError("district population workbook has no year columns")
     column, year = max(years.items(), key=lambda item: item[1])
-    regions, districts, national = {}, [], None
+    regions, districts, national, national_history = {}, [], None, {}
+    region_history = {year: {} for year in years.values()}
     for row in rows[4:]:
         kato = str(row.get(0) or "").strip()
         name, value = str(row.get(1) or "").strip(), _integer(row.get(column))
         normalized = _norm(name)
         if normalized == "республика казахстан":
             national = value
+            national_history = {history_year: history_value for history_column, history_year in years.items()
+                                if (history_value := _integer(row.get(history_column))) is not None}
         elif len(kato) == 9 and kato.endswith("0000000") and kato[:2] in BY_KATO:
             regions[kato[:2]] = value
+            for history_column, history_year in years.items():
+                history_value = _integer(row.get(history_column))
+                if history_value is not None:
+                    region_history[history_year][kato[:2]] = history_value
         elif value is not None:
             districts.append({"kato": kato, "name": name, "population": value})
     if national is None or set(regions) != set(BY_KATO):
         raise ValueError(f"district population workbook: expected nation and 20 regions, got {len(regions)}")
+    region_history = {history_year: values for history_year, values in region_history.items()
+                      if set(values) == set(BY_KATO)}
     metadata = workbook.get("Метаданные", [])
     serial = next((_integer(row.get(1)) for row in metadata
                    if _norm(row.get(0)) == "дата последней актуализации:"), None)
     release_date = str(date(1899, 12, 30) + timedelta(days=serial)) if serial is not None else None
     return {"period": str(year), "as_of": f"{year}-01-01", "release_date": release_date,
-            "national": national, "regions": regions, "districts": districts}
+            "national": national, "national_history": national_history,
+            "regions": regions, "region_history": region_history, "districts": districts}
 
 
 def age_groups_workbook(path):
