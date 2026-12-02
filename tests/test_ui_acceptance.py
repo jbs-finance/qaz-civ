@@ -13,9 +13,10 @@ class UiAcceptanceTests(unittest.TestCase):
         terrain = (ROOT / "web/js/render/art/terrain.js").read_text()
         methodology = (ROOT / "docs/METHODOLOGY.md").read_text()
 
-        for name in ("cattle.svg", "sheep.svg", "goat.svg", "horse.svg", "camel.svg"):
+        for name in ("cattle.svg", "sheep.svg", "horse.svg", "camel.svg"):
             self.assertTrue((ROOT / "web/assets/livestock" / name).is_file())
             self.assertIn(name, icons)
+        self.assertNotIn("goat.svg", icons)  # МРС рисуется овцами
         self.assertFalse((ROOT / "web/assets/livestock/LICENSE.md").exists())
         self.assertIn("распространяются по лицензии MIT", methodology)
         self.assertIn("document.baseURI", icons)
