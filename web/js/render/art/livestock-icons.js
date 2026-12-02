@@ -1,10 +1,9 @@
 // Original livestock art shares a 512 by 512 canvas and a common baseline.
-// Sheep and goats are one published data group, so its two visual variants
-// are selected by the same stable sprite variant used for the other animals.
+// Sheep and goats are one published data group (МРС), drawn as sheep.
 
 const DEFINITIONS = Object.freeze({
   cattle: Object.freeze({ files: Object.freeze(["cattle.svg"]), bounds: [45, 75, 505, 445], height: 0.35 }),
-  sheep_goats: Object.freeze({ files: Object.freeze(["sheep.svg", "goat.svg"]), bounds: [45, 65, 505, 445], height: 0.35 }),
+  sheep_goats: Object.freeze({ files: Object.freeze(["sheep.svg"]), bounds: [45, 65, 505, 445], height: 0.35 }),
   horses: Object.freeze({ files: Object.freeze(["horse.svg"]), bounds: [40, 55, 500, 445], height: 0.36 }),
   camels: Object.freeze({ files: Object.freeze(["camel.svg"]), bounds: [50, 15, 505, 445], height: 0.37 }),
 });
