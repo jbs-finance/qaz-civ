@@ -67,7 +67,7 @@ export function statDefs(nation) {
     return {
       key: y.key,
       label,
-      name: y.key === "gold" ? `${label} (${t("regionalProductShort")})` : label,
+      name: label,
       color: y.color,
       yield: y,
       unit: y.unit,
