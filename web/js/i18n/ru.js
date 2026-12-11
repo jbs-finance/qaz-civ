@@ -697,6 +697,7 @@ export function applyDocumentStrings(doc = document) {
   const meta = doc.querySelector('meta[name="description"]');
   if (meta) meta.content = strings.appDescription;
   const set = (selector, prop, key) => { const el = doc.querySelector(selector); if (el) el[prop] = strings[key]; };
+  set("#map-heading", "textContent", "appTitle");
   set(".brand", "title", "country"); set(".brand-text", "textContent", "country");
   set("#yields", "ariaLabel", "nationalYields"); set("#search-input", "placeholder", "searchPlaceholder");
   set("#search-input", "ariaLabel", "searchLabel"); set("#btn-share", "ariaLabel", "share");

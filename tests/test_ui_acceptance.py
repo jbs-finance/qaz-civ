@@ -8,6 +8,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UiAcceptanceTests(unittest.TestCase):
+    def test_map_heading_is_localized_and_yield_name_is_not_repeated(self):
+        html = (ROOT / "web/index.html").read_text()
+        strings = (ROOT / "web/js/i18n/ru.js").read_text()
+        reports = (ROOT / "web/js/ui/yieldReport.js").read_text()
+        titles = (ROOT / "web/js/ui/infoPanel.js").read_text()
+
+        self.assertEqual(re.findall(r'<h1\b[^>]*\bid="([^"]+)"', html), ["map-heading"])
+        self.assertIn('set("#map-heading", "textContent", "appTitle")', strings)
+        self.assertNotIn('${label} (${t("regionalProductShort")})', reports)
+        self.assertNotIn('` (${t("regionalProductShort")})`', titles)
+
     def test_livestock_art_uses_original_complete_icon_set(self):
         icons = (ROOT / "web/js/render/art/livestock-icons.js").read_text()
         terrain = (ROOT / "web/js/render/art/terrain.js").read_text()

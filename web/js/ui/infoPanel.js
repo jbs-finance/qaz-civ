@@ -81,7 +81,7 @@ export function yieldGrid(nation, yields, ranks = null, rankOf = 0) {
       const r = ranks?.[y.key];
       const label = y.key === "production" ? t("yieldProductionShort") : localizedYieldName(y.key, y.label);
       const detail = v == null ? t("noDataLower") : y.description || "";
-      return `<div class="yield-tile" title="${esc(localizedYieldName(y.key, y.label))}${y.key === "gold" ? ` (${t("regionalProductShort")})` : ""}: ${esc(detail)}">
+      return `<div class="yield-tile" title="${esc(localizedYieldName(y.key, y.label))}: ${esc(detail)}">
         <div class="ico" style="color:${esc(y.color)}">${glyph(y, 20)}</div>
         <div class="val" style="color:${esc(y.color)}">${yieldValue(y, v)}</div>
         <div class="lbl">${esc(label)}</div>
